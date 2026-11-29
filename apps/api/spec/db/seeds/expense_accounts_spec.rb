@@ -7,18 +7,23 @@ RSpec.describe "db/seeds/expense_accounts.rb" do
     load Rails.root.join("db/seeds/expense_accounts.rb")
   end
 
-  it "has no dummy root account; top-level accounts have no parent" do
+  it "creates the top-level accounts of db/data/expense_accounts.yml with no dummy root account" do
     seed
 
     expect(ExpenseAccount.where(name: "root")).to be_empty
-    expect(ExpenseAccount.where(parent_id: nil).order(:id).pluck(:name)).to eq(%w[食費 娯楽費 交通費 教育費 株式売却損])
+    expect(ExpenseAccount.where(parent_id: nil).order(:id).pluck(:name)).to eq(
+      Maintenance::ImportExpenseAccounts.load_list.map { |node| node[:name] }
+    )
+    # 株の売りの DB 関数が名前で探す
+    expect(ExpenseAccount.where(parent_id: nil, name: "株式売却損")).to exist
   end
 
   it "puts the sub accounts under their top-level account" do
     seed
 
-    expect(ExpenseAccount.find_by!(name: "外食費").parent.name).to eq("食費")
-    expect(ExpenseAccount.find_by!(name: "映画").parent.name).to eq("娯楽費")
+    expect(ExpenseAccount.find_by!(name: "外食・カフェ").parent.name).to eq("食費")
+    expect(ExpenseAccount.find_by!(name: "漫画").parent.name).to eq("書籍・メディア")
+    expect(ExpenseAccount.find_by!(name: "電気").parent.name).to eq("住居・水道光熱")
   end
 
   it "makes every account a common account (user_id IS NULL)" do

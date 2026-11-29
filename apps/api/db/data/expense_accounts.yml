@@ -1,0 +1,47 @@
+# 費用科目（共通科目）の一覧。科目は使った内容で分け、目的（趣味など）はタグで付ける（2026-11-29、ユーザーの判断）。
+# 親の科目と子科目の 2 階層。親の科目にも直接付けられる。
+#
+# from: 今ある科目の名前を変えて（親を移して）使うときの元の科目。トップレベルは「名前」、子科目は「親/子」。
+#       予算・決まった収支は科目を ID で指すので、名前を変えれば付け替えずに済む。
+#
+# 使う場所:
+#   - 本番: rake maintenance:import_expense_accounts（名前の変更・親の付け替え・追加・使っていない科目の削除）
+#   - 開発: db/seeds/expense_accounts.rb（無い科目を足すだけ）
+#
+# 株式売却損は、株の売りの DB 関数（create_stock_sell_journal）が名前で探すので、名前を変えない。
+
+- name: 食費
+  from: 食費
+  children:
+    - name: 食料品
+    - name: 外食・カフェ
+      from: 食費/外食費
+- name: 日用品・雑貨
+- name: 衣類・美容
+- name: 書籍・メディア
+  children:
+    - name: 漫画
+      from: 娯楽費/漫画
+- name: デジタル・サブスク
+- name: 家電・家具
+- name: 趣味用品
+- name: 交通・移動
+  from: 交通費
+- name: 宿泊費
+- name: 医療・薬
+- name: 住居・水道光熱
+  children:
+    - name: 家賃
+    - name: 電気
+    - name: ガス
+    - name: 水道
+- name: 通信
+- name: チケット・入場料
+- name: 習い事・スクール
+- name: 交際費・贈答
+- name: 寄付・クラウドファンディング
+- name: 保険
+- name: 税金
+- name: 手数料
+- name: その他・雑費
+- name: 株式売却損

@@ -23,4 +23,25 @@ namespace :maintenance do
     counts.to_h.each { |name, count| puts format("  %-28s %d", name, count) }
     puts "to delete them, run again with CONFIRM=#{expected}" if dry_run
   end
+
+  # 費用科目（共通科目）を db/data/expense_accounts.yml の形にそろえる（M21）。テストの仕訳を消したあとに実行する。
+  # 手順は docs/deployment.md の「本運用の開始（テストの仕訳の削除）」。
+  #
+  #   bin/rails maintenance:import_expense_accounts
+  #     → する予定のこと（名前の変更・親の付け替え・追加・削除）を表示するだけ（何も変えない）
+  #   bin/rails maintenance:import_expense_accounts CONFIRM=import-expense-accounts
+  #     → 反映する
+  desc "Align the common expense accounts with db/data/expense_accounts.yml (dry run unless CONFIRM is given)"
+  task import_expense_accounts: :environment do
+    expected = "import-expense-accounts"
+    dry_run = ENV["CONFIRM"] != expected
+    abort "CONFIRM must be #{expected}" if ENV["CONFIRM"].present? && dry_run
+
+    actions = Maintenance::ImportExpenseAccounts.new.call(dry_run: dry_run)
+
+    puts(dry_run ? "dry run (nothing changed). planned changes:" : "applied changes:")
+    puts "  (none)" if actions.empty?
+    actions.each { |action| puts format("  %-7s %s", action.kind, action.message) }
+    puts "to apply them, run again with CONFIRM=#{expected}" if dry_run && actions.any? { |a| a.kind != :keep }
+  end
 end
