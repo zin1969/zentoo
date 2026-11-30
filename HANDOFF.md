@@ -31,8 +31,9 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-11-28�
 
 ## 現在の状態
 
-- **M0〜M20 は完了**（M5・M6 は 2026-11-20、M7〜M9 は 2026-11-21、M10〜M12 と改善「外税のレシート」は 2026-11-22、M13 は 2026-11-25、M14 は 2026-11-26、M15・M16 は 2026-11-27、M17〜M20 は 2026-11-28 に完了）。
+- **M0〜M21 は完了**（M5・M6 は 2026-11-20、M7〜M9 は 2026-11-21、M10〜M12 と改善「外税のレシート」は 2026-11-22、M13 は 2026-11-25、M14 は 2026-11-26、M15・M16 は 2026-11-27、M17〜M20 は 2026-11-28、M21 は 2026-12-01 に完了）。
 - 追加で完了したもの: 開始負債の登録、ダミー費用科目 `root` の廃止（親なし = トップレベル）。
+- **2026-12 から本番で本運用中**（今までの方法と並行）。本番の仕訳は 2026-11-30 の開始残高から始まる（テストの仕訳は M21 で全部消した）。本番には実データしかない。
 - 本番: Kamal でデプロイ（手順は `docs/deployment.md` の「さくらの VPS + Kamal」）。日次バックアップは VPS の cron で日本時間 4 時に `ops/backup_postgres.sh`、Google Drive に rclone の crypt で暗号化して保管。crypt のパスワード 2 つと masa のパスワードは、ユーザーがパスワード管理ツールに保管。`rclone.conf` は保管も表示もしない。
 - 仕訳は全種類で削除でき（DB から完全に消す。カード払いは引き落とし仕訳も一緒に消える）、お買い物・収入・振替・精算の仕訳は修正できる（作り直すので ID が変わる）。それ以外の仕訳（開始残高・株の売買など）は、削除して登録し直す。
 - 引き落とし仕訳は、日付だけを手で変えられる（`direct_debit_journals.payment_date_overridden` が true になる）。元のお買い物を修正しても、同じカード 1 枚での支払いのままで、買った日より前にならなければ、変えた日を引き継ぐ。
@@ -50,7 +51,8 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-11-28�
 - 現物株を銘柄ごとに、株数と取得額で管理できる（M18、2026-11-28 完了）。銘柄は種別「投資」の口座（取得額 = 口座の残高）で、明細の `shares`（資産の明細だけ）で株数を持つ。今持っている株は「開始資産登録」で株数と平均取得単価から登録する（`POST /asset-opening-journals` の `shares`、DB 関数 `create_opening_stock_balance_journal`）。売買は「株の売買」（`/stock-trades`、DB 関数 `create_stock_buy_journal`・`create_stock_sell_journal`）、一覧は「保有株」（`/stock-holdings`、`get_stock_holdings`）。相手は証券口座（預り金）だけ。買いの手数料は取得額に含め、売りは移動平均の取得額を減らし、差額を「株式売却益」（収益）か「株式売却損」（費用）に入れる。この 2 つは名前で探すので、名前を変えると売りが 422 になる。配当は収入登録で、入金先を証券口座、科目を「配当金」にして手取りの額で登録する。後の日付の売りがある銘柄には、前の日付で登録できない（移動平均が合わなくなるため。後の売りを消して日付の順に登録し直す）。売買は修正できず、株の買いは振替と同じ形でも振替として直せない。仕様は `apps/api/docs/interfaces/rest/stock_trades.md`・`stock_holdings.md`。
 - 立て替えた分を精算できる（M19、2026-11-28 完了）。立替金は資産の口座の種別 6 で、相手ごとに作る（友だち・「立替金 会社」）。お買い物登録の「立て替え」の欄で自分以外の分を立替金の明細（借方の資産）にする。全額の立て替え（費用の明細 0 件）も登録・修正できる（`replace_journal_entry` が費用か本人の立替金の明細を許す）。会社の交通費は、仕事で乗った日に振替（PASMO → 立替金 会社）で付ける。振替では立替金から出せない（`receivable_requires_settlement`）。返してもらった分は「立替金の精算」（`/settlement-journals`、DB 関数 `create_settlement_journal`・`replace_settlement_journal`）で登録し、差額は少なければ費用、多ければ収益、受け取りなしは全額費用。精算の仕訳は貸方に立替金（`payment_method_type` = 6）があるもので、お買い物・振替の修正では直せない。仕訳一覧で科目を指定すると、全ページ分の借方・貸方の合計（`account_totals`）が出る（月末に精算書と突き合わせる）。借方の明細には口座の種別 `asset_type` が付く。仕様は `apps/api/docs/interfaces/rest/settlement_journals.md`。
 - 費用科目かタグごとに、週・月・年の予算と使った額を見られる（M20、2026-11-28 完了）。表は `budgets`（`target_type` 1 = 費用科目・2 = タグ、`period_type` 1 = 週・2 = 月・3 = 年、月ごとの額は `monthly_amounts` の 12 個の配列）と、科目の予算から外すタグの `budget_excluded_tags`。週は月曜〜日曜、年は暦年。使った額は DB 関数 `get_budget_report` で、期間の中の日付（買った日）の費用の明細の合計（科目は子科目も含み、除くタグの付いた明細は数えない。立替金は入らない）。繰り越しと額の履歴は持たない。画面は「予算」（`/budgets`。週・月・年のタブ、前後の期間、今日までの目安、仕訳一覧へのリンク）と「予算の設定」（`/budgets/settings`）。予算の対象の科目は使用中扱いで削除できず、対象のタグも削除できない（`tag_used_by_budget`）。仕訳一覧は URL の `from`・`to`・`account`・`tag` を初期の条件にできる。仕様は `apps/api/docs/interfaces/rest/budgets.md`。
-- **M21「本運用を始める」は本番での作業待ち**（2026-11-28 着手、ユーザーの判断）。本番の仕訳はすべてテストなので、rake タスク `maintenance:delete_journals` で仕訳だけを消し（設定は残す）、2026-11-30 の開始残高から登録し直して、2026-12 から本運用（今までの方法と並行）を始める。タスクは本番にデプロイ済み（RSpec・RuboCop・Brakeman 通過）。本番での削除は 2026-11-30 にユーザーが実行する予定（バックアップ → 件数の確認 → 削除 → 費用科目をそろえる → 開始残高）。費用科目は `apps/api/db/data/expense_accounts.yml` の一覧で、rake タスク `maintenance:import_expense_accounts` でそろえる（開発の seed も同じ一覧。このタスクは本番に未デプロイ）。手順は `docs/deployment.md` の「本運用の開始（テストの仕訳の削除）」。
+- 本運用を始めた（M21、2026-12-01 完了）。テストの仕訳は rake タスク `maintenance:delete_journals` で消し、費用科目は `apps/api/db/data/expense_accounts.yml` の一覧に `maintenance:import_expense_accounts` でそろえた（内容で分け、目的はタグ。開発の seed も同じ一覧）。どちらのタスクも、確認の文字列が無ければ予定を表示するだけ。費用科目を一覧で変えたいときは、ファイルを直してからタスクを実行する（使われている科目は残して知らせる）。
+- **次は M22「仕訳一覧の検索の条件を URL に残す」の予定**（未着手。2026-11-29 に合意。12 月に入ってから計画する）。
 - PayPay は、カード（負債）と電子マネー（資産）の 2 つを本番で別々に登録する（ユーザーの運用）。
 - イメージは VPS の上でビルドする（`builder.remote`）。Vagrant は arm64 で、QEMU では Next.js のビルドが落ちるため。Kamal 2.12.0 は VPS でビルドするとき ghcr.io にログインしないので、Vagrant で `kamal registry login` してログイン情報を `~/.zentoo-kamal-docker` に残している。
 - push 済みかどうかは `git status` で確認する。
@@ -92,6 +94,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-11-28�
 - Ruby のバージョンは 3 か所でそろえる: `apps/api/.ruby-version`（CI も読む）、`apps/api/Dockerfile`、`apps/api/Dockerfile.dev`。2026-11-21 に、Brakeman 8.1.1 が 3.4.7 の脆弱性（CVE-2026-132825）を検出したため 3.4.13 に上げた。
 - Node.js のバージョンは 3 か所でそろえる: `apps/web/Dockerfile`（`NODE_VERSION`）、`apps/web/Dockerfile.dev`、`.github/workflows/web-ci.yml`（`node-version`）。2026-11-28 に、開発用だけ 20 だったのを 22 にそろえた。
 - `bin/brakeman` は `--ensure-latest` 付き（Rails の既定）。Brakeman の新しい版が出ると、指摘が無くても CI が失敗する。`bundle update brakeman --conservative` で上げる。
+- `bin/bundler-audit` は、新しい脆弱性情報が出ると、コードを変えていなくても CI が失敗する。`bundle update <gem> --conservative` でその gem だけ上げる（2026-11-30 に websocket-driver 0.8.2 → 0.9.1）。
 
 ## 落とし穴（過去にハマったもの）
 
