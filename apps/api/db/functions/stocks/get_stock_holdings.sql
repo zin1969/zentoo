@@ -12,9 +12,10 @@ LANGUAGE plpgsql AS $$
 DECLARE
   ELEMENT_ASSETS CONSTANT INT := 1;
   ASSET_TYPE_INVESTMENT CONSTANT INT := 5;
+  INVESTMENT_KIND_STOCK CONSTANT INT := 1;
 BEGIN
-  -- 銘柄は種別「投資」の口座。指定日（含む）までの仕訳から、株数（借方 - 貸方）と取得額（口座の残高）を求める。
-  -- iDeCo・NISA のように株数を持たない投資の口座は、株の銘柄ではないので出さない
+  -- 銘柄は種別「投資」で区分「株式」の口座。指定日（含む）までの仕訳から、株数（借方 - 貸方）と取得額（口座の残高）を求める。
+  -- iDeCo・NISA のファンド（区分「投資信託・年金」）は金額だけで管理するので出さない
   RETURN QUERY
   WITH movements AS (
     SELECT d.account_id AS account_id, d.shares::BIGINT AS shares, d.amount::BIGINT AS amount
@@ -39,6 +40,7 @@ BEGIN
     JOIN movements m ON m.account_id = aa.id
    WHERE aa.user_id = get_stock_holdings.user_id
      AND aa.asset_type = ASSET_TYPE_INVESTMENT
+     AND aa.investment_kind = INVESTMENT_KIND_STOCK
    GROUP BY aa.id, aa.name
   HAVING COUNT(m.shares) > 0
    ORDER BY aa.id;

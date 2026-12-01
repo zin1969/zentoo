@@ -12,12 +12,13 @@ DECLARE
   new_journal_id INT;
   ELEMENT_ASSETS CONSTANT INT := 1;
   ASSET_TYPE_INVESTMENT CONSTANT INT := 5;
+  INVESTMENT_KIND_STOCK CONSTANT INT := 1;
 BEGIN
   IF shares <= 0 THEN
     RAISE EXCEPTION 'shares must be greater than 0';
   END IF;
 
-  -- 株数を持てるのは銘柄（本人の種別「投資」の口座）だけ。
+  -- 株数を持てるのは銘柄（本人の種別「投資」で区分「株式」の口座）だけ。投資信託・年金は金額だけで管理する。
   -- 他ユーザーの口座と存在しない口座は、開始資産と同じく区別しない
   IF NOT EXISTS (
     SELECT 1
@@ -33,6 +34,7 @@ BEGIN
       FROM asset_accounts aa
      WHERE aa.id = create_opening_stock_balance_journal.stock_account_id
        AND aa.asset_type = ASSET_TYPE_INVESTMENT
+       AND aa.investment_kind = INVESTMENT_KIND_STOCK
   ) THEN
     RAISE EXCEPTION 'shares require an investment account: %', stock_account_id;
   END IF;

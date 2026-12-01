@@ -74,6 +74,10 @@ paths:
     $ref: './paths/journals.yaml#/settlement-journals'
   /settlement-journals/{id}:
     $ref: './paths/journals.yaml#/settlement-journal'
+  /fund-purchases:
+    $ref: './paths/journals.yaml#/fund-purchases'
+  /fund-purchases/latest:
+    $ref: './paths/journals.yaml#/fund-purchases-latest'
   /stock-trades:
     $ref: './paths/journals.yaml#/stock-trades'
   /transfer-journals:
@@ -160,6 +164,12 @@ components:
       $ref: './schemas/journals.yaml#/TransferJournalRequest'
     SettlementJournalRequest:
       $ref: './schemas/journals.yaml#/SettlementJournalRequest'
+    FundPurchaseRequest:
+      $ref: './schemas/journals.yaml#/FundPurchaseRequest'
+    FundPurchaseResponse:
+      $ref: './schemas/journals.yaml#/FundPurchaseResponse'
+    FundPurchaseDefaults:
+      $ref: './schemas/journals.yaml#/FundPurchaseDefaults'
     StockTradeRequest:
       $ref: './schemas/journals.yaml#/StockTradeRequest'
     JournalList:

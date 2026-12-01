@@ -30,7 +30,75 @@ CreateOpeningAssetBalanceJournalRequest:
       maximum: 2147483647
       description: |
         株数（任意）。渡すと株の銘柄の開始残高になり、借方の明細に株数を持たせる。
-        株数を持てるのは種別「投資」の口座（銘柄）だけ。iDeCo・NISA のように株数を持たないものは省略する
+        株数を持てるのは種別「投資」・区分「株式」の口座（銘柄）だけ。投資信託・年金の口座は省略する
+
+FundPurchaseRequest:
+  type: object
+  description: ユーザー ID はトークンから決まるため、リクエストに含めても無視される。
+  required: [journal_date, from_account_id, purchases]
+  properties:
+    journal_date:
+      type: string
+      format: date
+      description: 買付日
+    from_account_id:
+      type: integer
+      minimum: 1
+      description: 出す元（本人の証券口座（預り金）か預金口座）の ID
+    purchases:
+      type: array
+      minItems: 1
+      maxItems: 30
+      description: ファンドごとの購入金額。同じファンドは 1 回だけ。金額が 0 のファンドは送らない
+      items:
+        type: object
+        required: [account_id, amount]
+        properties:
+          account_id:
+            type: integer
+            minimum: 1
+            description: 本人の種別「投資」・区分「投資信託・年金」の口座の ID
+          amount:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+
+FundPurchaseResponse:
+  type: object
+  required: [journal_ids, next_token]
+  properties:
+    journal_ids:
+      type: array
+      items:
+        type: integer
+      description: 作った振替の仕訳の ID（purchases の順）
+    next_token:
+      type: string
+
+FundPurchaseDefaults:
+  type: object
+  required: [from_account_id, funds]
+  properties:
+    from_account_id:
+      type: [integer, 'null']
+      description: 前回の積立の出す元。まだ積立が無ければ null
+    funds:
+      type: array
+      description: 本人の投資信託・年金の口座（ID 順）
+      items:
+        type: object
+        required: [account_id, account_name, last_amount, last_date]
+        properties:
+          account_id:
+            type: integer
+          account_name:
+            type: string
+          last_amount:
+            type: [integer, 'null']
+            description: 前回の購入金額（開始残高は除く）。まだ無ければ null
+          last_date:
+            type: [string, 'null']
+            format: date
 
 StockTradeRequest:
   type: object
@@ -55,7 +123,7 @@ StockTradeRequest:
       type: integer
       minimum: 1
       maximum: 2147483647
-      description: 銘柄（本人の種別「投資」の口座）の ID
+      description: 銘柄（本人の種別「投資」・区分「株式」の口座）の ID
     securities_account_id:
       type: integer
       minimum: 1

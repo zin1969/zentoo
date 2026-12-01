@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/apiFetch";
 import {
   ASSET_TYPES,
+  INVESTMENT_ASSET_TYPE,
+  INVESTMENT_KINDS,
+  INVESTMENT_KIND_FUND,
   createAssetAccount,
   deleteAssetAccount,
   getAssetAccounts,
@@ -24,8 +27,11 @@ import {
 
 const MAX_NAME_LENGTH = 50;
 
-function assetTypeLabel(value: number) {
-  return ASSET_TYPES.find((type) => type.value === value)?.label ?? "不明";
+function assetTypeLabel(account: AssetAccount) {
+  const label = ASSET_TYPES.find((type) => type.value === account.payment_method_type)?.label ?? "不明";
+  const kind = INVESTMENT_KINDS.find((k) => k.value === account.investment_kind)?.label;
+
+  return kind ? `${label}・${kind}` : label;
 }
 
 function errorMessage(error: unknown) {
@@ -39,6 +45,8 @@ function errorMessage(error: unknown) {
         return "仕訳かカードの引き落とし口座で使っているため、削除や種別の変更はできません。";
       case "asset_account_not_found":
         return "口座が見つかりません。画面を再読み込みしてください。";
+      case "asset_account_has_shares":
+        return "株数を登録している口座は、投資信託・年金にできません。";
     }
 
     if (error.data?.errors?.length) {
@@ -62,13 +70,16 @@ type AccountFormProps = {
 function AccountForm({ initial, typeLocked = false, submitLabel, busy, onSubmit, onCancel }: AccountFormProps) {
   const [name, setName] = useState(initial.name);
   const [assetType, setAssetType] = useState(initial.asset_type);
+  // 投資の区分。新しく投資の口座を作るときは、投資信託・年金（ファンド）を初期値にする
+  const [investmentKind, setInvestmentKind] = useState<number>(initial.investment_kind ?? INVESTMENT_KIND_FUND);
+  const isInvestment = assetType === INVESTMENT_ASSET_TYPE;
 
   return (
     <form
       className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit({ name: name.trim(), asset_type: assetType });
+        onSubmit({ name: name.trim(), asset_type: assetType, investment_kind: isInvestment ? investmentKind : null });
       }}
     >
       <div className="flex items-center gap-2">
@@ -96,6 +107,25 @@ function AccountForm({ initial, typeLocked = false, submitLabel, busy, onSubmit,
           ))}
         </select>
       </div>
+      {isInvestment && (
+        <div className="flex flex-col gap-1">
+          <select
+            aria-label="投資の区分"
+            value={investmentKind}
+            onChange={(e) => setInvestmentKind(Number(e.target.value))}
+            className={inputClass}
+          >
+            {INVESTMENT_KINDS.map((kind) => (
+              <option key={kind.value} value={kind.value}>
+                {kind.label}
+              </option>
+            ))}
+          </select>
+          <span className={noteClass}>
+            株式は銘柄ごとに株数で管理します（株の売買・保有株）。投資信託・年金は、ファンドごとに購入金額だけで管理します（積立）。
+          </span>
+        </div>
+      )}
       <div className="flex justify-end gap-2">
         {onCancel && (
           <button type="button" onClick={onCancel} disabled={busy} className={buttonClass}>
@@ -189,7 +219,11 @@ export default function AssetAccountsSection() {
             <li key={account.id} className="py-2.5">
               {editingId === account.id ? (
                 <AccountForm
-                  initial={{ name: account.name, asset_type: account.payment_method_type }}
+                  initial={{
+                    name: account.name,
+                    asset_type: account.payment_method_type,
+                    investment_kind: account.investment_kind
+                  }}
                   typeLocked={account.in_use}
                   submitLabel="保存"
                   busy={busy}
@@ -203,7 +237,7 @@ export default function AssetAccountsSection() {
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm text-foreground">{account.name}</span>
                     <span className={noteClass}>
-                      {assetTypeLabel(account.payment_method_type)}
+                      {assetTypeLabel(account)}
                       {account.in_use && "・使用中"}
                     </span>
                   </div>

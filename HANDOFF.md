@@ -52,7 +52,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-11-28�
 - 立て替えた分を精算できる（M19、2026-11-28 完了）。立替金は資産の口座の種別 6 で、相手ごとに作る（友だち・「立替金 会社」）。お買い物登録の「立て替え」の欄で自分以外の分を立替金の明細（借方の資産）にする。全額の立て替え（費用の明細 0 件）も登録・修正できる（`replace_journal_entry` が費用か本人の立替金の明細を許す）。会社の交通費は、仕事で乗った日に振替（PASMO → 立替金 会社）で付ける。振替では立替金から出せない（`receivable_requires_settlement`）。返してもらった分は「立替金の精算」（`/settlement-journals`、DB 関数 `create_settlement_journal`・`replace_settlement_journal`）で登録し、差額は少なければ費用、多ければ収益、受け取りなしは全額費用。精算の仕訳は貸方に立替金（`payment_method_type` = 6）があるもので、お買い物・振替の修正では直せない。仕訳一覧で科目を指定すると、全ページ分の借方・貸方の合計（`account_totals`）が出る（月末に精算書と突き合わせる）。借方の明細には口座の種別 `asset_type` が付く。仕様は `apps/api/docs/interfaces/rest/settlement_journals.md`。
 - 費用科目かタグごとに、週・月・年の予算と使った額を見られる（M20、2026-11-28 完了）。表は `budgets`（`target_type` 1 = 費用科目・2 = タグ、`period_type` 1 = 週・2 = 月・3 = 年、月ごとの額は `monthly_amounts` の 12 個の配列）と、科目の予算から外すタグの `budget_excluded_tags`。週は月曜〜日曜、年は暦年。使った額は DB 関数 `get_budget_report` で、期間の中の日付（買った日）の費用の明細の合計（科目は子科目も含み、除くタグの付いた明細は数えない。立替金は入らない）。繰り越しと額の履歴は持たない。画面は「予算」（`/budgets`。週・月・年のタブ、前後の期間、今日までの目安、仕訳一覧へのリンク）と「予算の設定」（`/budgets/settings`）。予算の対象の科目は使用中扱いで削除できず、対象のタグも削除できない（`tag_used_by_budget`）。仕訳一覧は URL の `from`・`to`・`account`・`tag` を初期の条件にできる。仕様は `apps/api/docs/interfaces/rest/budgets.md`。
 - 本運用を始めた（M21、2026-12-01 完了）。テストの仕訳は rake タスク `maintenance:delete_journals` で消し、費用科目は `apps/api/db/data/expense_accounts.yml` の一覧に `maintenance:import_expense_accounts` でそろえた（内容で分け、目的はタグ。開発の seed も同じ一覧）。どちらのタスクも、確認の文字列が無ければ予定を表示するだけ。費用科目を一覧で変えたいときは、ファイルを直してからタスクを実行する（使われている科目は残して知らせる）。
-- **次は M22「投資信託・iDeCo の積立を分かりやすくする」**（未着手、2026-12-02 ユーザーの判断。本運用で出た要望）。投資の口座に「株式」「投資信託・年金」を持たせ、ファンドは株数を使わず金額だけで管理し、毎月の積立をファンドを並べて登録する画面を作る。方針とタスクは `docs/milestones.md`。そのあとに「仕訳一覧の検索の条件を URL に残す」（M23 の予定）。
+- **M22「投資信託・iDeCo の積立を分かりやすくする」は実装中**（2026-12-02 着手。テスト・実機確認・デプロイが残り）。投資の口座に区分 `investment_kind`（1 = 株式、2 = 投資信託・年金）を持たせ、株数・株の売買・保有株は株式の口座だけ。ファンドは購入金額だけで管理し、「積立」（`/fund-purchases`）でファンドごとの振替をまとめて登録する。方針とタスクは `docs/milestones.md`、API は `apps/api/docs/interfaces/rest/fund_purchases.md`。そのあとに「仕訳一覧の検索の条件を URL に残す」（M23 の予定）。
 - PayPay は、カード（負債）と電子マネー（資産）の 2 つを本番で別々に登録する（ユーザーの運用）。
 - イメージは VPS の上でビルドする（`builder.remote`）。Vagrant は arm64 で、QEMU では Next.js のビルドが落ちるため。Kamal 2.12.0 は VPS でビルドするとき ghcr.io にログインしないので、Vagrant で `kamal registry login` してログイン情報を `~/.zentoo-kamal-docker` に残している。
 - push 済みかどうかは `git status` で確認する。
@@ -98,7 +98,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-11-28�
 
 ## 落とし穴（過去にハマったもの）
 
-- Rails は未来の日付のマイグレーションを拒否する。最新は `20261128150000`。次は、その日の日付（`YYYYMMDDhhmmss`）で、最新より後の番号を使う。
+- Rails は未来の日付のマイグレーションを拒否する。最新は `20261202120000`。次は、その日の日付（`YYYYMMDDhhmmss`）で、最新より後の番号を使う。
 - DB の `RAISE` を起こすスペックは、`transaction(requires_new: true)` で囲む。
 - 明細の `element_type` は独自の型（`ElementTypeType`）なので、`Debit.where(element_type: 5)` のようなハッシュの条件は `comparison of Integer with ElementType failed` で落ちる。`where("debits.element_type = ?", 5)` と SQL で書く。
 - `spec/rails_helper.rb` の FactoryBot は `config.include` で入れる。素の `include` だと `create` が Object に入り、モジュールから来る `create` アクション（`TwoLevelAccountsActions`）が 404 になる（2026-11-27 に直した）。

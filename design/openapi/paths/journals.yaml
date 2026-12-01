@@ -165,7 +165,7 @@ asset-opening-journals:
     description: |
       資産勘定科目の開始残高を登録する。同じ勘定科目の開始残高は 1 件のみ登録できる。
       内部で PostgreSQL 関数 `create_opening_asset_balance_journal` を呼び出す。
-      `shares`（株数）を渡すと、株の銘柄（種別「投資」の口座）の開始残高として、借方の明細に株数を持たせる
+      `shares`（株数）を渡すと、株の銘柄（種別「投資」・区分「株式」の口座）の開始残高として、借方の明細に株数を持たせる
       （PostgreSQL 関数 `create_opening_stock_balance_journal`）。金額は 株数 × 平均取得単価。
       401 以外では新しい `next_token` を返す。
     operationId: createOpeningAssetBalanceJournal
@@ -204,7 +204,7 @@ asset-opening-journals:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '422':
         description: |
-          バリデーションエラー（`errors`）、株数を渡したが種別「投資」の口座ではない（`shares_require_investment_account`）、
+          バリデーションエラー（`errors`）、株数を渡したが種別「投資」・区分「株式」の口座ではない（`shares_require_investment_account`）、
           株数を渡したが、その銘柄に後の日付の売りがある（`later_sale_exists`）
         content:
           application/json:
@@ -663,12 +663,83 @@ settlement-journal:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
 
+fund-purchases:
+  post:
+    tags: [journals]
+    summary: 積立（投資信託・iDeCo）をまとめて登録
+    description: |
+      出す元（証券口座の預り金か預金口座）から、投資信託・年金の口座（ファンド）ごとの購入金額を、
+      ファンドごとの振替（借方: ファンドの口座、貸方: 出す元）としてまとめて登録する。株数は持たない。
+      どれかで失敗したら全部を取り消す。摘要は「積立 ファンドの口座名」。
+      登録したあとは 1 本ずつの振替として、`PUT /transfer-journals/{id}`・`DELETE /journals/{id}` で直す。
+      401 以外では新しい `next_token` を返す。
+    operationId: createFundPurchases
+    security:
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/journals.yaml#/FundPurchaseRequest'
+    responses:
+      '201':
+        description: 登録成功
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/journals.yaml#/FundPurchaseResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '404':
+        description: |
+          出す元（`from_account_not_found`）かファンド（`fund_account_not_found`）が存在しない、他ユーザーのもの、
+          または種別・区分が違う（区別しない）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: バリデーションエラー（`errors`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
+fund-purchases-latest:
+  get:
+    tags: [journals]
+    summary: 積立の画面の初期値
+    description: |
+      本人の投資信託・年金の口座ごとの前回の購入金額と日付、前回の出す元を返す。
+      参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: getFundPurchaseDefaults
+    security:
+      - bearerAuth: []
+    responses:
+      '200':
+        description: 初期値
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/journals.yaml#/FundPurchaseDefaults'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
 stock-trades:
   post:
     tags: [journals]
     summary: 株の売買の登録
     description: |
-      現物株の買い・売りの仕訳を登録する。銘柄は種別「投資」の口座、相手は証券口座（預り金）。
+      現物株の買い・売りの仕訳を登録する。銘柄は種別「投資」・区分「株式」の口座、相手は証券口座（預り金）。
       - 買い: 借方 銘柄（株数 +n、金額 = 受渡金額）/ 貸方 証券口座。手数料は取得額に含める
       - 売り: 借方 証券口座（受け取った額）/ 貸方 銘柄（株数 −n、金額 = 移動平均の取得額）。
         差額は、高く売ったら貸方 収益科目「株式売却益」、安く売ったら借方 費用科目「株式売却損」（どちらも名前で探す）

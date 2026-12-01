@@ -6,6 +6,8 @@ export type AssetAccount = {
   element_type: number;
   // 口座の種別（1: 現金、2: 預金、3: 電子マネー、4: 証券口座、5: 投資、6: 立替金）。支払い方法の種別と同じ値
   payment_method_type: number;
+  // 種別「投資」の区分（1: 株式、2: 投資信託・年金）。それ以外の種別は null
+  investment_kind: number | null;
   // 仕訳で使われているか、カードの引き落とし口座になっている。削除と種別の変更ができない
   in_use: boolean;
 };
@@ -19,6 +21,25 @@ export const ASSET_TYPES = [
   { value: 6, label: "立替金（立て替えた相手ごと）" }
 ] as const;
 
+export const INVESTMENT_ASSET_TYPE = 5;
+
+// 投資の区分。株式は株数で管理し（株の売買・保有株）、投資信託・年金は購入金額だけで管理する（積立）
+export const INVESTMENT_KIND_STOCK = 1;
+export const INVESTMENT_KIND_FUND = 2;
+
+export const INVESTMENT_KINDS = [
+  { value: INVESTMENT_KIND_STOCK, label: "株式" },
+  { value: INVESTMENT_KIND_FUND, label: "投資信託・年金" }
+] as const;
+
+export function isStockAccount(account: AssetAccount) {
+  return account.payment_method_type === INVESTMENT_ASSET_TYPE && account.investment_kind === INVESTMENT_KIND_STOCK;
+}
+
+export function isFundAccount(account: AssetAccount) {
+  return account.payment_method_type === INVESTMENT_ASSET_TYPE && account.investment_kind === INVESTMENT_KIND_FUND;
+}
+
 // 立替金。お買い物で立て替えた分・振替で入れた分を残し、返してもらったら精算の画面で登録する
 export const RECEIVABLE_ASSET_TYPE = 6;
 
@@ -31,6 +52,8 @@ export const PAYMENT_ASSET_TYPES = ASSET_TYPES.filter((type) => type.value <= 3)
 export type AssetAccountInput = {
   name: string;
   asset_type: number;
+  // 種別「投資」のときだけ使う（それ以外は無視される）
+  investment_kind?: number | null;
 };
 
 export async function getAssetAccounts() {

@@ -7,6 +7,7 @@ module Accounts
     class InUse < StandardError; end
     class DuplicateName < StandardError; end
     class CashAccountAlreadyExists < StandardError; end
+    class HasShares < StandardError; end
 
     # @return [Array<[AssetAccount, Boolean]>] 口座と、使われているか（削除・種別の変更ができないか）
     def list(user:)
@@ -17,17 +18,19 @@ module Accounts
     end
 
     # @param asset_type [String] AssetAccount.asset_types のキー
-    def create!(user:, name:, asset_type:)
+    # @param investment_kind [String, nil] AssetAccount.investment_kinds のキー（種別「投資」だけ）
+    def create!(user:, name:, asset_type:, investment_kind: nil)
       AssetAccount.transaction do
         check_name!(user, name)
         check_single_cash!(user, asset_type)
 
-        user.asset_accounts.create!(name: name, asset_type: asset_type)
+        user.asset_accounts.create!(name: name, asset_type: asset_type, investment_kind: investment_kind)
       end
     end
 
-    # 名前はいつでも変えられる。種別は、使われていない口座だけ変えられる
-    def update!(user:, id:, name:, asset_type:)
+    # 名前はいつでも変えられる。種別は、使われていない口座だけ変えられる。
+    # 投資の区分は変えられるが、株数を持つ明細がある口座は投資信託・年金にできない（株数の管理が崩れるため）
+    def update!(user:, id:, name:, asset_type:, investment_kind: nil)
       AssetAccount.transaction do
         account = find!(user, id)
         check_name!(user, name, except: account)
@@ -38,7 +41,9 @@ module Accounts
           check_single_cash!(user, asset_type, except: account)
         end
 
-        account.update!(name: name, asset_type: asset_type)
+        raise HasShares if investment_kind == "fund" && !account.investment_kind_fund? && shares?(account)
+
+        account.update!(name: name, asset_type: asset_type, investment_kind: investment_kind)
         account
       end
     end
@@ -68,6 +73,12 @@ module Accounts
       return unless asset_type == "cash"
 
       raise CashAccountAlreadyExists if user.asset_accounts.cash.where.not(id: except&.id).exists?
+    end
+
+    def shares?(account)
+      [ Debit, Credit ].any? do |model|
+        model.where("element_type = ?", ElementType::ASSETS).where(account_id: account.id).where.not(shares: nil).exists?
+      end
     end
 
     def in_use?(user, account)

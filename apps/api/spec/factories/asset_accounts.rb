@@ -29,24 +29,29 @@ FactoryBot.define do
       name { "証券口座" }
     end
 
+    # 投資信託・年金（購入金額だけで管理する）
     trait :nisa do
       asset_type { :investment }
+      investment_kind { :fund }
       name { "積立 NISA" }
     end
 
     trait :ideco do
       asset_type { :investment }
+      investment_kind { :fund }
       name { "iDeCo" }
     end
 
     # 現物株の銘柄（種別「投資」）
     trait :toyota do
       asset_type { :investment }
+      investment_kind { :stock }
       name { "トヨタ 7203" }
     end
 
     trait :sony do
       asset_type { :investment }
+      investment_kind { :stock }
       name { "ソニー 6758" }
     end
 

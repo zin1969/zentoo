@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createOpeningAsset } from "../actions/createOpeningAsset";
-import { AssetAccount, getAssetAccounts } from "@/lib/masters/assetAccounts";
+import { AssetAccount, getAssetAccounts, isStockAccount } from "@/lib/masters/assetAccounts";
 import { ApiError, type ApiErrorBody } from "@/lib/api/apiFetch";
 
 type Status = "idle" | "submitting" | "success" | "error";
@@ -40,8 +40,6 @@ function extractErrorMessage(error: unknown): string {
 
   return "登録に失敗しました。時間をおいて再度お試しください。";
 }
-
-const INVESTMENT = 5;
 
 // 株数 × 平均取得単価（円未満は四捨五入）。どちらかが空なら null
 function stockAmount(shares: string, averagePrice: string) {
@@ -84,7 +82,8 @@ export default function OpeningAssetForm() {
   }, [router]);
 
   const selectedAccount = assetAccounts.find((a) => String(a.id) === assetAccountId);
-  const isInvestment = selectedAccount?.payment_method_type === INVESTMENT;
+  // 株数を入れられるのは、株式の銘柄の口座だけ（投資信託・年金は金額だけ）
+  const isInvestment = selectedAccount !== undefined && isStockAccount(selectedAccount);
   const computedAmount = isInvestment ? stockAmount(shares, averagePrice) : null;
   const sendsShares = computedAmount !== null;
 
@@ -177,7 +176,7 @@ export default function OpeningAssetForm() {
       {isInvestment && (
         <div className="flex flex-col gap-3 rounded-md bg-black/5 p-3 dark:bg-white/5">
           <p className="text-xs text-black/60 dark:text-white/60">
-            株の銘柄なら、株数と平均取得単価を入れてください（金額は 株数 × 平均取得単価）。iDeCo・NISA のように株数を持たないものは空のまま金額を入れます。
+            株数と平均取得単価を入れてください（金額は 株数 × 平均取得単価）。
           </p>
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">

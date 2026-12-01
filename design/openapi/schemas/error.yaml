@@ -57,6 +57,8 @@ ErrorResponse:
         - budget_not_found
         - expense_account_not_found
         - tag_used_by_budget
+        - asset_account_has_shares
+        - fund_account_not_found
     errors:
       type: array
       items:

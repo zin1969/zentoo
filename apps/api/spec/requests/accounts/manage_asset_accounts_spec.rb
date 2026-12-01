@@ -74,16 +74,46 @@ RSpec.describe 'Managing asset accounts', type: :request do
       expect(response).to have_http_status(:created)
     end
 
-    it 'creates a securities account and an investment account' do
-      post_account(name: '証券口座', asset_type: 4)
+    it 'creates a securities account and investment accounts with their kind' do
+      post_account(name: '証券口座', asset_type: 4, investment_kind: 1)
       securities_id = body['id']
-      post_account(name: '積立 NISA', asset_type: 5)
+      post_account(name: '積立 NISA', asset_type: 5, investment_kind: 2)
       nisa_id = body['id']
+      post_account(name: 'トヨタ 7203', asset_type: 5, investment_kind: 1)
+      toyota_id = body['id']
 
-      expect(AssetAccount.find(securities_id).asset_type).to eq('securities')
-      expect(AssetAccount.find(nisa_id).asset_type).to eq('investment')
-      expect(listed[securities_id]).to include('payment_method_type' => 4)
-      expect(listed[nisa_id]).to include('payment_method_type' => 5)
+      expect(AssetAccount.find(securities_id).attributes.values_at('asset_type', 'investment_kind')).to eq([ 'securities', nil ])
+      expect(AssetAccount.find(nisa_id).attributes.values_at('asset_type', 'investment_kind')).to eq([ 'investment', 'fund' ])
+      expect(listed[securities_id]).to include('payment_method_type' => 4, 'investment_kind' => nil)
+      expect(listed[nisa_id]).to include('payment_method_type' => 5, 'investment_kind' => 2)
+      expect(listed[toyota_id]).to include('investment_kind' => 1)
+    end
+
+    it 'returns 422 for an investment account without a kind' do
+      post_account(name: '積立 NISA', asset_type: 5)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body['errors']).to eq([ 'Investment kind must be 1 (stock) or 2 (fund) for an investment account' ])
+    end
+
+    it 'changes the kind, but not to a fund while the account has shares' do
+      create(:equity_account, :original_deposit, :common)
+      stock = create(:asset_account, :toyota, user: user)
+      fund = create(:asset_account, :nisa, user: user)
+
+      put "/asset-accounts/#{fund.id}", params: { name: '積立 NISA', asset_type: 5, investment_kind: 1 }.to_json,
+                                        headers: headers
+      expect(response).to have_http_status(:ok)
+      expect(fund.reload.investment_kind).to eq('stock')
+
+      post '/asset-opening-journals',
+           params: { journal_date: '2026-11-30', asset_type: 1, asset_account_id: stock.id, amount: 1_000, shares: 1 }.to_json,
+           headers: headers
+      put "/asset-accounts/#{stock.id}", params: { name: 'トヨタ 7203', asset_type: 5, investment_kind: 2 }.to_json,
+                                         headers: headers
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body['error']).to eq('asset_account_has_shares')
+      expect(stock.reload.investment_kind).to eq('stock')
     end
 
     it 'returns 422 for a second cash account' do

@@ -52,8 +52,10 @@ DELETE /revenue-accounts/{id}
 | Name       | Required | Description |
 | ---------- | -------- | ----------- |
 | name       | Yes      | 口座の名前 |
+| investment_kind | 種別「投資」のとき | 1 = 株式（銘柄ごとに株数で管理）、2 = 投資信託・年金（ファンドごとに購入金額だけで管理。[積立 API](fund_purchases.md)）。ほかの種別では無視する |
 | asset_type | Yes      | 1 = 現金, 2 = 預貯金, 3 = 電子マネー, 4 = 証券口座（預り金）, 5 = 投資（iDeCo・積立 NISA・株式など）, 6 = 立替金（立て替えた相手ごと。[精算 API](settlement_journals.md)）（一覧の `payment_method_type` と同じ値） |
 
+- 投資の区分は、使われている口座でも変えられる。ただし、株数を持つ明細（株の開始残高・売買）がある口座は、投資信託・年金にできない（`asset_account_has_shares`、422）
 - 現金の口座は 1 つだけ（現金の預け入れが、現金の口座が 1 つに決まることを前提にしているため）
 - 次の口座は「使われている」扱いで、削除と種別の変更ができない: 仕訳か決まった支払いで使われている口座、カードの引き落とし口座になっている預金口座
 - 開始残高は [開始資産登録 API](asset_opening_journals.md) で登録する
@@ -145,6 +147,7 @@ DELETE /revenue-accounts/{id}
 | 422 | `duplicate_account_name` | 同じ名前の科目がある |
 | 422 | `cash_account_already_exists` | 現金の口座はすでにある |
 | 422 | `asset_account_in_use` | 使われている口座の削除・種別の変更 |
+| 422 | `asset_account_has_shares` | 株数を持つ明細がある口座を、投資信託・年金にしようとした |
 | 422 | `credit_card_in_use` | 使われているカードの削除 |
 | 422 | `expense_account_in_use` / `revenue_account_in_use` | 使われている科目の削除・親の付け替え |
 | 422 | `expense_account_has_children` / `revenue_account_has_children` | 子科目のある科目の削除・親の設定 |

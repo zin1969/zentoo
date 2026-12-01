@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/apiFetch";
-import { getAssetAccounts, type AssetAccount } from "@/lib/masters/assetAccounts";
+import { getAssetAccounts, isStockAccount, type AssetAccount } from "@/lib/masters/assetAccounts";
 import { createStockTrade } from "@/lib/journals/stockTrades";
 import {
   estimateSoldCost,
@@ -19,7 +19,6 @@ type Status = "idle" | "submitting" | "success" | "error";
 type TradeType = "buy" | "sell";
 
 const SECURITIES = 4;
-const INVESTMENT = 5;
 
 function formatYen(amount: number) {
   return `¥${amount.toLocaleString("ja-JP")}`;
@@ -101,7 +100,7 @@ export default function StockTradeForm() {
     };
   }, [handleLoadError]);
 
-  const stocks = assetAccounts.filter((a) => a.payment_method_type === INVESTMENT);
+  const stocks = assetAccounts.filter(isStockAccount);
   const securitiesAccounts = assetAccounts.filter((a) => a.payment_method_type === SECURITIES);
   const holding = holdings.find((h) => String(h.account_id) === stockId);
 
@@ -224,7 +223,7 @@ export default function StockTradeForm() {
         )}
         {assetAccounts.length > 0 && stocks.length === 0 && (
           <span className={hintClass}>
-            銘柄がありません。「口座・カード・科目・タグの管理」で、種別「投資」の口座を銘柄ごとに作ってください（例: トヨタ 7203）。
+            銘柄がありません。「口座・カード・科目・タグの管理」で、種別「投資」・区分「株式」の口座を銘柄ごとに作ってください（例: トヨタ 7203）。
           </span>
         )}
       </div>

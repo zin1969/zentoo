@@ -15,6 +15,7 @@ DECLARE
   ELEMENT_ASSETS CONSTANT INT := 1;
   ASSET_TYPE_SECURITIES CONSTANT INT := 4;
   ASSET_TYPE_INVESTMENT CONSTANT INT := 5;
+  INVESTMENT_KIND_STOCK CONSTANT INT := 1;
 BEGIN
   IF shares <= 0 THEN
     RAISE EXCEPTION 'shares must be greater than 0';
@@ -25,13 +26,14 @@ BEGIN
     RAISE EXCEPTION 'amount must be greater than 0';
   END IF;
 
-  -- 銘柄は本人の種別「投資」の口座。他ユーザーの口座と存在しない口座は区別しない
+  -- 銘柄は本人の種別「投資」で区分「株式」の口座。他ユーザーの口座・存在しない口座・投資信託の口座は区別しない
   SELECT aa.name
     INTO v_stock_name
     FROM asset_accounts aa
    WHERE aa.id = create_stock_buy_journal.stock_account_id
      AND aa.user_id = create_stock_buy_journal.user_id
      AND aa.asset_type = ASSET_TYPE_INVESTMENT
+     AND aa.investment_kind = INVESTMENT_KIND_STOCK
   ;
 
   IF NOT FOUND THEN

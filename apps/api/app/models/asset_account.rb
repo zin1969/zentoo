@@ -8,6 +8,10 @@ class AssetAccount < ApplicationRecord
     receivable: 6   # 立替金（立て替えた分。相手ごとに作り、返してもらったら精算する）
   }
 
+  # 種別「投資」の口座の区分。株式は株数で管理し（M18）、投資信託・年金は購入金額だけで管理する（M22）。
+  # 種別「投資」以外の口座は nil
+  enum :investment_kind, { stock: 1, fund: 2 }, prefix: true
+
   has_many :credit_cards
   belongs_to :user
 end
