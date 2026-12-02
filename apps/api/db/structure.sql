@@ -409,12 +409,13 @@ DECLARE
   new_journal_id INT;
   ELEMENT_ASSETS CONSTANT INT := 1;
   ASSET_TYPE_INVESTMENT CONSTANT INT := 5;
+  INVESTMENT_KIND_STOCK CONSTANT INT := 1;
 BEGIN
   IF shares <= 0 THEN
     RAISE EXCEPTION 'shares must be greater than 0';
   END IF;
 
-  -- 株数を持てるのは銘柄（本人の種別「投資」の口座）だけ。
+  -- 株数を持てるのは銘柄（本人の種別「投資」で区分「株式」の口座）だけ。投資信託・年金は金額だけで管理する。
   -- 他ユーザーの口座と存在しない口座は、開始資産と同じく区別しない
   IF NOT EXISTS (
     SELECT 1
@@ -430,6 +431,7 @@ BEGIN
       FROM asset_accounts aa
      WHERE aa.id = create_opening_stock_balance_journal.stock_account_id
        AND aa.asset_type = ASSET_TYPE_INVESTMENT
+       AND aa.investment_kind = INVESTMENT_KIND_STOCK
   ) THEN
     RAISE EXCEPTION 'shares require an investment account: %', stock_account_id;
   END IF;
@@ -592,6 +594,7 @@ DECLARE
   ELEMENT_ASSETS CONSTANT INT := 1;
   ASSET_TYPE_SECURITIES CONSTANT INT := 4;
   ASSET_TYPE_INVESTMENT CONSTANT INT := 5;
+  INVESTMENT_KIND_STOCK CONSTANT INT := 1;
 BEGIN
   IF shares <= 0 THEN
     RAISE EXCEPTION 'shares must be greater than 0';
@@ -602,13 +605,14 @@ BEGIN
     RAISE EXCEPTION 'amount must be greater than 0';
   END IF;
 
-  -- 銘柄は本人の種別「投資」の口座。他ユーザーの口座と存在しない口座は区別しない
+  -- 銘柄は本人の種別「投資」で区分「株式」の口座。他ユーザーの口座・存在しない口座・投資信託の口座は区別しない
   SELECT aa.name
     INTO v_stock_name
     FROM asset_accounts aa
    WHERE aa.id = create_stock_buy_journal.stock_account_id
      AND aa.user_id = create_stock_buy_journal.user_id
      AND aa.asset_type = ASSET_TYPE_INVESTMENT
+     AND aa.investment_kind = INVESTMENT_KIND_STOCK
   ;
 
   IF NOT FOUND THEN
@@ -690,6 +694,7 @@ DECLARE
   ELEMENT_EXPENSES CONSTANT INT := 5;
   ASSET_TYPE_SECURITIES CONSTANT INT := 4;
   ASSET_TYPE_INVESTMENT CONSTANT INT := 5;
+  INVESTMENT_KIND_STOCK CONSTANT INT := 1;
   GAIN_ACCOUNT_NAME CONSTANT TEXT := '株式売却益';
   LOSS_ACCOUNT_NAME CONSTANT TEXT := '株式売却損';
 BEGIN
@@ -702,13 +707,14 @@ BEGIN
     RAISE EXCEPTION 'amount must be greater than 0';
   END IF;
 
-  -- 銘柄は本人の種別「投資」の口座。他ユーザーの口座と存在しない口座は区別しない
+  -- 銘柄は本人の種別「投資」で区分「株式」の口座。他ユーザーの口座・存在しない口座・投資信託の口座は区別しない
   SELECT aa.name
     INTO v_stock_name
     FROM asset_accounts aa
    WHERE aa.id = create_stock_sell_journal.stock_account_id
      AND aa.user_id = create_stock_sell_journal.user_id
      AND aa.asset_type = ASSET_TYPE_INVESTMENT
+     AND aa.investment_kind = INVESTMENT_KIND_STOCK
   ;
 
   IF NOT FOUND THEN
@@ -1713,9 +1719,10 @@ CREATE FUNCTION public.get_stock_holdings(user_id integer, as_of_date date) RETU
 DECLARE
   ELEMENT_ASSETS CONSTANT INT := 1;
   ASSET_TYPE_INVESTMENT CONSTANT INT := 5;
+  INVESTMENT_KIND_STOCK CONSTANT INT := 1;
 BEGIN
-  -- 銘柄は種別「投資」の口座。指定日（含む）までの仕訳から、株数（借方 - 貸方）と取得額（口座の残高）を求める。
-  -- iDeCo・NISA のように株数を持たない投資の口座は、株の銘柄ではないので出さない
+  -- 銘柄は種別「投資」で区分「株式」の口座。指定日（含む）までの仕訳から、株数（借方 - 貸方）と取得額（口座の残高）を求める。
+  -- iDeCo・NISA のファンド（区分「投資信託・年金」）は金額だけで管理するので出さない
   RETURN QUERY
   WITH movements AS (
     SELECT d.account_id AS account_id, d.shares::BIGINT AS shares, d.amount::BIGINT AS amount
@@ -1740,6 +1747,7 @@ BEGIN
     JOIN movements m ON m.account_id = aa.id
    WHERE aa.user_id = get_stock_holdings.user_id
      AND aa.asset_type = ASSET_TYPE_INVESTMENT
+     AND aa.investment_kind = INVESTMENT_KIND_STOCK
    GROUP BY aa.id, aa.name
   HAVING COUNT(m.shares) > 0
    ORDER BY aa.id;
@@ -2501,7 +2509,9 @@ CREATE TABLE public.asset_accounts (
     user_id bigint,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT asset_account_asset_type CHECK ((asset_type = ANY (ARRAY[1, 2, 3, 4, 5, 6])))
+    investment_kind integer,
+    CONSTRAINT asset_account_asset_type CHECK ((asset_type = ANY (ARRAY[1, 2, 3, 4, 5, 6]))),
+    CONSTRAINT asset_account_investment_kind CHECK ((((asset_type = 5) AND (investment_kind = ANY (ARRAY[1, 2]))) OR ((asset_type <> 5) AND (investment_kind IS NULL))))
 );
 
 
@@ -4233,6 +4243,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261202120000'),
 ('20261128150000'),
 ('20261128140000'),
 ('20261128130000'),
