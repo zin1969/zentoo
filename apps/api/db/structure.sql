@@ -1421,51 +1421,6 @@ $$;
 
 
 --
--- Name: get_card_usage(integer, date, date); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.get_card_usage(user_id integer, from_date date, to_date date) RETURNS TABLE(account_id bigint, account_name text, amount bigint)
-    LANGUAGE plpgsql
-    AS $$
-DECLARE
-  ELEMENT_LIABILITIES CONSTANT INT := 2;
-  ELEMENT_EQUITY CONSTANT INT := 3;
-  PAYMENT_METHOD_CREDIT_CARD CONSTANT INT := 3;
-  LIABILITY_TYPE_CREDIT_CARD CONSTANT INT := 3;
-BEGIN
-  -- カードごとの、期間（from_date が NULL なら始めから、to_date まで。どちらも含む）の使用額。
-  -- 使用額は、貸方がクレジットカードの明細（お買い物・電子マネーへのチャージ）の合計で、日付は買った日。
-  -- 開始負債（借方が元入金）は、それまでの未払いで、その期間に使った額ではないので入れない。
-  -- 使っていないカードも 0 で返す
-  RETURN QUERY
-  SELECT la.id::BIGINT,
-         la.name,
-         COALESCE((
-           SELECT SUM(c.amount)
-             FROM credits c
-             JOIN journals j ON j.id = c.journal_id
-            WHERE j.user_id = get_card_usage.user_id
-              AND (from_date IS NULL OR j.journal_dt >= from_date)
-              AND j.journal_dt <= to_date
-              AND c.element_type = ELEMENT_LIABILITIES
-              AND c.payment_method_type = PAYMENT_METHOD_CREDIT_CARD
-              AND c.account_id = la.id
-              AND NOT EXISTS (
-                SELECT 1
-                  FROM debits d
-                 WHERE d.journal_id = j.id
-                   AND d.element_type = ELEMENT_EQUITY
-              )
-         ), 0)::BIGINT
-    FROM liability_accounts la
-   WHERE la.user_id = get_card_usage.user_id
-     AND la.liability_type = LIABILITY_TYPE_CREDIT_CARD
-   ORDER BY la.id;
-END;
-$$;
-
-
---
 -- Name: get_last_date_of_month(integer, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2360,7 +2315,6 @@ DECLARE
   v_new_journal_id INT;
   v_occurrence_entry_ids BIGINT[];
   v_occurrence_dates DATE[];
-  v_set_aside_week DATE;
   ELEMENT_ASSETS CONSTANT INT := 1;
   ELEMENT_LIABILITIES CONSTANT INT := 2;
   PAYMENT_METHOD_CREDIT_CARD CONSTANT INT := 3;
@@ -2437,13 +2391,6 @@ BEGIN
    WHERE o.journal_id = replace_transfer_journal.journal_id
   ;
 
-  -- カードの取り分けとして登録した振替なら、どの週の分かを控えて、新しい仕訳に付け直す（記録は仕訳と一緒に消えるため）
-  SELECT csa.week_start
-    INTO v_set_aside_week
-    FROM card_set_asides csa
-   WHERE csa.journal_id = replace_transfer_journal.journal_id
-  ;
-
   -- 元の仕訳（とカードからのチャージの引き落とし仕訳）を消して、登録と同じ確認をしながら作り直す。
   -- どちらかで失敗すると、関数全体が取り消されて元の仕訳が残る
   PERFORM delete_journal(replace_transfer_journal.journal_id, replace_transfer_journal.user_id);
@@ -2457,11 +2404,6 @@ BEGIN
     SELECT x.entry_id, x.scheduled_date, v_new_journal_id
       FROM UNNEST(v_occurrence_entry_ids, v_occurrence_dates) AS x(entry_id, scheduled_date)
     ;
-  END IF;
-
-  IF v_set_aside_week IS NOT NULL THEN
-    INSERT INTO card_set_asides (user_id, journal_id, week_start)
-    VALUES (replace_transfer_journal.user_id, v_new_journal_id, v_set_aside_week);
   END IF;
 
   RETURN v_new_journal_id;
@@ -2663,39 +2605,6 @@ CREATE SEQUENCE public.budgets_id_seq
 --
 
 ALTER SEQUENCE public.budgets_id_seq OWNED BY public.budgets.id;
-
-
---
--- Name: card_set_asides; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.card_set_asides (
-    id bigint NOT NULL,
-    user_id bigint NOT NULL,
-    journal_id bigint NOT NULL,
-    week_start date NOT NULL,
-    created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT card_set_aside_week_start_monday CHECK ((EXTRACT(isodow FROM week_start) = (1)::numeric))
-);
-
-
---
--- Name: card_set_asides_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.card_set_asides_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: card_set_asides_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.card_set_asides_id_seq OWNED BY public.card_set_asides.id;
 
 
 --
@@ -3384,13 +3293,6 @@ ALTER TABLE ONLY public.budgets ALTER COLUMN id SET DEFAULT nextval('public.budg
 
 
 --
--- Name: card_set_asides id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.card_set_asides ALTER COLUMN id SET DEFAULT nextval('public.card_set_asides_id_seq'::regclass);
-
-
---
 -- Name: credit_cards id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -3553,14 +3455,6 @@ ALTER TABLE ONLY public.budget_excluded_tags
 
 ALTER TABLE ONLY public.budgets
     ADD CONSTRAINT budgets_pkey PRIMARY KEY (id);
-
-
---
--- Name: card_set_asides card_set_asides_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.card_set_asides
-    ADD CONSTRAINT card_set_asides_pkey PRIMARY KEY (id);
 
 
 --
@@ -3770,27 +3664,6 @@ CREATE INDEX index_budgets_on_tag_id ON public.budgets USING btree (tag_id);
 --
 
 CREATE INDEX index_budgets_on_user_id ON public.budgets USING btree (user_id);
-
-
---
--- Name: index_card_set_asides_on_journal_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX index_card_set_asides_on_journal_id ON public.card_set_asides USING btree (journal_id);
-
-
---
--- Name: index_card_set_asides_on_user_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_card_set_asides_on_user_id ON public.card_set_asides USING btree (user_id);
-
-
---
--- Name: index_card_set_asides_on_user_id_and_week_start; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_card_set_asides_on_user_id_and_week_start ON public.card_set_asides USING btree (user_id, week_start);
 
 
 --
@@ -4172,14 +4045,6 @@ ALTER TABLE ONLY public.direct_debit_journals
 
 
 --
--- Name: card_set_asides fk_rails_2b9e714a1f; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.card_set_asides
-    ADD CONSTRAINT fk_rails_2b9e714a1f FOREIGN KEY (user_id) REFERENCES public.users(id);
-
-
---
 -- Name: debits fk_rails_410320ab9b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4209,14 +4074,6 @@ ALTER TABLE ONLY public.budget_excluded_tags
 
 ALTER TABLE ONLY public.journals
     ADD CONSTRAINT fk_rails_4cdc69e25e FOREIGN KEY (store_id) REFERENCES public.stores(id);
-
-
---
--- Name: card_set_asides fk_rails_513725c96c; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.card_set_asides
-    ADD CONSTRAINT fk_rails_513725c96c FOREIGN KEY (journal_id) REFERENCES public.journals(id) ON DELETE CASCADE;
 
 
 --
@@ -4386,7 +4243,6 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
-('20261203120000'),
 ('20261202120000'),
 ('20261128150000'),
 ('20261128140000'),

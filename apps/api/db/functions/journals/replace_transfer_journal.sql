@@ -15,7 +15,6 @@ DECLARE
   v_new_journal_id INT;
   v_occurrence_entry_ids BIGINT[];
   v_occurrence_dates DATE[];
-  v_set_aside_week DATE;
   ELEMENT_ASSETS CONSTANT INT := 1;
   ELEMENT_LIABILITIES CONSTANT INT := 2;
   PAYMENT_METHOD_CREDIT_CARD CONSTANT INT := 3;
@@ -92,13 +91,6 @@ BEGIN
    WHERE o.journal_id = replace_transfer_journal.journal_id
   ;
 
-  -- カードの取り分けとして登録した振替なら、どの週の分かを控えて、新しい仕訳に付け直す（記録は仕訳と一緒に消えるため）
-  SELECT csa.week_start
-    INTO v_set_aside_week
-    FROM card_set_asides csa
-   WHERE csa.journal_id = replace_transfer_journal.journal_id
-  ;
-
   -- 元の仕訳（とカードからのチャージの引き落とし仕訳）を消して、登録と同じ確認をしながら作り直す。
   -- どちらかで失敗すると、関数全体が取り消されて元の仕訳が残る
   PERFORM delete_journal(replace_transfer_journal.journal_id, replace_transfer_journal.user_id);
@@ -112,11 +104,6 @@ BEGIN
     SELECT x.entry_id, x.scheduled_date, v_new_journal_id
       FROM UNNEST(v_occurrence_entry_ids, v_occurrence_dates) AS x(entry_id, scheduled_date)
     ;
-  END IF;
-
-  IF v_set_aside_week IS NOT NULL THEN
-    INSERT INTO card_set_asides (user_id, journal_id, week_start)
-    VALUES (replace_transfer_journal.user_id, v_new_journal_id, v_set_aside_week);
   END IF;
 
   RETURN v_new_journal_id;

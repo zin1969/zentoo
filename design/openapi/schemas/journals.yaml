@@ -32,32 +32,6 @@ CreateOpeningAssetBalanceJournalRequest:
         株数（任意）。渡すと株の銘柄の開始残高になり、借方の明細に株数を持たせる。
         株数を持てるのは種別「投資」・区分「株式」の口座（銘柄）だけ。投資信託・年金の口座は省略する
 
-CardSetAsideRequest:
-  type: object
-  description: ユーザー ID はトークンから決まるため、リクエストに含めても無視される。
-  required: [week_date, journal_date, from_account_id, to_account_id, amount]
-  properties:
-    week_date:
-      type: string
-      format: date
-      description: どの週の分の取り分けか（週の中の日付。その週の月曜として記録する）
-    journal_date:
-      type: string
-      format: date
-      description: 預け入れた日（振替の日付）
-    from_account_id:
-      type: integer
-      minimum: 1
-      description: 出す元の口座（本人の口座。立替金は除く。ふつうは現金）
-    to_account_id:
-      type: integer
-      minimum: 1
-      description: 入れる先（本人の預金口座）
-    amount:
-      type: integer
-      minimum: 1
-      maximum: 2147483647
-
 FundPurchaseRequest:
   type: object
   description: ユーザー ID はトークンから決まるため、リクエストに含めても無視される。

@@ -74,8 +74,6 @@ paths:
     $ref: './paths/journals.yaml#/settlement-journals'
   /settlement-journals/{id}:
     $ref: './paths/journals.yaml#/settlement-journal'
-  /card-set-asides:
-    $ref: './paths/journals.yaml#/card-set-asides'
   /fund-purchases:
     $ref: './paths/journals.yaml#/fund-purchases'
   /fund-purchases/latest:
@@ -90,8 +88,6 @@ paths:
     $ref: './paths/reports.yaml#/account-balances'
   /stock-holdings:
     $ref: './paths/reports.yaml#/stock-holdings'
-  /card-usages:
-    $ref: './paths/reports.yaml#/card-usages'
   /monthly-expenses:
     $ref: './paths/reports.yaml#/monthly-expenses'
   /bank-account-ledgers/{id}:
@@ -168,12 +164,6 @@ components:
       $ref: './schemas/journals.yaml#/TransferJournalRequest'
     SettlementJournalRequest:
       $ref: './schemas/journals.yaml#/SettlementJournalRequest'
-    CardSetAsideRequest:
-      $ref: './schemas/journals.yaml#/CardSetAsideRequest'
-    CardUsage:
-      $ref: './schemas/reports.yaml#/CardUsage'
-    CardUsageCard:
-      $ref: './schemas/reports.yaml#/CardUsageCard'
     FundPurchaseRequest:
       $ref: './schemas/journals.yaml#/FundPurchaseRequest'
     FundPurchaseResponse:

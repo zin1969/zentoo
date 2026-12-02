@@ -19,7 +19,6 @@ Rails.application.routes.draw do
   get "/tag-reports/:id/items", to: "reports/tag_reports#items", constraints: { id: /\d+/ }
   get "/stock-holdings", to: "reports/stock_holdings#index"
   get "/budget-reports", to: "reports/budget_reports#index"
-  get "/card-usages", to: "reports/card_usages#index"
   post "/asset-opening-journals", to: "journals/asset_opening_journals#create"
   post "/liability-opening-journals", to: "journals/liability_opening_journals#create"
   post "/journal-entries", to: "journals/journal_entries#create"
@@ -31,7 +30,6 @@ Rails.application.routes.draw do
   put "/transfer-journals/:id", to: "journals/transfer_journals#update", constraints: { id: /\d+/ }
   post "/stock-trades", to: "journals/stock_trades#create"
   post "/fund-purchases", to: "journals/fund_purchases#create"
-  post "/card-set-asides", to: "journals/card_set_asides#create"
   get "/fund-purchases/latest", to: "reports/fund_purchase_defaults#show"
   post "/settlement-journals", to: "journals/settlement_journals#create"
   put "/settlement-journals/:id", to: "journals/settlement_journals#update", constraints: { id: /\d+/ }
