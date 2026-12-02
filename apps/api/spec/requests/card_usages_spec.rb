@@ -50,10 +50,10 @@ RSpec.describe 'GET /card-usages', type: :request do
 
   def buy(date, amount, card:)
     credit = if card
-               { element_type: 2, payment_method_type: 3, account_id: card.id }
-             else
-               { element_type: 1, payment_method_type: 1, account_id: cash.id }
-             end
+      { element_type: 2, payment_method_type: 3, account_id: card.id }
+    else
+      { element_type: 1, payment_method_type: 1, account_id: cash.id }
+    end
 
     Journals::InsertJournalEntry.new.insert_journal_entry!(journal_data: {
       date: date, store_name: '店', user_id: user.id,
