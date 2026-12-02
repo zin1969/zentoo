@@ -43,6 +43,70 @@ AccountBalances:
       type: integer
       description: total_assets − total_liabilities
 
+CardUsage:
+  type: object
+  required: [week_start, week_end, cards, usage_total, set_asides, set_aside_total, remaining, previous_remaining, defaults]
+  properties:
+    week_start:
+      type: string
+      format: date
+      description: 週の始まり（月曜）
+    week_end:
+      type: string
+      format: date
+      description: 週の終わり（日曜）
+    cards:
+      type: array
+      description: 本人のクレジットカード（ID 順。使っていないカードも 0 で出す）
+      items:
+        type: object
+        required: [account_id, account_name, amount]
+        properties:
+          account_id:
+            type: integer
+          account_name:
+            type: string
+          amount:
+            type: integer
+            description: その週（買った日）にカードで払った額。お買い物と電子マネーへのチャージ。開始負債は入らない
+    usage_total:
+      type: integer
+    set_asides:
+      type: array
+      description: その週の分として登録した取り分け（`POST /card-set-asides`）
+      items:
+        type: object
+        required: [journal_id, journal_date, amount, from_account_name, to_account_name]
+        properties:
+          journal_id:
+            type: integer
+          journal_date:
+            type: string
+            format: date
+          amount:
+            type: integer
+          from_account_name:
+            type: [string, 'null']
+          to_account_name:
+            type: [string, 'null']
+    set_aside_total:
+      type: integer
+    remaining:
+      type: integer
+      description: まだ取り分けていない額（usage_total − set_aside_total）
+    previous_remaining:
+      type: integer
+      description: 前の週までの使用額 − 前の週までの取り分け（取り分けすぎならマイナス）
+    defaults:
+      type: object
+      required: [from_account_id, to_account_id]
+      description: 取り分けの画面の初期値。前回の取り分けと同じ口座。はじめは、出す元が現金、入れる先はその週にいちばん使ったカードの引き落とし口座
+      properties:
+        from_account_id:
+          type: [integer, 'null']
+        to_account_id:
+          type: [integer, 'null']
+
 StockHolding:
   type: object
   required: [account_id, account_name, shares, cost, average_price]

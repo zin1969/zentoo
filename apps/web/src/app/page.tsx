@@ -11,6 +11,7 @@ const MENU = [
   { href: "/stock-trades", title: "株の売買", description: "現物株の買い・売りを、証券口座（預り金）との間で登録する。売りの損益は自動で計算する" },
   { href: "/journals", title: "仕訳一覧", description: "登録した仕訳を期間で確認する" },
   { href: "/account-balances", title: "残高", description: "口座・現金・カードの残高を確認する" },
+  { href: "/card-usages", title: "カードの使用額と取り分け", description: "週ごとのカードの使用額と、引き落としに備えて預金に入れた額を並べて、まだ取り分けていない額を確認・登録する" },
   { href: "/bank-account-ledgers", title: "通帳", description: "預金口座の出入金と、これからの引き落とし予定を確認する" },
   { href: "/stock-holdings", title: "保有株", description: "銘柄ごとの株数・取得額・平均取得単価を確認する" },
   { href: "/monthly-expenses", title: "月次の収支", description: "月ごとの収入・支出を科目別に、収支と一緒に確認する" },

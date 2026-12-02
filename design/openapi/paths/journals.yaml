@@ -663,6 +663,50 @@ settlement-journal:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
 
+card-set-asides:
+  post:
+    tags: [journals]
+    summary: カードの取り分けの登録
+    description: |
+      週（月曜〜日曜）にカードで使った額に備えて、預金口座に入れた預入を登録する。
+      振替（借方: 入れる先の預金口座、貸方: 出す元）を作り、その週の分の取り分けとして記録する。摘要は「カードの取り分け 11/23〜11/29」。
+      仕訳を削除すると記録も消え、`PUT /transfer-journals/{id}` で修正しても記録は新しい仕訳に付いたまま。
+      401 以外では新しい `next_token` を返す。
+    operationId: createCardSetAside
+    security:
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/journals.yaml#/CardSetAsideRequest'
+    responses:
+      '201':
+        description: 登録成功
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/journals.yaml#/JournalCreatedResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '404':
+        description: 出す元（`from_account_not_found`）か入れる先（`to_account_not_found`。預金口座でない場合も）が存在しない、または他ユーザーのもの
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: バリデーションエラー（`errors`）、出す元と入れる先が同じ（`same_account`）、出す元が立替金（`receivable_requires_settlement`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
 fund-purchases:
   post:
     tags: [journals]
