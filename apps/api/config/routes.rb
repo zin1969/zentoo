@@ -19,6 +19,7 @@ Rails.application.routes.draw do
   get "/tag-reports/:id/items", to: "reports/tag_reports#items", constraints: { id: /\d+/ }
   get "/stock-holdings", to: "reports/stock_holdings#index"
   get "/budget-reports", to: "reports/budget_reports#index"
+  get "/card-usages", to: "reports/card_usages#index"
   post "/asset-opening-journals", to: "journals/asset_opening_journals#create"
   post "/liability-opening-journals", to: "journals/liability_opening_journals#create"
   post "/journal-entries", to: "journals/journal_entries#create"

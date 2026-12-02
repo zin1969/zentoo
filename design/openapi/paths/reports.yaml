@@ -37,6 +37,44 @@ account-balances:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
 
+card-usages:
+  get:
+    tags: [reports]
+    summary: カードの週ごとの使用額
+    description: |
+      日付（`date`）を含む週（月曜〜日曜）の、引き落とし口座ごと・カードごとの使用額と合計を返す。
+      使用額は DB 関数 `get_card_usage` で、貸方がクレジットカードの明細（お買い物・電子マネーへのチャージ）の合計。日付は買った日で、開始負債は入れない。
+      参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: getCardUsage
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: date
+        in: query
+        description: 週の中の日付。省略すると今日（日本時間）。
+        schema:
+          type: string
+          format: date
+    responses:
+      '200':
+        description: カードの使用額
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/reports.yaml#/CardUsage'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: 日付の指定が不正（`errors`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
 stock-holdings:
   get:
     tags: [reports]

@@ -88,6 +88,8 @@ paths:
     $ref: './paths/reports.yaml#/account-balances'
   /stock-holdings:
     $ref: './paths/reports.yaml#/stock-holdings'
+  /card-usages:
+    $ref: './paths/reports.yaml#/card-usages'
   /monthly-expenses:
     $ref: './paths/reports.yaml#/monthly-expenses'
   /bank-account-ledgers/{id}:
@@ -180,6 +182,8 @@ components:
       $ref: './schemas/reports.yaml#/AccountBalance'
     AccountBalances:
       $ref: './schemas/reports.yaml#/AccountBalances'
+    CardUsage:
+      $ref: './schemas/reports.yaml#/CardUsage'
     StockHolding:
       $ref: './schemas/reports.yaml#/StockHolding'
     StockHoldings:

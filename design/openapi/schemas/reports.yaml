@@ -43,6 +43,53 @@ AccountBalances:
       type: integer
       description: total_assets − total_liabilities
 
+CardUsage:
+  type: object
+  required: [week_start, week_end, banks, total]
+  properties:
+    week_start:
+      type: string
+      format: date
+      description: 週の始まり（月曜）
+    week_end:
+      type: string
+      format: date
+      description: 週の終わり（日曜）
+    banks:
+      type: array
+      description: |
+        引き落とし口座ごとの小計とカード（口座の ID 順）。引き落とし設定の無いカードは account_id が null の行にまとめて最後に出す。
+        本人のクレジットカードはすべて出す（使っていないカードは 0）
+      items:
+        type: object
+        required: [account_id, account_name, amount, cards]
+        properties:
+          account_id:
+            type: [integer, 'null']
+          account_name:
+            type: [string, 'null']
+          amount:
+            type: integer
+            description: この口座から引き落とされるカードの、その週の使用額の合計
+          cards:
+            type: array
+            description: カード（ID 順）
+            items:
+              type: object
+              required: [account_id, account_name, amount]
+              properties:
+                account_id:
+                  type: integer
+                  description: カード（負債科目）の ID
+                account_name:
+                  type: string
+                amount:
+                  type: integer
+                  description: その週（買った日）にカードで払った額。お買い物と電子マネーへのチャージ。開始負債は入らない
+    total:
+      type: integer
+      description: 全カードの合計
+
 StockHolding:
   type: object
   required: [account_id, account_name, shares, cost, average_price]
