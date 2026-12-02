@@ -112,7 +112,19 @@ export default function CardUsageView() {
   // 入力していない欄は、初期値で埋める
   const fromValue = fromAccountId || String(data?.defaults.from_account_id ?? "");
   const toValue = toAccountId || String(data?.defaults.to_account_id ?? "");
-  const amountValue = amount ?? (data && data.remaining > 0 ? String(data.remaining) : "");
+  // 金額の初期値は、入れる先の口座のまだ取り分けていない額（口座に残りが無ければ、全体の残り）
+  const selectedBank = data?.banks.find((bank) => bank.account_id !== null && String(bank.account_id) === toValue);
+  const defaultAmount = selectedBank && selectedBank.remaining > 0 ? selectedBank.remaining : (data?.remaining ?? 0);
+  const amountValue = amount ?? (defaultAmount > 0 ? String(defaultAmount) : "");
+
+  // 口座の「この口座に取り分ける」: 入れる先と金額を、その口座の残りにして、登録の欄へ移る
+  const setAsideFor = (bankId: number, remaining: number) => {
+    setToAccountId(String(bankId));
+    setAmount(String(remaining));
+    setNotice(null);
+    setFormError(null);
+    document.getElementById("set-aside-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const move = (step: number) => {
     setDate((current) => shiftPeriod(current, PERIOD_WEEK, step));
@@ -229,26 +241,66 @@ export default function CardUsageView() {
           </div>
 
           <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-medium text-black/60 dark:text-white/60">カードごとの使用額</h2>
-            <ul className="flex flex-col divide-y divide-black/10 rounded-xl border border-black/10 bg-white shadow-sm dark:divide-white/10 dark:border-white/10 dark:bg-black/20">
-              {data.cards.length === 0 && <li className="px-4 py-3 text-sm text-black/50">カードがありません。</li>}
-              {data.cards.map((card) => (
-                <li key={card.account_id}>
-                  <Link
-                    href={journalsHref(card.account_id)}
-                    className="flex items-baseline justify-between gap-2 px-4 py-3 hover:bg-black/5 dark:hover:bg-white/5"
+            <h2 className="text-sm font-medium text-black/60 dark:text-white/60">引き落とし口座ごとの使用額</h2>
+            {data.banks.length === 0 && (
+              <p className="rounded-xl border border-dashed border-black/15 px-4 py-3 text-sm text-black/50 dark:border-white/15 dark:text-white/50">
+                カードがありません。
+              </p>
+            )}
+            {data.banks.map((bank) => (
+              <div key={bank.account_id ?? "none"} className={cardClass}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="min-w-0 truncate text-sm font-medium">{bank.account_name ?? "引き落とし口座なし"}</span>
+                  <span className="tabular-nums font-medium">{formatYen(bank.usage)}</span>
+                </div>
+
+                <ul className="flex flex-col divide-y divide-black/10 border-y border-black/10 dark:divide-white/10 dark:border-white/10">
+                  {bank.cards.map((card) => (
+                    <li key={card.account_id}>
+                      <Link
+                        href={journalsHref(card.account_id)}
+                        className="flex items-baseline justify-between gap-2 py-2 pl-3 hover:bg-black/5 dark:hover:bg-white/5"
+                      >
+                        <span className="min-w-0 truncate text-sm">└ {card.account_name}</span>
+                        <span className="text-sm tabular-nums">{formatYen(card.amount)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="flex items-baseline justify-between gap-2 text-sm">
+                  <span className="text-black/60 dark:text-white/60">取り分けた額 {formatYen(bank.set_aside)}</span>
+                  <span
+                    className={`tabular-nums ${bank.remaining > 0 ? "font-medium text-amber-700 dark:text-amber-300" : ""}`}
                   >
-                    <span className="min-w-0 truncate text-sm">{card.account_name}</span>
-                    <span className="tabular-nums">{formatYen(card.amount)}</span>
-                  </Link>
-                </li>
-              ))}
-              <li className="flex items-baseline justify-between gap-2 px-4 py-3 font-medium">
-                <span className="text-sm">合計</span>
-                <span className="tabular-nums">{formatYen(data.usage_total)}</span>
-              </li>
-            </ul>
-            <span className={hintClass}>買った日がこの週の、カードで払った額です（電子マネーへのチャージを含む）。カードをタップすると、その週の仕訳一覧を開きます。</span>
+                    残り {formatYen(bank.remaining)}
+                  </span>
+                </div>
+                {bank.previous_remaining !== 0 && (
+                  <span className={hintClass}>
+                    前の週までの{bank.previous_remaining > 0 ? "取り分け忘れ" : "取り分けすぎ"}{" "}
+                    {formatYen(Math.abs(bank.previous_remaining))}
+                  </span>
+                )}
+                {bank.account_id !== null && bank.remaining > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setAsideFor(bank.account_id as number, bank.remaining)}
+                    className="self-end rounded-md border border-blue-600 px-3 py-1 text-sm text-blue-700 dark:border-blue-400 dark:text-blue-300"
+                  >
+                    この口座に取り分ける
+                  </button>
+                )}
+                {bank.account_id === null && (
+                  <span className={hintClass}>
+                    引き落とし設定の無いカードです。「口座・カード・科目・タグの管理」で引き落とし口座を設定してください。
+                  </span>
+                )}
+              </div>
+            ))}
+            <span className={hintClass}>
+              買った日がこの週の、カードで払った額です（電子マネーへのチャージを含む）。カードをタップすると、その週の仕訳一覧を開きます。取り分けは、入れた預金口座ごとに数えます。
+            </span>
           </section>
 
           <section className="flex flex-col gap-2">
@@ -271,7 +323,7 @@ export default function CardUsageView() {
             )}
           </section>
 
-          <form onSubmit={handleSubmit} className={cardClass}>
+          <form id="set-aside-form" onSubmit={handleSubmit} className={`${cardClass} scroll-mt-4`}>
             <h2 className="text-base font-semibold">取り分けを登録</h2>
 
             {notice && (
@@ -332,7 +384,11 @@ export default function CardUsageView() {
                 <select
                   id="set-aside-to"
                   value={toValue}
-                  onChange={(e) => setToAccountId(e.target.value)}
+                  onChange={(e) => {
+                    // 金額は、選んだ口座の残りに合わせ直す
+                    setToAccountId(e.target.value);
+                    setAmount(null);
+                  }}
                   required
                   className={`${inputClass} min-w-0`}
                 >
@@ -368,7 +424,7 @@ export default function CardUsageView() {
                   className={`${inputClass} w-full pl-7 text-right`}
                 />
               </div>
-              <span className={hintClass}>はじめは、まだ取り分けていない額が入ります。</span>
+              <span className={hintClass}>はじめは、入れる先の口座のまだ取り分けていない額が入ります。</span>
             </div>
 
             <button

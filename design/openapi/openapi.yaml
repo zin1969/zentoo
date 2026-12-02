@@ -172,6 +172,8 @@ components:
       $ref: './schemas/journals.yaml#/CardSetAsideRequest'
     CardUsage:
       $ref: './schemas/reports.yaml#/CardUsage'
+    CardUsageCard:
+      $ref: './schemas/reports.yaml#/CardUsageCard'
     FundPurchaseRequest:
       $ref: './schemas/journals.yaml#/FundPurchaseRequest'
     FundPurchaseResponse:

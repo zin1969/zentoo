@@ -15,6 +15,7 @@ RSpec.describe 'Card usages and set-asides', type: :request do
   let!(:food) { create(:expense_account, :food, :common) }
   let!(:cash) { create(:asset_account, :cash, user: user) }
   let!(:bank) { create(:asset_account, :mufg_yoga, user: user) }
+  let!(:mizuho) { create(:asset_account, :mizuho_tamagawa, user: user) }
   let!(:suica) { create(:asset_account, :suica, user: user) }
   let!(:tcard) { create(:liability_account, :tcard, user: user) }
   let!(:paypay) { create(:liability_account, :paypay, user: user) }
@@ -22,7 +23,8 @@ RSpec.describe 'Card usages and set-asides', type: :request do
   before do
     create(:equity_account, :original_deposit, :common)
     create(:credit_card, :tcard, user: user, liability_account: tcard, bank_account: bank)
-    create(:credit_card, :paypay, user: user, liability_account: paypay, bank_account: bank)
+    # カードごとに引き落とし口座が違う
+    create(:credit_card, :paypay, user: user, liability_account: paypay, bank_account: mizuho)
 
     buy('2026-11-20', 400, card: tcard) # 前の週
     buy('2026-11-24', 3_000, card: tcard)
@@ -69,19 +71,25 @@ RSpec.describe 'Card usages and set-asides', type: :request do
   end
 
   describe 'GET /card-usages' do
-    it 'returns the usage of each card in the week from Monday to Sunday' do
+    it 'returns the usage of each card in the week from Monday to Sunday, grouped by the debit account' do
       result = usage('2026-11-26')
+
+      tcard_row = { 'account_id' => tcard.id, 'account_name' => tcard.name, 'amount' => 5_500, 'bank_account_id' => bank.id }
+      paypay_row = { 'account_id' => paypay.id, 'account_name' => 'PayPay', 'amount' => 1_000, 'bank_account_id' => mizuho.id }
 
       expect(response).to have_http_status(:ok)
       expect(result).to include(
         'week_start' => '2026-11-23', 'week_end' => '2026-11-29',
-        'cards' => [
-          { 'account_id' => tcard.id, 'account_name' => tcard.name, 'amount' => 5_500 },
-          { 'account_id' => paypay.id, 'account_name' => 'PayPay', 'amount' => 1_000 }
+        'banks' => [
+          { 'account_id' => bank.id, 'account_name' => bank.name, 'usage' => 5_500, 'set_aside' => 0, 'remaining' => 5_500,
+            'previous_remaining' => 400, 'cards' => [ tcard_row ] },
+          { 'account_id' => mizuho.id, 'account_name' => mizuho.name, 'usage' => 1_000, 'set_aside' => 0,
+            'remaining' => 1_000, 'previous_remaining' => 0, 'cards' => [ paypay_row ] }
         ],
+        'cards' => [ tcard_row, paypay_row ],
         'usage_total' => 6_500, 'set_asides' => [], 'set_aside_total' => 0, 'remaining' => 6_500,
         'previous_remaining' => 400,
-        # はじめは、出す元が現金、入れる先はいちばん使ったカードの引き落とし口座
+        # はじめは、出す元が現金、入れる先はまだ取り分けていない額がいちばん多い引き落とし口座
         'defaults' => { 'from_account_id' => cash.id, 'to_account_id' => bank.id }
       )
     end
@@ -96,8 +104,8 @@ RSpec.describe 'Card usages and set-asides', type: :request do
   end
 
   describe 'POST /card-set-asides' do
-    it 'deposits cash into the bank for the week and leaves nothing to set aside' do
-      set_aside
+    it 'deposits cash into each debit account for the week and leaves nothing to set aside' do
+      set_aside(amount: 5_500)
 
       expect(response).to have_http_status(:created)
       expect(body['next_token']).to be_present
@@ -106,14 +114,24 @@ RSpec.describe 'Card usages and set-asides', type: :request do
       expect([ journal.debits.sole.account_id, journal.credits.sole.account_id ]).to eq([ bank.id, cash.id ])
 
       result = usage('2026-11-29')
-      expect(result).to include('set_aside_total' => 6_500, 'remaining' => 0)
+      expect(result).to include('set_aside_total' => 5_500, 'remaining' => 1_000)
+      expect(result['banks'].map { |b| b.values_at('account_id', 'set_aside', 'remaining') })
+        .to eq([ [ bank.id, 5_500, 0 ], [ mizuho.id, 0, 1_000 ] ])
       expect(result['set_asides']).to eq([
-        { 'journal_id' => journal.id, 'journal_date' => '2026-12-01', 'amount' => 6_500,
-          'from_account_name' => '現金', 'to_account_name' => bank.name }
+        { 'journal_id' => journal.id, 'journal_date' => '2026-12-01', 'amount' => 5_500,
+          'from_account_name' => '現金', 'to_account_id' => bank.id, 'to_account_name' => bank.name }
       ])
+      # 入れる先の初期値は、まだ残っている口座
+      expect(result['defaults']).to eq('from_account_id' => cash.id, 'to_account_id' => mizuho.id)
 
-      # 次の週: 前の週までの残りは 400（その前の週の分）
-      expect(usage('2026-11-30')).to include('usage_total' => 700, 'previous_remaining' => 400)
+      set_aside(to_account_id: mizuho.id, amount: 1_000)
+      expect(usage('2026-11-29')['remaining']).to eq(0)
+
+      # 次の週: 前の週までの残りは 400（その前の週の tcard の分）
+      next_week = usage('2026-11-30')
+      expect(next_week).to include('usage_total' => 700, 'previous_remaining' => 400)
+      expect(next_week['banks'].map { |b| b.values_at('account_id', 'previous_remaining') })
+        .to eq([ [ bank.id, 400 ], [ mizuho.id, 0 ] ])
     end
 
     it 'does not count a deposit registered from the transfer screen' do
@@ -142,11 +160,14 @@ RSpec.describe 'Card usages and set-asides', type: :request do
       expect(usage('2026-11-26')['remaining']).to eq(6_500)
     end
 
-    it 'uses the last set-aside accounts as the defaults' do
-      wallet = create(:asset_account, :mizuho_tamagawa, user: user)
-      set_aside(to_account_id: wallet.id)
+    it 'uses the last set-aside accounts as the defaults when nothing is left to set aside' do
+      set_aside(to_account_id: mizuho.id, amount: 1_000)
+      set_aside(amount: 5_500)
 
-      expect(usage('2026-11-30')['defaults']).to eq('from_account_id' => cash.id, 'to_account_id' => wallet.id)
+      # 次の週は tcard の 700 が残るので、その引き落とし口座
+      expect(usage('2026-11-30')['defaults']).to eq('from_account_id' => cash.id, 'to_account_id' => bank.id)
+      # 取り分けの済んだ週は、前回の口座
+      expect(usage('2026-11-26')['defaults']).to eq('from_account_id' => cash.id, 'to_account_id' => bank.id)
     end
 
     it 'returns 404 for a destination that is not a deposit account of the user' do

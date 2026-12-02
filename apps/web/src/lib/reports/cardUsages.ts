@@ -1,10 +1,31 @@
 import { apiFetch } from "@/lib/api/apiFetch";
 
+export type CardUsageCard = {
+  account_id: number;
+  account_name: string;
+  // その週に使った額（買った日。開始負債は入らない）
+  amount: number;
+  // 引き落とし口座（引き落とし設定が無ければ null）
+  bank_account_id: number | null;
+};
+
+// 引き落とし口座ごとの、カードの使用額と、その口座に入れた取り分け
+export type CardUsageBank = {
+  // 引き落とし設定の無いカードは null にまとめる
+  account_id: number | null;
+  account_name: string | null;
+  usage: number;
+  set_aside: number;
+  remaining: number;
+  previous_remaining: number;
+  cards: CardUsageCard[];
+};
+
 export type CardUsage = {
   week_start: string;
   week_end: string;
-  // カードごとの、その週に使った額（買った日。開始負債は入らない）
-  cards: { account_id: number; account_name: string; amount: number }[];
+  banks: CardUsageBank[];
+  cards: CardUsageCard[];
   usage_total: number;
   // その週の分として登録した取り分け（預入）
   set_asides: {
@@ -12,6 +33,7 @@ export type CardUsage = {
     journal_date: string;
     amount: number;
     from_account_name: string | null;
+    to_account_id: number | null;
     to_account_name: string | null;
   }[];
   set_aside_total: number;
@@ -19,7 +41,7 @@ export type CardUsage = {
   remaining: number;
   // 前の週までの使用額 − 前の週までの取り分け
   previous_remaining: number;
-  // 取り分けの画面の初期値（前回と同じ口座。はじめは現金 → カードの引き落とし口座）
+  // 取り分けの画面の初期値（出す元は前回と同じ。入れる先は、まだ取り分けていない額がいちばん多い引き落とし口座）
   defaults: { from_account_id: number | null; to_account_id: number | null };
 };
 
