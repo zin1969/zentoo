@@ -3433,7 +3433,8 @@ CREATE TABLE public.users (
     name text,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    password_digest text
+    password_digest text,
+    admin boolean DEFAULT false NOT NULL
 );
 
 
@@ -3979,6 +3980,13 @@ CREATE UNIQUE INDEX index_expense_accounts_on_common_name ON public.expense_acco
 
 
 --
+-- Name: index_expense_accounts_on_own_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_expense_accounts_on_own_name ON public.expense_accounts USING btree (user_id, COALESCE(parent_id, (0)::bigint), name) WHERE (user_id IS NOT NULL);
+
+
+--
 -- Name: index_expense_accounts_on_parent_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4046,6 +4054,13 @@ CREATE INDEX index_recurring_entry_occurrences_on_journal_id ON public.recurring
 --
 
 CREATE UNIQUE INDEX index_revenue_accounts_on_common_name ON public.revenue_accounts USING btree (COALESCE(parent_id, (0)::bigint), name) WHERE (user_id IS NULL);
+
+
+--
+-- Name: index_revenue_accounts_on_own_name; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_revenue_accounts_on_own_name ON public.revenue_accounts USING btree (user_id, COALESCE(parent_id, (0)::bigint), name) WHERE (user_id IS NOT NULL);
 
 
 --
@@ -4458,6 +4473,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261205000200'),
 ('20261205000100'),
 ('20261202130000'),
 ('20261202120000'),
