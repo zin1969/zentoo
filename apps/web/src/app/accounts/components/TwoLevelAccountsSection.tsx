@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api/apiFetch";
 import { expenseAccountsApi } from "@/lib/masters/expenseAccounts";
 import { revenueAccountsApi } from "@/lib/masters/revenueAccounts";
 import type { TwoLevelAccount, TwoLevelAccountInput } from "@/lib/masters/twoLevelAccounts";
+import { getMe } from "@/lib/users/me";
 import {
   buttonClass,
   dangerButtonClass,
@@ -29,7 +30,9 @@ function errorMessage(error: unknown, errorPrefix: string) {
       case `${errorPrefix}_has_children`:
         return "子科目があるため、削除や親の設定はできません。";
       case "invalid_parent":
-        return "親にできるのは、親の無い科目だけです。";
+        return "親にできるのは、親の無い科目だけです（共通の科目の親は、共通の科目だけです）。";
+      case "common_account_forbidden":
+        return "共通の科目を変えられるのは、管理者だけです。";
       case `${errorPrefix}_not_found`:
         return "科目が見つかりません。画面を再読み込みしてください。";
     }
@@ -55,8 +58,10 @@ function inTreeOrder(accounts: TwoLevelAccount[]) {
 
 type AccountFormProps = {
   initial: TwoLevelAccountInput;
-  // 親にできる科目（親の無い科目。変更のときは自分自身を除く）
+  // 親にできる科目（親の無い科目。変更のときは自分自身を除く）。共通の科目の親は、このうち共通の科目だけ
   parents: TwoLevelAccount[];
+  // 追加で「共通の科目にする」を選べる（管理者だけ）
+  commonChoice?: boolean;
   // 使われている科目や子科目のある科目は、親を変えられない
   parentLocked?: boolean;
   submitLabel: string;
@@ -65,16 +70,29 @@ type AccountFormProps = {
   onCancel?: () => void;
 };
 
-function AccountForm({ initial, parents, parentLocked = false, submitLabel, busy, onSubmit, onCancel }: AccountFormProps) {
+function AccountForm({
+  initial,
+  parents,
+  commonChoice = false,
+  parentLocked = false,
+  submitLabel,
+  busy,
+  onSubmit,
+  onCancel
+}: AccountFormProps) {
   const [name, setName] = useState(initial.name);
   const [parentId, setParentId] = useState(initial.parent_id === null ? "" : String(initial.parent_id));
+  const [common, setCommon] = useState(initial.common ?? false);
+  const parentChoices = common ? parents.filter((parent) => parent.common) : parents;
+  // 共通に切り替えて、選んでいた親が選べなくなったら「親なし」に戻す
+  const selectedParentId = parentChoices.some((parent) => String(parent.id) === parentId) ? parentId : "";
 
   return (
     <form
       className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit({ name: name.trim(), parent_id: parentId === "" ? null : Number(parentId) });
+        onSubmit({ name: name.trim(), parent_id: selectedParentId === "" ? null : Number(selectedParentId), common });
       }}
     >
       <div className="flex items-center gap-2">
@@ -90,19 +108,25 @@ function AccountForm({ initial, parents, parentLocked = false, submitLabel, busy
         />
         <select
           aria-label="親の科目"
-          value={parentId}
+          value={selectedParentId}
           onChange={(e) => setParentId(e.target.value)}
           disabled={parentLocked}
           className={`${inputClass} w-32 shrink-0`}
         >
           <option value="">親なし</option>
-          {parents.map((parent) => (
+          {parentChoices.map((parent) => (
             <option key={parent.id} value={parent.id}>
               {parent.name} の下
             </option>
           ))}
         </select>
       </div>
+      {commonChoice && (
+        <label className="flex items-center gap-2 text-sm text-foreground">
+          <input type="checkbox" checked={common} onChange={(e) => setCommon(e.target.checked)} />
+          全員の共通の科目にする（外すと自分だけの科目）
+        </label>
+      )}
       <div className="flex justify-end gap-2">
         {onCancel && (
           <button type="button" onClick={onCancel} disabled={busy} className={buttonClass}>
@@ -123,11 +147,14 @@ const KINDS = {
   revenue: { noun: "収益科目", errorPrefix: "revenue_account", api: revenueAccountsApi }
 } as const;
 
-// 親子 2 階層の共通科目（費用科目・収益科目）の一覧と、追加・変更・削除
+// 親子 2 階層の科目（費用科目・収益科目）の一覧と、追加・変更・削除。
+// 共通の科目を変えられるのは管理者だけ。誰でも自分だけの科目を作れる（共通の親の下にも）
 export default function TwoLevelAccountsSection({ kind }: { kind: keyof typeof KINDS }) {
   const { noun, errorPrefix, api } = KINDS[kind];
   const router = useRouter();
   const [accounts, setAccounts] = useState<TwoLevelAccount[] | null>(null);
+  // 管理者かどうか（共通の科目の変更・削除のボタンと、「共通」の選択を出し分ける）
+  const [admin, setAdmin] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -138,9 +165,12 @@ export default function TwoLevelAccountsSection({ kind }: { kind: keyof typeof K
   useEffect(() => {
     let cancelled = false;
 
-    api.list()
-      .then((data) => {
-        if (!cancelled) setAccounts(data);
+    Promise.all([api.list(), getMe()])
+      .then(([data, me]) => {
+        if (cancelled) return;
+
+        setAccounts(data);
+        setAdmin(me.admin);
       })
       .catch((e) => {
         if (cancelled) return;
@@ -201,7 +231,7 @@ export default function TwoLevelAccountsSection({ kind }: { kind: keyof typeof K
             <li key={account.id} className={depth === 1 ? "py-2.5 pl-5" : "py-2.5"}>
               {editingId === account.id ? (
                 <AccountForm
-                  initial={{ name: account.name, parent_id: account.parent_id }}
+                  initial={{ name: account.name, parent_id: account.parent_id, common: account.common }}
                   parents={topLevel.filter((parent) => parent.id !== account.id)}
                   parentLocked={account.in_use || account.has_children}
                   submitLabel="保存"
@@ -218,28 +248,36 @@ export default function TwoLevelAccountsSection({ kind }: { kind: keyof typeof K
                       {depth === 1 && <span className="text-black/40 dark:text-white/40">└ </span>}
                       {account.name}
                     </span>
-                    {account.in_use && <span className={noteClass}>使用中</span>}
+                    <span className={noteClass}>
+                      {account.common ? "共通" : "自分だけ"}
+                      {account.in_use && "・使用中"}
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setError(null);
-                      setEditingId(account.id);
-                    }}
-                    disabled={busy}
-                    className={buttonClass}
-                  >
-                    変更
-                  </button>
-                  {/* 使っている科目は、仕訳の一覧と月次の支出から抜けないよう削除させない */}
-                  <button
-                    type="button"
-                    onClick={() => remove(account)}
-                    disabled={busy || account.in_use || account.has_children}
-                    className={dangerButtonClass}
-                  >
-                    削除
-                  </button>
+                  {/* 共通の科目を変えられるのは管理者だけ */}
+                  {(admin || !account.common) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          setEditingId(account.id);
+                        }}
+                        disabled={busy}
+                        className={buttonClass}
+                      >
+                        変更
+                      </button>
+                      {/* 使っている科目は、仕訳の一覧と月次の支出から抜けないよう削除させない */}
+                      <button
+                        type="button"
+                        onClick={() => remove(account)}
+                        disabled={busy || account.in_use || account.has_children}
+                        className={dangerButtonClass}
+                      >
+                        削除
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
             </li>
@@ -251,14 +289,15 @@ export default function TwoLevelAccountsSection({ kind }: { kind: keyof typeof K
         <span className="text-sm font-medium text-foreground">{noun}を追加</span>
         <AccountForm
           key={addFormKey}
-          initial={{ name: "", parent_id: null }}
+          initial={{ name: "", parent_id: null, common: false }}
           parents={topLevel}
+          commonChoice={admin}
           submitLabel="追加"
           busy={busy}
           onSubmit={(input) => run(() => api.create(input), () => setAddFormKey((n) => n + 1))}
         />
         <p className={noteClass}>
-          {noun}は全員で共通です。使っている科目は名前だけ変えられます。子科目のある科目は削除できません。
+          「共通」の{noun}は全員で使い、変えられるのは管理者だけです。「自分だけ」の{noun}は、ほかの人には見えません（共通の科目の下にも作れます）。使っている科目は名前だけ変えられます。子科目のある科目は削除できません。
         </p>
       </div>
     </section>

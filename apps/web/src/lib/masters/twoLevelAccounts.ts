@@ -1,20 +1,24 @@
 import { apiFetch } from "@/lib/api/apiFetch";
 
-// 親子 2 階層の共通科目（費用科目・収益科目）
+// 親子 2 階層の科目（費用科目・収益科目）。全員の共通の科目と、自分だけの科目がある
 export type TwoLevelAccount = {
   id: number;
   name: string;
   // 親の科目の ID（トップレベルの科目は null）
   parent_id: number | null;
+  // 全員の共通の科目なら true（変えられるのは管理者だけ）、自分だけの科目なら false
+  common: boolean;
   // 仕訳で使われている。削除と親の付け替えができない
   in_use: boolean;
-  // 子科目がある。削除できない
+  // 子科目がある（他の人の自分だけの子科目も含む）。削除できない
   has_children: boolean;
 };
 
 export type TwoLevelAccountInput = {
   name: string;
   parent_id: number | null;
+  // 追加だけ。true なら共通の科目（管理者だけ）、false なら自分だけの科目
+  common?: boolean;
 };
 
 export type TwoLevelAccountsApi = {
