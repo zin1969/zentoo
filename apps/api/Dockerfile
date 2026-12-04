@@ -15,7 +15,7 @@ WORKDIR /rails
 
 # postgresql-client: db:prepare が db/structure.sql を psql で読み込むために必要
 RUN apt-get update -qq && \
-    apt-get install --no-install-recommends -y curl libpq5 libvips postgresql-client && \
+    apt-get install --no-install-recommends -y curl libpq5 postgresql-client && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 ENV RAILS_ENV="production" \
