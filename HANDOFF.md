@@ -105,7 +105,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-05�
 
 ## 落とし穴（過去にハマったもの）
 
-- Rails は未来の日付のマイグレーションを拒否する。最新は `20261205000200`（`20261203120000` は M23 で作って取り消した番号なので、使わない）。次は、その日の日付（`YYYYMMDDhhmmss`）で、最新より後の番号を使う。
+- Rails は未来の日付のマイグレーションを拒否する。最新は `20261205000300`（`20261203120000` は M23 で作って取り消した番号なので、使わない）。次は、その日の日付（`YYYYMMDDhhmmss`）で、最新より後の番号を使う。
 - DB の `RAISE` を起こすスペックは、`transaction(requires_new: true)` で囲む。
 - 明細の `element_type` は独自の型（`ElementTypeType`）なので、`Debit.where(element_type: 5)` のようなハッシュの条件は `comparison of Integer with ElementType failed` で落ちる。`where("debits.element_type = ?", 5)` と SQL で書く。
 - `spec/rails_helper.rb` の FactoryBot は `config.include` で入れる。素の `include` だと `create` が Object に入り、モジュールから来る `create` アクション（`TwoLevelAccountsActions`）が 404 になる（2026-11-27 に直した）。
