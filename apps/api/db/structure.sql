@@ -2659,7 +2659,7 @@ CREATE TABLE public.asset_accounts (
     id bigint NOT NULL,
     asset_type integer NOT NULL,
     name text NOT NULL,
-    user_id bigint,
+    user_id bigint NOT NULL,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     investment_kind integer,
@@ -2802,7 +2802,7 @@ CREATE TABLE public.credit_cards (
     bank_account_id bigint,
     cutoff_day integer NOT NULL,
     payment_day integer NOT NULL,
-    user_id bigint,
+    user_id bigint NOT NULL,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT credit_cards_cutoff_day_check CHECK (((cutoff_day >= 1) AND (cutoff_day <= 31))),
@@ -2870,7 +2870,7 @@ CREATE TABLE public.credits (
     payment_method_type integer NOT NULL,
     account_id integer NOT NULL,
     amount integer NOT NULL,
-    user_id bigint,
+    user_id bigint NOT NULL,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     shares integer,
@@ -2941,7 +2941,7 @@ CREATE TABLE public.debits (
     account_id integer NOT NULL,
     item_name text,
     amount integer NOT NULL,
-    user_id bigint,
+    user_id bigint NOT NULL,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     tax_rate integer,
@@ -2982,7 +2982,7 @@ CREATE TABLE public.direct_debit_journals (
     id bigint NOT NULL,
     original_id bigint,
     direct_debit_id bigint,
-    user_id bigint,
+    user_id bigint NOT NULL,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     payment_date_overridden boolean DEFAULT false NOT NULL
@@ -3175,7 +3175,7 @@ CREATE TABLE public.journals (
     journal_dt date NOT NULL,
     store_id bigint,
     store_name text,
-    user_id bigint,
+    user_id bigint NOT NULL,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
@@ -3208,7 +3208,7 @@ CREATE TABLE public.liability_accounts (
     id bigint NOT NULL,
     liability_type integer NOT NULL,
     name text NOT NULL,
-    user_id bigint,
+    user_id bigint NOT NULL,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT liability_account_liability_type CHECK ((liability_type = ANY (ARRAY[1, 2, 3])))
@@ -4473,6 +4473,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261205000300'),
 ('20261205000200'),
 ('20261205000100'),
 ('20261202130000'),
