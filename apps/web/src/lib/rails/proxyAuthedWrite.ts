@@ -39,6 +39,11 @@ export async function proxyAuthedWrite(
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
 
+  // 回数制限（パスワードの変更）。Rails は本文を返さない
+  if (res.status === 429) {
+    return Response.json({ error: "too_many_requests" }, { status: 429 });
+  }
+
   const headerToken = res.headers.get("x-next-token");
 
   if (res.status === 204) {
