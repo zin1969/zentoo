@@ -5,7 +5,7 @@ module Accounts
   # 科目は、全ユーザーが使う共通の科目（user_id IS NULL）と、そのユーザーだけの科目がある（M27）。
   # - 共通の科目を追加・変更・削除できるのは管理者だけ。管理者でなければ Forbidden
   # - 自分だけの科目の親にできるのは、親の無い共通の科目か、親の無い自分だけの科目。共通の科目の親は共通の科目だけ
-  # - 共通か自分だけかは、追加のときに決め、あとから変えない
+  # - 共通か自分だけかは、管理者だけが変えられる（管理者の自分だけの科目を共通に、共通の科目を管理者の自分だけに）
   class TwoLevelAccountsService
     class NotFound < StandardError; end
     class Forbidden < StandardError; end
@@ -13,6 +13,8 @@ module Accounts
     class HasChildren < StandardError; end
     class InvalidParent < StandardError; end
     class DuplicateName < StandardError; end
+    # 共通の科目を自分だけにできない（他の人が使っている、他の人の子科目か共通の子科目がある）
+    class UsedByOthers < StandardError; end
 
     Item = Struct.new(:account, :in_use, :has_children, keyword_init: true)
 
@@ -49,12 +51,14 @@ module Accounts
       end
     end
 
-    # 名前はいつでも変えられる。親は、使われていない、子科目の無い科目だけ付け替えられる
-    def update!(user:, id:, name:, parent_id:)
+    # 名前はいつでも変えられる。親は、使われていない、子科目の無い科目だけ付け替えられる。
+    # common を送ると、共通か自分だけかを切り替える（管理者だけ。nil なら変えない）
+    def update!(user:, id:, name:, parent_id:, common: nil)
       @model.transaction do
         account = find_editable!(user, id)
-        parent = find_parent!(user, parent_id, owner: account.user, except: account)
-        check_name!(user, name, parent_id: parent&.id, owner: account.user, except: account)
+        owner = owner_after(user, account, common)
+        parent = find_parent!(user, parent_id, owner: owner, except: account)
+        check_name!(user, name, parent_id: parent&.id, owner: owner, except: account)
 
         if account.parent_id != parent&.id
           raise InUse if in_use_ids([ account.id ]).include?(account.id)
@@ -62,7 +66,7 @@ module Accounts
           raise HasChildren if parent && children?(account)
         end
 
-        account.update!(name: name, parent: parent)
+        account.update!(name: name, parent: parent, user: owner)
         account
       end
     end
@@ -81,6 +85,21 @@ module Accounts
 
     def available(user)
       @model.available_to(user)
+    end
+
+    # 変更のあとの持ち主（共通なら nil）。切り替えは管理者だけ。
+    # 共通の科目を自分だけにするのは、他の人が使っておらず、子科目が全部その人の科目のときだけ
+    # （他の人の仕訳から科目が見えなくなり、共通の科目の親が自分だけの科目になってしまうため）
+    def owner_after(user, account, common)
+      return account.user if common.nil? || common == account.user_id.nil?
+      raise Forbidden unless user.admin?
+      return nil if common
+
+      used = AccountUsage.used_by_others(element_type: @element_type, ids: [ account.id ], except_user_id: user.id)
+      others_children = @model.where(parent_id: account.id).where("user_id IS NULL OR user_id <> ?", user.id).exists?
+      raise UsedByOthers if used.any? || others_children
+
+      user
     end
 
     # 他ユーザーの科目と存在しない科目は区別しない。共通の科目は管理者だけが変えられる。

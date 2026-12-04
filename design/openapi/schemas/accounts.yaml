@@ -178,7 +178,9 @@ ExpenseAccountRequest:
     common:
       type: boolean
       default: false
-      description: 追加だけ。true なら全ユーザー共通の科目（管理者だけ。そうでなければ 403）、false なら本人だけの科目。変更では無視する
+      description: |
+        true なら全ユーザー共通の科目（管理者だけ。そうでなければ 403）、false なら本人だけの科目。
+        追加では省略すると本人だけ。変更では省略すると今のままで、送ると切り替える（管理者だけ。共通を本人だけにするのは、他のユーザーが使っておらず、管理者以外の子科目が無いときだけ）
 
 AccountSavedResponse:
   type: object

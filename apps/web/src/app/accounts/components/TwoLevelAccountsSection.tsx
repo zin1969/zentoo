@@ -27,6 +27,8 @@ function errorMessage(error: unknown, errorPrefix: string) {
         return "同じ親の中に、同じ名前の科目があります。";
       case `${errorPrefix}_in_use`:
         return "仕訳で使っているため、削除や親の変更はできません。";
+      case `${errorPrefix}_used_by_others`:
+        return "ほかの人が使っているか、ほかの人の子科目・共通の子科目があるため、自分だけの科目にはできません。";
       case `${errorPrefix}_has_children`:
         return "子科目があるため、削除や親の設定はできません。";
       case "invalid_parent":
@@ -60,7 +62,7 @@ type AccountFormProps = {
   initial: TwoLevelAccountInput;
   // 親にできる科目（親の無い科目。変更のときは自分自身を除く）。共通の科目の親は、このうち共通の科目だけ
   parents: TwoLevelAccount[];
-  // 追加で「共通の科目にする」を選べる（管理者だけ）
+  // 「共通の科目にする」を選べる（管理者だけ。変更では共通と自分だけを切り替える）
   commonChoice?: boolean;
   // 使われている科目や子科目のある科目は、親を変えられない
   parentLocked?: boolean;
@@ -233,6 +235,7 @@ export default function TwoLevelAccountsSection({ kind }: { kind: keyof typeof K
                 <AccountForm
                   initial={{ name: account.name, parent_id: account.parent_id, common: account.common }}
                   parents={topLevel.filter((parent) => parent.id !== account.id)}
+                  commonChoice={admin}
                   parentLocked={account.in_use || account.has_children}
                   submitLabel="保存"
                   busy={busy}
@@ -297,7 +300,7 @@ export default function TwoLevelAccountsSection({ kind }: { kind: keyof typeof K
           onSubmit={(input) => run(() => api.create(input), () => setAddFormKey((n) => n + 1))}
         />
         <p className={noteClass}>
-          「共通」の{noun}は全員で使い、変えられるのは管理者だけです。「自分だけ」の{noun}は、ほかの人には見えません（共通の科目の下にも作れます）。使っている科目は名前だけ変えられます。子科目のある科目は削除できません。
+          「共通」の{noun}は全員で使い、変えられるのは管理者だけです。管理者は「変更」で共通と自分だけを切り替えられます（ほかの人が使っている共通の科目は、自分だけにできません）。「自分だけ」の{noun}は、ほかの人には見えません（共通の科目の下にも作れます）。使っている科目は名前だけ変えられます。子科目のある科目は削除できません。
         </p>
       </div>
     </section>

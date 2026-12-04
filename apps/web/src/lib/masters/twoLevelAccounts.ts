@@ -17,7 +17,7 @@ export type TwoLevelAccount = {
 export type TwoLevelAccountInput = {
   name: string;
   parent_id: number | null;
-  // 追加だけ。true なら共通の科目（管理者だけ）、false なら自分だけの科目
+  // true なら共通の科目、false なら自分だけの科目。変更で切り替えられるのは管理者だけ
   common?: boolean;
 };
 

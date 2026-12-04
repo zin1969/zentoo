@@ -284,7 +284,7 @@ expense-account:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '422':
-        description: バリデーションエラー（`errors`）、使用中の科目の親の付け替え（`expense_account_in_use`）、子科目のある科目への親の設定（`expense_account_has_children`）、親が不正（`invalid_parent`）、名前の重複（`duplicate_account_name`）
+        description: バリデーションエラー（`errors`）、使用中の科目の親の付け替え（`expense_account_in_use`）、子科目のある科目への親の設定（`expense_account_has_children`）、親が不正（`invalid_parent`）、名前の重複（`duplicate_account_name`）、共通の科目を本人だけにできない（`expense_account_used_by_others`）
         content:
           application/json:
             schema:
@@ -605,7 +605,7 @@ revenue-account:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '422':
-        description: バリデーションエラー（`errors`）、使用中の科目の親の付け替え（`revenue_account_in_use`）、子科目のある科目への親の設定（`revenue_account_has_children`）、親が不正（`invalid_parent`）、名前の重複（`duplicate_account_name`）
+        description: バリデーションエラー（`errors`）、使用中の科目の親の付け替え（`revenue_account_in_use`）、子科目のある科目への親の設定（`revenue_account_has_children`）、親が不正（`invalid_parent`）、名前の重複（`duplicate_account_name`）、共通の科目を本人だけにできない（`revenue_account_used_by_others`）
         content:
           application/json:
             schema:

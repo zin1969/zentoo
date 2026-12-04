@@ -17,6 +17,30 @@ module Accounts
         used_in_budgets(element_type: element_type, ids: ids, user_id: user_id)
     end
 
+    # そのユーザー以外の人が、仕訳か決まった支払いか予算で使っている科目（共通の科目を自分だけにできるかを見る。M27）
+    #
+    # @return [Set<Integer>] ids のうち、except_user_id 以外のユーザーが使っている科目の ID
+    def used_by_others(element_type:, ids:, except_user_id:)
+      return Set.new if ids.empty?
+
+      journals = [ Debit, Credit ].flat_map do |model|
+        model.where("element_type = ?", element_type).where(account_id: ids).where.not(user_id: except_user_id)
+             .distinct.pluck(:account_id)
+      end
+
+      entries = RecurringEntry.where.not(user_id: except_user_id)
+      debit_kinds = RECURRING_DEBIT_KINDS[element_type]
+      recurring = (debit_kinds ? entries.where(kind: debit_kinds, debit_account_id: ids).pluck(:debit_account_id) : []) +
+                  entries.where(credit_element_type: element_type, credit_account_id: ids).pluck(:credit_account_id)
+
+      budgets = []
+      if element_type == ElementType::EXPENSES
+        budgets = Budget.where.not(user_id: except_user_id).where(expense_account_id: ids).pluck(:expense_account_id)
+      end
+
+      (journals + recurring + budgets).to_set
+    end
+
     # 予算の対象は費用科目だけ（外部キーがあるので、使っている科目は DB でも消せない）
     #
     # @return [Set<Integer>] ids のうち、予算で使われている科目の ID

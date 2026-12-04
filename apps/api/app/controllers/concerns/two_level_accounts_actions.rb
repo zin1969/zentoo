@@ -20,6 +20,10 @@ module TwoLevelAccountsActions
       render_error("common_account_forbidden", :forbidden)
     end
 
+    rescue_from Accounts::TwoLevelAccountsService::UsedByOthers do
+      render_error("#{account_kind}_used_by_others", :unprocessable_content)
+    end
+
     rescue_from Accounts::TwoLevelAccountsService::InUse do
       render_error("#{account_kind}_in_use", :unprocessable_content)
     end
@@ -60,16 +64,18 @@ module TwoLevelAccountsActions
     form = TwoLevelAccountForm.new(params.permit(:name, :parent_id, :common).to_h)
     return render_invalid(form) unless form.valid?
 
-    account = accounts_service.create!(user: current_user, name: form.name, parent_id: form.parent_id, common: form.common)
+    account = accounts_service.create!(user: current_user, name: form.name, parent_id: form.parent_id, common: form.common || false)
 
     render json: { id: account.id, next_token: next_token }, status: :created
   end
 
   def update
-    form = TwoLevelAccountForm.new(params.permit(:name, :parent_id).to_h)
+    form = TwoLevelAccountForm.new(params.permit(:name, :parent_id, :common).to_h)
     return render_invalid(form) unless form.valid?
 
-    account = accounts_service.update!(user: current_user, id: params[:id], name: form.name, parent_id: form.parent_id)
+    account = accounts_service.update!(
+      user: current_user, id: params[:id], name: form.name, parent_id: form.parent_id, common: form.common
+    )
 
     render json: { id: account.id, next_token: next_token }, status: :ok
   end

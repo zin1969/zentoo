@@ -306,6 +306,76 @@ RSpec.describe 'Managing expense accounts', type: :request do
       expect(body['error']).to eq('expense_account_in_use')
     end
 
+    describe 'switching between common and own' do
+      it 'makes an own account of the admin common, keeping its journals and own children' do
+        hobby = create(:expense_account, name: '趣味', user: user)
+        book = create(:expense_account, name: '本', user: user, parent: hobby)
+        spend_on(hobby)
+
+        put_account(hobby, name: '趣味', parent_id: nil, common: true)
+
+        expect(response).to have_http_status(:ok)
+        expect(hobby.reload.user_id).to be_nil
+        expect(book.reload.user_id).to eq(user.id)
+        as_member(:get, '/expense-accounts')
+        expect(body.find { |a| a['id'] == hobby.id }).to include('common' => true, 'in_use' => true)
+      end
+
+      it 'checks the parent and the name when making an account common' do
+        own_parent = create(:expense_account, name: '趣味', user: user)
+        book = create(:expense_account, name: '本', user: user, parent: own_parent)
+        put_account(book, name: '本', parent_id: own_parent.id, common: true)
+        expect(body['error']).to eq('invalid_parent')
+
+        create(:expense_account, name: 'おやつ', user: member, parent: food)
+        snack = create(:expense_account, name: 'おやつ', user: user, parent: food)
+        put_account(snack, name: 'おやつ', parent_id: food.id, common: true)
+        expect(body['error']).to eq('duplicate_account_name')
+        expect(snack.reload.user_id).to eq(user.id)
+      end
+
+      it 'makes a common account own when only the admin uses it' do
+        spend_on(transport)
+
+        put_account(transport, name: '交通費', parent_id: nil, common: false)
+
+        expect(response).to have_http_status(:ok)
+        expect(transport.reload.user_id).to eq(user.id)
+        as_member(:get, '/expense-accounts')
+        expect(body.map { |a| a['id'] }).not_to include(transport.id)
+      end
+
+      it 'does not make a common account own when another user uses it or it has children of others or common ones' do
+        spend_on(transport, owner: member, owner_cash: member_cash)
+        put_account(transport, name: '交通費', parent_id: nil, common: false)
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(body['error']).to eq('expense_account_used_by_others')
+        expect(transport.reload.user_id).to be_nil
+
+        put_account(food, name: '食費', parent_id: nil, common: false)
+        expect(body['error']).to eq('expense_account_used_by_others')
+
+        Budget.create!(user: member, name: '映画', target_type: 1, expense_account_id: eating_out.id, period_type: 1,
+                       start_date: '2026-11-30')
+        put_account(eating_out, name: '外食費', parent_id: food.id, common: false)
+        expect(body['error']).to eq('expense_account_used_by_others')
+      end
+
+      it 'forbids a member to switch, and keeps the account when common is not sent' do
+        snack = create(:expense_account, name: 'おやつ', user: member)
+
+        as_member(:put, "/expense-accounts/#{snack.id}", name: 'おやつ', parent_id: nil, common: true)
+        expect(response).to have_http_status(:forbidden)
+        expect(body['error']).to eq('common_account_forbidden')
+
+        as_member(:put, "/expense-accounts/#{snack.id}", name: 'お菓子', parent_id: nil, common: false)
+        expect(response).to have_http_status(:ok)
+
+        put_account(transport, name: '交通', parent_id: nil)
+        expect(transport.reload.attributes.values_at('name', 'user_id')).to eq([ '交通', nil ])
+      end
+    end
+
     it "rejects another user's own account in a journal" do
       snack = create(:expense_account, name: 'おやつ', user: member)
 
