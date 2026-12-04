@@ -20,3 +20,28 @@ LoginResponse:
     token:
       type: string
       description: 最初の JWT（有効期限 15 分）
+
+PasswordChangeRequest:
+  type: object
+  description: パスワードの変更（M28）
+  required:
+    - current_password
+    - password
+  properties:
+    current_password:
+      type: string
+      format: password
+      description: 今のパスワード
+    password:
+      type: string
+      format: password
+      minLength: 8
+      description: 新しいパスワード（8 文字以上、72 バイトまで）
+
+PasswordChangeResponse:
+  type: object
+  required:
+    - next_token
+  properties:
+    next_token:
+      type: string

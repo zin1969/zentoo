@@ -40,6 +40,8 @@ paths:
     $ref: './paths/accounts.yaml#/liability-accounts'
   /me:
     $ref: './paths/accounts.yaml#/me'
+  /password:
+    $ref: './paths/auth.yaml#/password'
   /expense-accounts:
     $ref: './paths/accounts.yaml#/expense-accounts'
   /expense-accounts/{id}:

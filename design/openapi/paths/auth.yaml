@@ -29,3 +29,43 @@ login:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '429':
         description: 試行回数が多すぎる（レスポンスボディなし）
+
+password:
+  put:
+    tags: [auth]
+    summary: パスワードの変更
+    description: |
+      本人が、今のパスワードを確かめてから新しいパスワードに変える（M28）。
+      新しいパスワードは 8 文字以上、72 バイトまで（bcrypt の上限）。確認の 2 回入力は画面で確かめる。
+      今のパスワードを総当たりで試されないよう、ログインと同じく 3 分間に 10 回を超えると 429 を返す。
+      エラーも本文に新しい `next_token` を返す（401 と 429 を除く）。
+    operationId: changePassword
+    security:
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/auth.yaml#/PasswordChangeRequest'
+    responses:
+      '200':
+        description: 変更した
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/auth.yaml#/PasswordChangeResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: 今のパスワードが違う（`invalid_current_password`）、バリデーションエラー（`errors`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '429':
+        description: 試行回数が多すぎる（レスポンスボディなし）
