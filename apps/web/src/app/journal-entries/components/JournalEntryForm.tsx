@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createJournalEntry } from "../actions/createJournalEntry";
 import { updateJournalEntry } from "../actions/updateJournalEntry";
@@ -260,6 +261,11 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
   const [status, setStatus] = useState<Status>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // 明細ごとの品目名の欄（明細を足したときに、その欄へ移るため）
+  const itemNameInputs = useRef(new Map<string, HTMLInputElement>());
+  // 登録の結果（成功・エラー）はフォームの上に出るので、明細が多いときは上まで戻して見せる
+  const formRef = useRef<HTMLFormElement>(null);
+  const showResult = () => formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
 
   useEffect(() => {
     const handleMasterError = (message: string) => (error: unknown) => {
@@ -370,6 +376,16 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
     setDebitLines((lines) => lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   };
 
+  // 明細を足したら、その品目名の欄に移って画面に見えるようにする（明細の多いレシートで、毎回スクロールしなくて済む）。
+  // スマホでキーボードを出すには、押した操作の中で focus する必要があるので、flushSync で先に描画する
+  const addDebitLine = () => {
+    const line = emptyDebitLine();
+    flushSync(() => setDebitLines((lines) => [...lines, line]));
+    const input = itemNameInputs.current.get(line.key);
+    input?.focus({ preventScroll: true });
+    input?.scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+
   const updateCreditLine = (key: string, patch: Partial<CreditLine>) => {
     setCreditLines((lines) => lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   };
@@ -476,6 +492,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
       setAdvanceLines([]);
       setCreditLines([emptyCreditLine()]);
       setTaxOverrides({});
+      showResult();
     } catch (error) {
       if (isUnauthorized(error)) {
         router.replace("/login");
@@ -484,6 +501,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
       setStatus("error");
       setErrorMessage(extractErrorMessage(error, isEdit));
+      showResult();
     }
   };
 
@@ -497,6 +515,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
   return (
     <form
+      ref={formRef}
       onSubmit={handleSubmit}
       className="flex w-full flex-col gap-5 rounded-xl border border-black/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-black/20"
     >
@@ -571,13 +590,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium text-foreground">明細</span>
-          <button
-            type="button"
-            onClick={() => setDebitLines((lines) => [...lines, emptyDebitLine()])}
-            className="text-sm font-medium text-blue-600 hover:text-blue-700"
-          >
-            + 明細を追加
-          </button>
+          <span className="text-xs tabular-nums text-black/50 dark:text-white/50">{debitLines.length} 件</span>
         </div>
 
         <div className="flex flex-col gap-2">
@@ -590,6 +603,10 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                 <input
                   type="text"
                   placeholder="品目名"
+                  ref={(el) => {
+                    if (el) itemNameInputs.current.set(line.key, el);
+                    else itemNameInputs.current.delete(line.key);
+                  }}
                   value={line.itemName}
                   onChange={(e) => updateDebitLine(line.key, { itemName: e.target.value })}
                   required
@@ -714,6 +731,14 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
               />
             </div>
           ))}
+          {/* 最後の明細のすぐ下に置く。新しい明細はこのボタンの上に出るので、スクロールしなくて済む */}
+          <button
+            type="button"
+            onClick={addDebitLine}
+            className="rounded-lg border border-dashed border-blue-600/40 py-2.5 text-sm font-medium text-blue-600 hover:bg-blue-50 hover:text-blue-700 dark:hover:bg-blue-900/20"
+          >
+            + 明細を追加
+          </button>
           <datalist id="journal-entry-tags">
             {tags.map((tag) => (
               <option key={tag.id} value={tag.name} />
@@ -922,40 +947,50 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
             ¥{creditTotal.toLocaleString()}
           </span>
         </div>
-
-        {(debitTotal > 0 || creditTotal > 0) && (
-          <div
-            className={
-              isBalanced
-                ? "inline-flex w-fit items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-700 dark:bg-green-900/30 dark:text-green-300"
-                : "inline-flex w-fit items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
-            }
-          >
-            {isBalanced && (
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
-                <path
-                  d="M3 8.5l3 3 7-7"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            )}
-            {isBalanced
-              ? "貸借一致"
-              : `貸借差額 ¥${Math.abs(debitTotal - creditTotal).toLocaleString()}`}
-          </div>
-        )}
       </div>
 
-      <button
-        type="submit"
-        disabled={isSubmitting || !isBalanced}
-        className="mt-2 inline-flex items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {submitLabel}
-      </button>
+      {/* 合計・貸借と登録のボタンは画面の下に固定する。明細が多くても、スクロールせずに確かめて登録できる */}
+      <div className="sticky bottom-0 -mx-6 -mb-6 flex items-center gap-3 rounded-b-xl border-t border-black/10 bg-background/95 px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur dark:border-white/10">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-xs text-black/55 dark:text-white/55">{isExcluded ? "税込合計" : "合計"}</span>
+            <span className="text-base font-semibold tabular-nums text-foreground">
+              ¥{debitTotal.toLocaleString()}
+            </span>
+          </div>
+          {(debitTotal > 0 || creditTotal > 0) && (
+            <div
+              className={
+                isBalanced
+                  ? "inline-flex w-fit items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-medium text-green-700 dark:bg-green-900/30 dark:text-green-300"
+                  : "inline-flex w-fit items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+              }
+            >
+              {isBalanced && (
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+                  <path
+                    d="M3 8.5l3 3 7-7"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              )}
+              {isBalanced
+                ? "貸借一致"
+                : `貸借差額 ¥${Math.abs(debitTotal - creditTotal).toLocaleString()}`}
+            </div>
+          )}
+        </div>
+        <button
+          type="submit"
+          disabled={isSubmitting || !isBalanced}
+          className="inline-flex shrink-0 items-center justify-center rounded-md bg-blue-600 px-6 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {submitLabel}
+        </button>
+      </div>
     </form>
   );
 }
