@@ -3,6 +3,8 @@
 # 予算の追加・変更（POST /budgets、PUT /budgets/:id）のリクエストを検証する。
 # 対象（target_type）は 1 = 費用科目（expense_account_id）か 2 = タグ（tag_id）。使わない方は送られても無視する。
 # 周期（period_type）は 1 = 週、2 = 月、3 = 年。月だけ、1〜12 月で月ごとに決めた額（monthly_amounts）を持てる。
+# 開始日（start_date）は任意で、期間の初日にそろえて保存する（M26）。額の変え方（amount_apply_from）は、
+# "current" = 今の期間から（既定。過去の期間は前の額のまま）、"start" = 最初の期間から（入力の間違いを直すとき）。
 class BudgetForm
   include ActiveModel::Model
   include ActiveModel::Attributes
@@ -14,6 +16,8 @@ class BudgetForm
   MAX_NAME_LENGTH = 30
   MAX_EXCLUDED_TAGS = 10
   MONTHS = 12
+  APPLY_FROM_CURRENT = "current"
+  APPLY_FROM_START = "start"
 
   attribute :name, :string
   attribute :target_type
@@ -25,11 +29,15 @@ class BudgetForm
   attribute :monthly_amounts
   # 科目の予算から外すタグ（任意）
   attribute :excluded_tag_ids, default: -> { [] }
+  attribute :start_date, :string
+  attribute :amount_apply_from, :string, default: APPLY_FROM_CURRENT
 
   validates :name, presence: true, length: { maximum: MAX_NAME_LENGTH }
   validate :validate_target
   validate :validate_period_and_amounts
   validate :validate_excluded_tag_ids
+  validate :validate_start_date
+  validates :amount_apply_from, inclusion: { in: [ APPLY_FROM_CURRENT, APPLY_FROM_START ], message: "must be current or start" }
 
   def name=(value)
     super(value.is_a?(String) ? value.strip : value)
@@ -45,10 +53,29 @@ class BudgetForm
       target_type: target_type,
       expense_account_id: expense_account_target? ? expense_account_id : nil,
       tag_id: expense_account_target? ? nil : tag_id,
-      period_type: period_type,
+      period_type: period_type
+    }
+  end
+
+  # 額の履歴に入れる額
+  def amount_attributes
+    {
       amount: monthly_amounts_given? ? 0 : amount,
       monthly_amounts: monthly_amounts_given? ? monthly_amounts : nil
     }
+  end
+
+  # 送られていなければ nil（追加では今日、変更では今の開始日を使う）
+  def start_date_value
+    return if start_date.blank?
+
+    Date.iso8601(start_date)
+  rescue Date::Error
+    nil
+  end
+
+  def apply_from_start?
+    amount_apply_from == APPLY_FROM_START
   end
 
   # 除くタグは科目の予算だけ。同じタグを 2 回送っても 1 つにする
@@ -90,6 +117,10 @@ class BudgetForm
     elsif !(monthly_amounts.is_a?(Array) && monthly_amounts.size == MONTHS && monthly_amounts.all? { |a| amount?(a) })
       errors.add(:monthly_amounts, "must be #{MONTHS} integers between 0 and #{MAX_INT} (January to December)")
     end
+  end
+
+  def validate_start_date
+    errors.add(:start_date, "must be a date (YYYY-MM-DD)") if start_date.present? && start_date_value.nil?
   end
 
   def validate_excluded_tag_ids

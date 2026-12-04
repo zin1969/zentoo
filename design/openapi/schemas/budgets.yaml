@@ -48,11 +48,24 @@ BudgetRequest:
         type: integer
         minimum: 1
       description: 費用科目の予算から外すタグ（本人のタグ）。このタグが付いた明細は数えない。タグの予算では無視する
+    start_date:
+      type: [string, 'null']
+      format: date
+      description: |
+        開始日（M26）。期間の初日（週は月曜、月は 1 日、年は 1 月 1 日）にそろえて保存する。
+        これより前の期間は累計・推移に数えない。省略すると、追加では今日、変更では今の開始日（周期を変えたら、その周期の期間の初日にそろえ直す）
+    amount_apply_from:
+      type: string
+      enum: [current, start]
+      default: current
+      description: |
+        変更での額の変え方（M26）。current = 今日を含む期間（開始日が後ならその期間）から新しい額にし、過去の期間は前の額のまま。
+        start = 最初の期間から新しい額にする（入力の間違いを直すとき）。周期を変えたときは、いつも start と同じ。追加では無視する
 
 Budget:
   type: object
   required:
-    [id, name, target_type, expense_account_id, tag_id, target_name, period_type, amount, monthly_amounts, excluded_tags]
+    [id, name, target_type, expense_account_id, tag_id, target_name, period_type, amount, monthly_amounts, start_date, excluded_tags]
   properties:
     id:
       type: integer
@@ -73,12 +86,16 @@ Budget:
       enum: [1, 2, 3]
     amount:
       type: integer
-      description: 1 回の期間の額（月ごとに決めた額があるときは 0）
+      description: 今日に効いている、1 回の期間の額（月ごとに決めた額があるときは 0）
     monthly_amounts:
       type: [array, 'null']
       items:
         type: integer
-      description: 1〜12 月の額（月の予算で月ごとに決めたときだけ）
+      description: 今日に効いている 1〜12 月の額（月の予算で月ごとに決めたときだけ）
+    start_date:
+      type: string
+      format: date
+      description: 開始日（期間の初日）。これより前の期間は累計・推移に数えない
     excluded_tags:
       type: array
       items:
@@ -108,7 +125,7 @@ BudgetReport:
         allOf:
           - $ref: '#/Budget'
           - type: object
-            required: [period_start, period_end, budget_amount, used_amount, remaining_amount]
+            required: [period_start, period_end, budget_amount, used_amount, remaining_amount, cumulative]
             properties:
               period_start:
                 type: string
@@ -125,3 +142,72 @@ BudgetReport:
               remaining_amount:
                 type: integer
                 description: budget_amount − used_amount（使いすぎるとマイナス）
+              cumulative:
+                oneOf:
+                  - $ref: '#/BudgetCumulative'
+                  - type: 'null'
+                description: 差異の累計（M26）。年の予算は null
+
+BudgetCumulative:
+  type: object
+  description: |
+    基準日を含む期間の年の初め（開始日が後なら開始日）から、その期間までの、終わった期間の累計。
+    年が変わったら 0 から数える（年をまたぐ週は月曜の年）。今日より前に終わっていない期間は入れない
+  required: [from, to, period_count, budget_amount, used_amount, difference]
+  properties:
+    from:
+      type: [string, 'null']
+      format: date
+      description: 数えた最初の期間の初日（数えた期間が無ければ null）
+    to:
+      type: [string, 'null']
+      format: date
+      description: 数えた最後の期間の終わりの日（数えた期間が無ければ null）
+    period_count:
+      type: integer
+      description: 数えた期間の数
+    budget_amount:
+      type: integer
+      description: 予算額の合計（期間ごとに、その期間に効いていた額）
+    used_amount:
+      type: integer
+    difference:
+      type: integer
+      description: budget_amount − used_amount（プラスは余り、マイナスは使いすぎ）
+
+BudgetPeriods:
+  type: object
+  required: [budget, year, periods]
+  properties:
+    budget:
+      $ref: '#/Budget'
+    year:
+      type: [integer, 'null']
+      description: 表示している年。年の予算は null（開始の年から今年までの年を並べる）
+    periods:
+      type: array
+      description: 期間の順。開始日より前と、今日より後に始まる期間は入れない
+      items:
+        type: object
+        required: [period_start, period_end, budget_amount, used_amount, difference, finished, cumulative_difference]
+        properties:
+          period_start:
+            type: string
+            format: date
+          period_end:
+            type: string
+            format: date
+          budget_amount:
+            type: integer
+            description: その期間に効いていた予算額
+          used_amount:
+            type: integer
+          difference:
+            type: integer
+            description: budget_amount − used_amount
+          finished:
+            type: boolean
+            description: 今日より前に終わった期間なら true。false は途中で、累計に入れない
+          cumulative_difference:
+            type: [integer, 'null']
+            description: その年の最初の期間から、この期間までの差異の累計。途中の期間と年の予算は null

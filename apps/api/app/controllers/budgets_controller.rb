@@ -5,7 +5,7 @@ class BudgetsController < ApplicationController
   include Authenticatable
 
   PERMITTED = [
-    :name, :target_type, :expense_account_id, :tag_id, :period_type, :amount,
+    :name, :target_type, :expense_account_id, :tag_id, :period_type, :amount, :start_date, :amount_apply_from,
     { monthly_amounts: [], excluded_tag_ids: [] }
   ].freeze
 
@@ -33,9 +33,7 @@ class BudgetsController < ApplicationController
     form = build_form
     return render_invalid(form) unless form.valid?
 
-    budget = Budgets::BudgetsService.new.create!(
-      user: current_user, attributes: form.to_attributes, excluded_tag_ids: form.excluded_tag_id_list
-    )
+    budget = Budgets::BudgetsService.new.create!(user: current_user, form: form)
 
     render json: { id: budget.id, next_token: next_token }, status: :created
   end
@@ -44,9 +42,7 @@ class BudgetsController < ApplicationController
     form = build_form
     return render_invalid(form) unless form.valid?
 
-    budget = Budgets::BudgetsService.new.update!(
-      user: current_user, id: params[:id], attributes: form.to_attributes, excluded_tag_ids: form.excluded_tag_id_list
-    )
+    budget = Budgets::BudgetsService.new.update!(user: current_user, id: params[:id], form: form)
 
     render json: { id: budget.id, next_token: next_token }, status: :ok
   end

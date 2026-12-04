@@ -58,8 +58,8 @@ RSpec.describe Maintenance::ImportExpenseAccounts do
   end
 
   it 'keeps the accounts used by a budget or a recurring entry, and still moves a budget account' do
-    Budget.create!(user: user, name: '漫画', target_type: 1, expense_account_id: manga.id, period_type: 1, amount: 1_500)
-    Budget.create!(user: user, name: '映画', target_type: 1, expense_account_id: movie.id, period_type: 1, amount: 3_000)
+    Budget.create!(user: user, name: '漫画', target_type: 1, expense_account_id: manga.id, period_type: 1, start_date: '2026-11-30')
+    Budget.create!(user: user, name: '映画', target_type: 1, expense_account_id: movie.id, period_type: 1, start_date: '2026-11-30')
     cash = create(:asset_account, :cash, user: user)
     create(:recurring_entry, user: user, debit_account_id: education.id, credit_account_id: cash.id)
 

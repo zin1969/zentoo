@@ -69,6 +69,7 @@ budget:
     summary: 予算の変更
     description: |
       予算を変更する。本文は追加と同じ。除くタグは送った内容に置き換える。401 以外では新しい `next_token` を返す。
+      額は履歴で持つ（M26）。額を変えると、`amount_apply_from` が current なら今の期間から、start なら最初の期間から新しい額になる。
     operationId: updateBudget
     security:
       - bearerAuth: []
@@ -149,7 +150,8 @@ budget-reports:
       予算ごとに、基準日を含む期間（週は月曜〜日曜、月、年は 1 月〜12 月）の予算額・使った額・残りを返す。
       使った額は、期間の中の日付（買った日）の費用の明細の合計。費用科目は子科目も含み、除くタグの付いた明細は数えない。
       タグはそのタグが付いた明細。立替金の明細は費用ではないので入らない。
-      内部で PostgreSQL 関数 `get_budget_report` を呼び出す。
+      週・月の予算には、その年の終わった期間の差異の累計（`cumulative`）を付ける（M26）。
+      内部で PostgreSQL 関数 `get_budget_report` と `get_budget_cumulative` を呼び出す。
       参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
     operationId: getBudgetReport
     security:
@@ -176,6 +178,59 @@ budget-reports:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '422':
         description: 基準日の指定が不正（`errors`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
+budget-periods:
+  get:
+    tags: [budgets]
+    summary: 予算の期間ごとの推移
+    description: |
+      1 つの予算の、期間ごとの予算額・使った額・差異と、差異の累計を返す（M26）。
+      週・月の予算は指定した年の期間（初日がその年に入る週・月）、年の予算は開始の年から今年までの年を並べる。
+      開始日より前と、今日より後に始まる期間は入れない。まだ終わっていない期間は `finished` が false で、累計に入れない。
+      内部で PostgreSQL 関数 `get_budget_periods` を呼び出す。
+      参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: getBudgetPeriods
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      - name: year
+        in: query
+        description: 年（YYYY）。省略すると今年（日本時間）。年の予算では使わない
+        schema:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+    responses:
+      '200':
+        description: 期間ごとの推移
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/budgets.yaml#/BudgetPeriods'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '404':
+        description: 予算が存在しない、または他ユーザーの予算（`budget_not_found`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: 年の指定が不正（`errors`）
         content:
           application/json:
             schema:

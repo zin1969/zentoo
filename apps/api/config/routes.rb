@@ -62,6 +62,7 @@ Rails.application.routes.draw do
   post "/budgets", to: "budgets#create"
   put "/budgets/:id", to: "budgets#update", constraints: { id: /\d+/ }
   delete "/budgets/:id", to: "budgets#destroy", constraints: { id: /\d+/ }
+  get "/budgets/:id/periods", to: "reports/budget_periods#index", constraints: { id: /\d+/ }
 
   get "/revenue-accounts", to: "accounts/revenue_accounts#index"
   post "/revenue-accounts", to: "accounts/revenue_accounts#create"

@@ -2,8 +2,12 @@
 
 require 'rails_helper'
 
-# 予算と実績（M20）: 予算の設定（/budgets）と、期間ごとの予算と使った額（GET /budget-reports）
+# 予算と実績（M20）: 予算の設定（/budgets）と、期間ごとの予算と使った額（GET /budget-reports）。
+# 差異の累計・額の履歴・期間の推移（M26。GET /budgets/:id/periods）
 RSpec.describe 'Budgets', type: :request do
+  # 今日は 2026-12-02（水）。今週は 11-30（月）から、今月は 12-01 から。トークンを作るところから中に入れる
+  around { |example| travel_to(Time.zone.local(2026, 12, 2, 12)) { example.run } }
+
   let(:user) { create(:user, :masa) }
   let(:headers) do
     {
@@ -57,7 +61,7 @@ RSpec.describe 'Budgets', type: :request do
       expect(body.sole).to eq(
         'id' => Budget.sole.id, 'name' => '食費', 'target_type' => 1, 'expense_account_id' => food.id, 'tag_id' => nil,
         'target_name' => '食費', 'period_type' => 1, 'amount' => 7_000, 'monthly_amounts' => nil,
-        'excluded_tags' => [ { 'id' => alcohol.id, 'name' => 'アルコール' } ]
+        'start_date' => '2026-11-30', 'excluded_tags' => [ { 'id' => alcohol.id, 'name' => 'アルコール' } ]
       )
     end
 
@@ -133,7 +137,10 @@ RSpec.describe 'Budgets', type: :request do
 
       expect(response).to have_http_status(:ok)
       budget = Budget.find(budget_id)
-      expect(budget.attributes.values_at('name', 'period_type', 'amount')).to eq([ '食費（月）', 2, 30_000 ])
+      expect(budget.attributes.values_at('name', 'period_type')).to eq([ '食費（月）', 2 ])
+      # 周期を変えると、開始日（11-30）を新しい周期の期間の初日にそろえ、額の履歴を 1 件にし直す
+      expect(budget.start_date).to eq(Date.new(2026, 11, 1))
+      expect(budget.budget_amounts.map { |a| [ a.effective_from, a.amount ] }).to eq([ [ Date.new(2026, 11, 1), 30_000 ] ])
       expect(budget.excluded_tags.map(&:id)).to eq([ movie.id ])
     end
 
@@ -164,6 +171,7 @@ RSpec.describe 'Budgets', type: :request do
       expect(response).to have_http_status(:no_content)
       expect(Budget.exists?(budget_id)).to be(false)
       expect(BudgetExcludedTag.count).to eq(0)
+      expect(BudgetAmount.count).to eq(0)
     end
 
     it 'keeps the target account and tag from being deleted, and drops a deleted excluded tag' do
@@ -248,6 +256,189 @@ RSpec.describe 'Budgets', type: :request do
       expect(response).to have_http_status(:unprocessable_content)
 
       get '/budget-reports'
+      expect(response).to have_http_status(:unauthorized)
+    end
+  end
+
+  describe 'start date and amount history' do
+    def amounts_of(id)
+      Budget.find(id).budget_amounts.order(:effective_from).map { |a| [ a.effective_from.iso8601, a.amount ] }
+    end
+
+    it 'aligns the start date to the first day of the period' do
+      post_budget(food_budget(start_date: '2026-11-05'))
+      expect(Budget.find(body['id']).start_date).to eq(Date.new(2026, 11, 2))
+
+      post_budget(food_budget(period_type: 2, start_date: '2026-10-15'))
+      expect(Budget.find(body['id']).start_date).to eq(Date.new(2026, 10, 1))
+
+      post_budget(food_budget(period_type: 3))
+      expect(Budget.find(body['id']).start_date).to eq(Date.new(2026, 1, 1))
+    end
+
+    it 'changes the amount from the current period and keeps the past periods' do
+      post_budget(food_budget(start_date: '2026-11-02'))
+      id = body['id']
+
+      put "/budgets/#{id}", params: food_budget(amount: 8_000).to_json, headers: headers
+      expect(response).to have_http_status(:ok)
+      expect(amounts_of(id)).to eq([ [ '2026-11-02', 7_000 ], [ '2026-11-30', 8_000 ] ])
+
+      # 同じ額なら履歴を増やさず、前の期間と同じ額に戻したら今の期間の履歴を消す
+      put "/budgets/#{id}", params: food_budget(amount: 8_000, name: '食費2').to_json, headers: headers
+      expect(amounts_of(id)).to eq([ [ '2026-11-02', 7_000 ], [ '2026-11-30', 8_000 ] ])
+      put "/budgets/#{id}", params: food_budget(amount: 7_000).to_json, headers: headers
+      expect(amounts_of(id)).to eq([ [ '2026-11-02', 7_000 ] ])
+
+      put "/budgets/#{id}", params: food_budget(amount: 9_000).to_json, headers: headers
+      get '/budget-reports', params: { date: '2026-11-25' }, headers: headers
+      expect(body['budgets'].sole).to include('budget_amount' => 7_000, 'amount' => 9_000)
+      get '/budget-reports', params: { date: '2026-12-02' }, headers: headers
+      expect(body['budgets'].sole['budget_amount']).to eq(9_000)
+    end
+
+    it 'replaces the whole history when the amount is fixed from the first period' do
+      post_budget(food_budget(start_date: '2026-11-02'))
+      id = body['id']
+      put "/budgets/#{id}", params: food_budget(amount: 8_000).to_json, headers: headers
+
+      put "/budgets/#{id}", params: food_budget(amount: 6_000, amount_apply_from: 'start').to_json, headers: headers
+      expect(amounts_of(id)).to eq([ [ '2026-11-02', 6_000 ] ])
+    end
+
+    it 'keeps the history of the amounts of each month' do
+      amounts = [ 12_000 ] * 12
+      post_budget(name: '電気代', target_type: 1, expense_account_id: utilities.id, period_type: 2,
+                  monthly_amounts: amounts, start_date: '2026-10-01')
+      id = body['id']
+      changed = [ 15_000 ] * 12
+      put "/budgets/#{id}", params: { name: '電気代', target_type: 1, expense_account_id: utilities.id, period_type: 2,
+                                      monthly_amounts: changed }.to_json, headers: headers
+
+      budget = Budget.find(id)
+      expect(budget.budget_amounts.order(:effective_from).map(&:monthly_amounts)).to eq([ amounts, changed ])
+      expect(budget.budget_amounts.map(&:effective_from)).to contain_exactly(Date.new(2026, 10, 1), Date.new(2026, 12, 1))
+    end
+
+    it 'returns 422 for an invalid start date or way of changing the amount' do
+      post_budget(food_budget(start_date: '2026-02-30', amount_apply_from: 'past'))
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body['errors']).to contain_exactly(
+        'Start date must be a date (YYYY-MM-DD)', 'Amount apply from must be current or start'
+      )
+    end
+  end
+
+  describe 'cumulative difference' do
+    before do
+      post_budget(food_budget(start_date: '2026-11-02', excluded_tag_ids: []))
+      post_budget(name: '電気代', target_type: 1, expense_account_id: utilities.id, period_type: 2, amount: 8_000,
+                  start_date: '2026-10-01')
+      post_budget(name: '保険', target_type: 1, expense_account_id: insurance.id, period_type: 3, amount: 60_000,
+                  start_date: '2026-01-01')
+
+      buy('2026-11-01', food, 9_999) # 開始日より前
+      buy('2026-11-03', food, 8_000)
+      buy('2026-11-10', food, 6_000)
+      buy('2026-11-25', eating_out, 7_500)
+      buy('2026-12-01', food, 3_000) # 今週（まだ終わっていない）
+      buy('2026-10-10', utilities, 9_000)
+      buy('2026-11-10', utilities, 7_000)
+      buy('2026-12-01', utilities, 5_000) # 今月（まだ終わっていない）
+    end
+
+    def cumulative(date)
+      get '/budget-reports', params: { date: date }, headers: headers
+      body['budgets'].to_h { |b| [ b['name'], b['cumulative'] ] }
+    end
+
+    it 'adds up the finished periods of the year from the start date' do
+      expect(cumulative('2026-12-02')).to eq(
+        # 11-02〜11-23 の 4 週。予算 28,000、使った額 8,000 + 6,000 + 0 + 7,500
+        '食費' => { 'from' => '2026-11-02', 'to' => '2026-11-29', 'period_count' => 4, 'budget_amount' => 28_000,
+                  'used_amount' => 21_500, 'difference' => 6_500 },
+        # 10 月・11 月。予算 16,000、使った額 9,000 + 7,000
+        '電気代' => { 'from' => '2026-10-01', 'to' => '2026-11-30', 'period_count' => 2, 'budget_amount' => 16_000,
+                   'used_amount' => 16_000, 'difference' => 0 },
+        '保険' => nil
+      )
+    end
+
+    it 'adds up to the shown period when a past period is shown' do
+      expect(cumulative('2026-11-12')['食費']).to include('to' => '2026-11-15', 'period_count' => 2,
+                                                         'difference' => 14_000 - 14_000)
+      expect(cumulative('2026-10-20')['食費']).to include('from' => nil, 'to' => nil, 'period_count' => 0,
+                                                         'budget_amount' => 0, 'used_amount' => 0, 'difference' => 0)
+    end
+
+    it 'starts again from zero in a new year and puts a week across the years in the year of its Monday' do
+      food_of = lambda do |as_of, today|
+        report = Reports::BudgetReportService.new.call(user: user, as_of: Date.parse(as_of), today: Date.parse(today))
+        report[:budgets].find { |b| b[:name] == '食費' }[:cumulative]
+      end
+
+      # 2026-12-28〜2027-01-03 の週は 2026 年
+      expect(food_of.call('2027-01-02', '2027-01-10')).to include(from: Date.new(2026, 11, 2), to: Date.new(2027, 1, 3),
+                                                                period_count: 9)
+      expect(food_of.call('2027-01-13', '2027-01-20')).to include(from: Date.new(2027, 1, 4), to: Date.new(2027, 1, 17),
+                                                                period_count: 2, budget_amount: 14_000, used_amount: 0)
+    end
+  end
+
+  describe 'GET /budgets/:id/periods' do
+    let!(:food_id) do
+      post_budget(food_budget(start_date: '2026-11-02', excluded_tag_ids: []))
+      body['id']
+    end
+
+    before do
+      buy('2026-11-03', food, 8_000)
+      buy('2026-11-10', food, 6_000)
+      buy('2026-12-01', food, 3_000)
+    end
+
+    it 'returns the periods of the year from the start date with the running difference' do
+      get "/budgets/#{food_id}/periods", params: { year: 2026 }, headers: headers
+
+      expect(response).to have_http_status(:ok)
+      expect(body['year']).to eq(2026)
+      expect(body['budget']).to include('id' => food_id, 'name' => '食費', 'start_date' => '2026-11-02')
+      expect(body['periods'].map { |p| p.values_at('period_start', 'budget_amount', 'used_amount', 'difference', 'finished', 'cumulative_difference') }).to eq(
+        [
+          [ '2026-11-02', 7_000, 8_000, -1_000, true, -1_000 ],
+          [ '2026-11-09', 7_000, 6_000, 1_000, true, 0 ],
+          [ '2026-11-16', 7_000, 0, 7_000, true, 7_000 ],
+          [ '2026-11-23', 7_000, 0, 7_000, true, 14_000 ],
+          [ '2026-11-30', 7_000, 3_000, 4_000, false, nil ]
+        ]
+      )
+      expect(body['periods'].first['period_end']).to eq('2026-11-08')
+    end
+
+    it 'returns nothing for a year before the start date and the years of a yearly budget' do
+      get "/budgets/#{food_id}/periods", params: { year: 2025 }, headers: headers
+      expect(body['periods']).to eq([])
+
+      post_budget(name: '保険', target_type: 1, expense_account_id: insurance.id, period_type: 3, amount: 60_000,
+                  start_date: '2025-06-01')
+      get "/budgets/#{body['id']}/periods", headers: headers
+      expect(body['year']).to be_nil
+      expect(body['periods'].map { |p| p.values_at('period_start', 'finished', 'cumulative_difference') }).to eq(
+        [ [ '2025-01-01', true, nil ], [ '2026-01-01', false, nil ] ]
+      )
+    end
+
+    it "returns 404 for another user's budget, 422 for an invalid year and 401 without a token" do
+      other_headers = headers.merge('Authorization' => "Bearer #{TokenManager.new.issue_next_token(create(:user))}")
+      get "/budgets/#{food_id}/periods", headers: other_headers
+      expect(response).to have_http_status(:not_found)
+      expect(body['error']).to eq('budget_not_found')
+
+      get "/budgets/#{food_id}/periods", params: { year: '26' }, headers: headers
+      expect(response).to have_http_status(:unprocessable_content)
+
+      get "/budgets/#{food_id}/periods"
       expect(response).to have_http_status(:unauthorized)
     end
   end

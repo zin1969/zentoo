@@ -14,7 +14,7 @@ RSpec.describe Maintenance::DeleteJournals do
   let!(:bank) { create(:asset_account, :mufg_yoga, user: user) }
   let!(:tcard) { create(:liability_account, :tcard, user: user) }
   let!(:tag) { create(:tag, user: user) }
-  let!(:budget) { Budget.create!(user: user, name: '食費', target_type: 1, expense_account_id: food.id, period_type: 1, amount: 1) }
+  let!(:budget) { Budget.create!(user: user, name: '食費', target_type: 1, expense_account_id: food.id, period_type: 1, start_date: '2026-11-30') }
   let!(:recurring) { create(:recurring_entry, user: user, debit_account_id: food.id, credit_account_id: cash.id) }
   let!(:other_cash) { create(:asset_account, :cash, user: other) }
 

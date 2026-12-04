@@ -106,6 +106,8 @@ paths:
     $ref: './paths/budgets.yaml#/budgets'
   /budgets/{id}:
     $ref: './paths/budgets.yaml#/budget'
+  /budgets/{id}/periods:
+    $ref: './paths/budgets.yaml#/budget-periods'
   /budget-reports:
     $ref: './paths/budgets.yaml#/budget-reports'
   /recurring-entries:
@@ -218,6 +220,10 @@ components:
       $ref: './schemas/budgets.yaml#/BudgetSavedResponse'
     BudgetReport:
       $ref: './schemas/budgets.yaml#/BudgetReport'
+    BudgetCumulative:
+      $ref: './schemas/budgets.yaml#/BudgetCumulative'
+    BudgetPeriods:
+      $ref: './schemas/budgets.yaml#/BudgetPeriods'
     RecurringEntryRequest:
       $ref: './schemas/recurring_entries.yaml#/RecurringEntryRequest'
     RecurringEntry:

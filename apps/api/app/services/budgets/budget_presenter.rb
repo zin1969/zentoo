@@ -5,7 +5,10 @@ module Budgets
   module BudgetPresenter
     module_function
 
-    def present(budget)
+    # 額は、今日（日本時間）に効いている額
+    def present(budget, today: Date.current)
+      amounts = budget.amount_on(today)
+
       {
         id: budget.id,
         name: budget.name,
@@ -15,9 +18,11 @@ module Budgets
         # 対象の科目かタグの名前
         target_name: budget.expense_account&.name || budget.tag&.name,
         period_type: budget.period_type,
-        amount: budget.amount,
+        amount: amounts&.amount,
         # 1〜12 月で月ごとに決めた額（月の予算だけ）。毎月同じ額なら null
-        monthly_amounts: budget.monthly_amounts,
+        monthly_amounts: amounts&.monthly_amounts,
+        # 累計に数える最初の期間の初日（M26）
+        start_date: budget.start_date,
         excluded_tags: budget.excluded_tags.sort_by(&:id).map { |tag| { id: tag.id, name: tag.name } }
       }
     end
