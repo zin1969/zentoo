@@ -7,15 +7,17 @@ import { ApiError } from "@/lib/api/apiFetch";
 import { localToday } from "@/lib/dates/localToday";
 import {
   PERIODS,
+  PERIOD_MONTH,
   PERIOD_WEEK,
   TARGET_EXPENSE_ACCOUNT,
+  budgetJournalsHref,
+  differenceLabel,
   getBudgetReport,
+  type BudgetCumulative,
   type BudgetReport,
   type BudgetReportItem
 } from "@/lib/budgets/budgets";
-import { elapsedRatio, periodLabel, shiftPeriod } from "@/lib/budgets/periods";
-
-const EXPENSE_ELEMENT_TYPE = 5;
+import { elapsedRatio, parseDate, periodLabel, shiftPeriod } from "@/lib/budgets/periods";
 
 type Loaded = {
   date: string;
@@ -27,16 +29,40 @@ function formatYen(amount: number) {
   return `¥${amount.toLocaleString("ja-JP")}`;
 }
 
-// 予算の対象と期間で絞った仕訳一覧。除くタグは仕訳一覧では外せないので、その分も出る
-function journalsHref(item: BudgetReportItem) {
-  const params = new URLSearchParams({ from: item.period_start, to: item.period_end });
-  if (item.target_type === TARGET_EXPENSE_ACCOUNT) {
-    params.set("account", `${EXPENSE_ELEMENT_TYPE}:${item.expense_account_id}`);
-  } else {
-    params.set("tag", String(item.tag_id));
+function shortDate(value: string) {
+  const date = parseDate(value);
+  return `${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+// その年の、表示している期間までの終わった期間の差異の累計（年の予算には無い）
+function CumulativeLine({ item, cumulative }: { item: BudgetReportItem; cumulative: BudgetCumulative }) {
+  const unit = item.period_type === PERIOD_MONTH ? "か月" : "週";
+  const year = parseDate(item.period_start).getFullYear();
+
+  if (cumulative.period_count === 0 || !cumulative.from || !cumulative.to) {
+    return (
+      <span className="text-xs text-black/50 dark:text-white/50">
+        {year}年の累計: まだ終わった{item.period_type === PERIOD_MONTH ? "月" : "週"}がありません
+      </span>
+    );
   }
 
-  return `/journals?${params}`;
+  const color =
+    cumulative.difference < 0
+      ? "text-red-600 dark:text-red-400"
+      : cumulative.difference > 0
+        ? "text-green-700 dark:text-green-400"
+        : "";
+
+  return (
+    <div className="flex items-baseline justify-between gap-2 text-xs">
+      <span className="text-black/55 dark:text-white/55">
+        {year}年の累計（{shortDate(cumulative.from)}〜{shortDate(cumulative.to)}・{cumulative.period_count}
+        {unit}）
+      </span>
+      <span className={`shrink-0 font-medium tabular-nums ${color}`}>{differenceLabel(cumulative.difference)}</span>
+    </div>
+  );
 }
 
 function BudgetCard({ item, today }: { item: BudgetReportItem; today: string }) {
@@ -50,10 +76,11 @@ function BudgetCard({ item, today }: { item: BudgetReportItem; today: string }) 
   const barColor = over ? "bg-red-500" : aheadOfPace ? "bg-amber-500" : "bg-blue-500";
 
   return (
-    <li>
+    <li className="flex flex-col rounded-xl border border-black/10 bg-white shadow-sm dark:border-white/10 dark:bg-black/20">
+      {/* タップすると、期間ごとの推移を開く */}
       <Link
-        href={journalsHref(item)}
-        className="flex flex-col gap-2 rounded-xl border border-black/10 bg-white px-4 py-3 shadow-sm transition-colors hover:border-blue-500 dark:border-white/10 dark:bg-black/20"
+        href={`/budgets/${item.id}?year=${parseDate(item.period_start).getFullYear()}`}
+        className="flex flex-col gap-2 rounded-t-xl px-4 pt-3 pb-2 transition-colors hover:bg-black/[0.03] dark:hover:bg-white/5"
       >
         <div className="flex items-baseline justify-between gap-2">
           <span className="min-w-0 truncate text-sm font-medium">{item.name}</span>
@@ -84,6 +111,14 @@ function BudgetCard({ item, today }: { item: BudgetReportItem; today: string }) 
           {item.target_type === TARGET_EXPENSE_ACCOUNT ? "科目" : "タグ"}: {item.target_name}
           {item.excluded_tags.length > 0 && `（除く: ${item.excluded_tags.map((tag) => tag.name).join("・")}）`}
         </span>
+
+        {item.cumulative && <CumulativeLine item={item} cumulative={item.cumulative} />}
+      </Link>
+      <Link
+        href={budgetJournalsHref(item, item.period_start, item.period_end)}
+        className="border-t border-black/5 px-4 py-2 text-right text-xs text-blue-600 dark:border-white/5 dark:text-blue-400"
+      >
+        この期間の仕訳一覧
       </Link>
     </li>
   );
@@ -207,7 +242,8 @@ export default function BudgetReportView() {
           </ul>
           <p className="text-xs text-black/50 dark:text-white/50">
             使った額は、期間の中の日付（買った日）の支出の合計です。棒の縦線は今日までの目安で、目安より多く使っていると黄色になります。
-            予算をタップすると、その期間の仕訳一覧を開きます（除くタグの分も一覧には出ます）。
+            累計は、その年の初め（予算の開始日が後なら開始日）から、終わった期間までの「予算 − 使った額」の合計です（今の期間は入りません）。
+            予算をタップすると期間ごとの推移を、「この期間の仕訳一覧」で仕訳を開きます（除くタグの分も一覧には出ます）。
           </p>
         </>
       )}

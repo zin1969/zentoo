@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/apiFetch";
+import { localToday } from "@/lib/dates/localToday";
 import { getExpenseAccounts } from "@/lib/masters/expenseAccounts";
 import { getTags, type Tag } from "@/lib/masters/tags";
 import type { TwoLevelAccount } from "@/lib/masters/twoLevelAccounts";
@@ -16,6 +17,7 @@ import {
   deleteBudget,
   getBudgets,
   updateBudget,
+  type AmountApplyFrom,
   type Budget
 } from "@/lib/budgets/budgets";
 
@@ -33,9 +35,13 @@ type FormState = {
   monthly: boolean;
   monthlyAmounts: string[];
   excludedTagIds: number[];
+  // 開始日。保存すると期間の初日（週は月曜、月は 1 日、年は 1 月 1 日）にそろう
+  startDate: string;
+  // 変更で額を変えるとき、今の期間からか、最初の期間からか
+  applyFrom: AmountApplyFrom;
 };
 
-const EMPTY_FORM: FormState = {
+const EMPTY_FORM: Omit<FormState, "startDate"> = {
   name: "",
   targetType: TARGET_EXPENSE_ACCOUNT,
   expenseAccountId: "",
@@ -44,8 +50,14 @@ const EMPTY_FORM: FormState = {
   amount: "",
   monthly: false,
   monthlyAmounts: MONTHS.map(() => ""),
-  excludedTagIds: []
+  excludedTagIds: [],
+  applyFrom: "current"
 };
+
+// 追加の開始日は今日（保存すると今の期間の初日になる）
+function emptyForm(): FormState {
+  return { ...EMPTY_FORM, startDate: localToday() };
+}
 
 function formFrom(budget: Budget): FormState {
   return {
@@ -57,8 +69,19 @@ function formFrom(budget: Budget): FormState {
     amount: budget.monthly_amounts ? "" : String(budget.amount),
     monthly: budget.monthly_amounts !== null,
     monthlyAmounts: budget.monthly_amounts ? budget.monthly_amounts.map(String) : MONTHS.map(() => ""),
-    excludedTagIds: budget.excluded_tags.map((tag) => tag.id)
+    excludedTagIds: budget.excluded_tags.map((tag) => tag.id),
+    startDate: budget.start_date,
+    applyFrom: "current"
   };
+}
+
+// 額（月ごとの額を含む）を変えたかどうか
+function amountChanged(budget: Budget, form: FormState) {
+  const usesMonthly = form.periodType === PERIOD_MONTH && form.monthly;
+  if (usesMonthly !== (budget.monthly_amounts !== null)) return true;
+  if (usesMonthly) return form.monthlyAmounts.some((a, i) => Number(a) !== budget.monthly_amounts?.[i]);
+
+  return Number(form.amount) !== budget.amount;
 }
 
 function formatYen(amount: number) {
@@ -113,7 +136,7 @@ export default function BudgetSettings() {
   const [loaded, setLoaded] = useState(false);
   // null は追加、数値はその予算の変更
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -167,7 +190,7 @@ export default function BudgetSettings() {
 
   const cancelEdit = () => {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setForm(emptyForm());
     setError(null);
   };
 
@@ -182,6 +205,10 @@ export default function BudgetSettings() {
   const isAccount = form.targetType === TARGET_EXPENSE_ACCOUNT;
   const usesMonthly = form.periodType === PERIOD_MONTH && form.monthly;
   const monthlyTotal = form.monthlyAmounts.reduce((sum, a) => sum + (Number(a) || 0), 0);
+  const editing = budgets.find((budget) => budget.id === editingId);
+  const periodChanged = editing !== undefined && editing.period_type !== form.periodType;
+  // 変更で額を変えたときだけ、変え方を選ぶ（周期を変えたときは、いつも最初の期間から）
+  const choosesApplyFrom = editing !== undefined && !periodChanged && amountChanged(editing, form);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,7 +224,10 @@ export default function BudgetSettings() {
       period_type: form.periodType,
       amount: usesMonthly ? 0 : Number(form.amount),
       monthly_amounts: usesMonthly ? form.monthlyAmounts.map((a) => Number(a)) : null,
-      excluded_tag_ids: isAccount ? form.excludedTagIds : []
+      excluded_tag_ids: isAccount ? form.excludedTagIds : [],
+      start_date: form.startDate,
+      // 額を変えていないのに「最初の期間から」を送ると、額の履歴が 1 件にまとまってしまうので、選んだときだけ送る
+      amount_apply_from: choosesApplyFrom ? form.applyFrom : "current"
     };
 
     try {
@@ -210,7 +240,7 @@ export default function BudgetSettings() {
       }
 
       setEditingId(null);
-      setForm(EMPTY_FORM);
+      setForm(emptyForm());
       await reload();
     } catch (err) {
       handleError(err);
@@ -282,6 +312,7 @@ export default function BudgetSettings() {
                         {budget.target_type === TARGET_EXPENSE_ACCOUNT ? "科目" : "タグ"}: {budget.target_name}
                         {budget.excluded_tags.length > 0 &&
                           `（除く: ${budget.excluded_tags.map((tag) => tag.name).join("・")}）`}
+                        ・開始 {budget.start_date.replaceAll("-", "/")}
                       </span>
                       <div className="flex justify-end gap-2">
                         <button
@@ -496,6 +527,59 @@ export default function BudgetSettings() {
               />
             </div>
           </div>
+        )}
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="budget-start-date" className={labelClass}>
+            開始日
+          </label>
+          <input
+            id="budget-start-date"
+            type="date"
+            value={form.startDate}
+            onChange={(e) => update({ startDate: e.target.value })}
+            required
+            className={inputClass}
+          />
+          <span className={hintClass}>
+            保存すると、その日を含む期間の初日（週は月曜、月は 1 日、年は 1 月 1 日）になります。これより前の期間は、累計と推移に数えません。
+          </span>
+        </div>
+
+        {periodChanged && (
+          <p className={hintClass}>周期を変えると、期間の区切りが変わるので、最初の期間から新しい額で数え直します。</p>
+        )}
+
+        {choosesApplyFrom && (
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className={labelClass}>額の変え方</legend>
+            <label className="flex items-start gap-2 text-sm text-foreground">
+              <input
+                type="radio"
+                name="budget-apply-from"
+                className="mt-0.5"
+                checked={form.applyFrom === "current"}
+                onChange={() => update({ applyFrom: "current" })}
+              />
+              <span>
+                今の期間から新しい額にする
+                <span className={`block ${hintClass}`}>過去の期間は前の額のままで、累計も変わりません。</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm text-foreground">
+              <input
+                type="radio"
+                name="budget-apply-from"
+                className="mt-0.5"
+                checked={form.applyFrom === "start"}
+                onChange={() => update({ applyFrom: "start" })}
+              />
+              <span>
+                最初の期間から新しい額にする
+                <span className={`block ${hintClass}`}>入力の間違いを直すときに使います。過去の期間の予算と累計も変わります。</span>
+              </span>
+            </label>
+          </fieldset>
         )}
 
         <div className="flex gap-2">
