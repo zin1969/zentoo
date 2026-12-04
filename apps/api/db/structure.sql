@@ -1332,10 +1332,71 @@ $$;
 
 
 --
--- Name: get_budget_report(integer, date); Type: FUNCTION; Schema: public; Owner: -
+-- Name: get_budget_cumulative(integer, date, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.get_budget_report(user_id integer, as_of_date date) RETURNS TABLE(budget_id bigint, period_start date, period_end date, budget_amount bigint, used_amount bigint)
+CREATE FUNCTION public.get_budget_cumulative(user_id integer, as_of_date date, today date) RETURNS TABLE(budget_id bigint, from_date date, to_date date, period_count integer, budget_amount bigint, used_amount bigint)
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  PERIOD_YEAR CONSTANT INT := 3;
+BEGIN
+  -- 週・月の予算ごとに、指定日を含む期間の年の初めから、その期間までの予算額と使った額の累計を返す（M26）。
+  -- 年が変わったら 0 から数える（年をまたぐ週は月曜の年）。繰り越しはしない。
+  -- 予算の開始日より前の期間と、まだ終わっていない期間（終わりが today 以降）は数えない。
+  -- 年の予算は 1 年に 1 期間なので返さない。数える期間が無い予算は、件数 0・額 0 で返す
+  RETURN QUERY
+  SELECT b.id::BIGINT,
+         MIN(p.period_start),
+         MAX(p.period_end),
+         COUNT(p.period_start)::INT,
+         COALESCE(SUM(p.budget_amount), 0)::BIGINT,
+         COALESCE(SUM(p.used_amount), 0)::BIGINT
+    FROM budgets b
+    LEFT JOIN LATERAL get_budget_periods(
+      get_budget_cumulative.user_id,
+      GREATEST(
+        DATE_TRUNC('year', get_budget_period_start(b.period_type, as_of_date))::DATE,
+        b.start_date
+      ),
+      get_budget_period_start(b.period_type, as_of_date),
+      b.id
+    ) p ON p.period_end < today
+   WHERE b.user_id = get_budget_cumulative.user_id
+     AND b.period_type <> PERIOD_YEAR
+   GROUP BY b.id, b.period_type
+   ORDER BY b.period_type, b.id;
+END;
+$$;
+
+
+--
+-- Name: get_budget_period_start(integer, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_budget_period_start(period_type integer, target_date date) RETURNS date
+    LANGUAGE plpgsql IMMUTABLE
+    AS $$
+DECLARE
+  PERIOD_WEEK CONSTANT INT := 1;
+  PERIOD_MONTH CONSTANT INT := 2;
+BEGIN
+  -- 予算の期間の初日。週は月曜〜日曜、月は 1 日から、年は 1 月 1 日から。
+  -- 予算の画面・累計・推移・開始日で、同じ区切りを使うために 1 か所にまとめる
+  RETURN CASE period_type
+    WHEN PERIOD_WEEK THEN target_date - (EXTRACT(ISODOW FROM target_date)::INT - 1)
+    WHEN PERIOD_MONTH THEN DATE_TRUNC('month', target_date)::DATE
+    ELSE DATE_TRUNC('year', target_date)::DATE
+  END;
+END;
+$$;
+
+
+--
+-- Name: get_budget_periods(integer, date, date, bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_budget_periods(user_id integer, from_date date, to_date date, target_budget_id bigint DEFAULT NULL::bigint) RETURNS TABLE(budget_id bigint, period_start date, period_end date, budget_amount bigint, used_amount bigint)
     LANGUAGE plpgsql
     AS $$
 DECLARE
@@ -1345,43 +1406,64 @@ DECLARE
   PERIOD_WEEK CONSTANT INT := 1;
   PERIOD_MONTH CONSTANT INT := 2;
 BEGIN
-  -- 予算ごとに、指定日を含む期間（週は月曜〜日曜、月、年は 1 月〜12 月）の予算額と使った額を返す。
+  -- 予算ごとに、初日が from_date〜to_date（どちらも含む）に入る期間を並べ、期間ごとの予算額と使った額を返す。
+  -- target_budget_id を指定すると、その予算だけ（ユーザーの予算でなければ何も返さない）。
+  -- 週は初日（月曜）で数えるので、年をまたぐ週は月曜の年に入る。
+  -- 予算額は、期間の初日までに効いている額の履歴（budget_amounts）。初日より前の履歴が無ければ、いちばん古い額を使う。
   -- 使った額は、期間の中の日付（買った日）の費用の明細の合計。立替金の明細は費用ではないので入らない
   RETURN QUERY
   WITH periods AS (
     SELECT b.id AS p_budget_id,
+           b.period_type AS p_period_type,
            b.target_type AS p_target_type,
            b.expense_account_id AS p_expense_account_id,
            b.tag_id AS p_tag_id,
-           b.amount AS p_amount,
-           b.monthly_amounts AS p_monthly_amounts,
-           CASE b.period_type
-             WHEN PERIOD_WEEK THEN as_of_date - (EXTRACT(ISODOW FROM as_of_date)::INT - 1)
-             WHEN PERIOD_MONTH THEN DATE_TRUNC('month', as_of_date)::DATE
-             ELSE DATE_TRUNC('year', as_of_date)::DATE
-           END AS p_start,
-           b.period_type AS p_period_type
+           s.p_start
       FROM budgets b
-     WHERE b.user_id = get_budget_report.user_id
+      CROSS JOIN LATERAL (
+        SELECT gs::DATE AS p_start
+          FROM generate_series(
+                 get_budget_period_start(b.period_type, from_date),
+                 to_date,
+                 CASE b.period_type
+                   WHEN PERIOD_WEEK THEN INTERVAL '1 week'
+                   WHEN PERIOD_MONTH THEN INTERVAL '1 month'
+                   ELSE INTERVAL '1 year'
+                 END
+               ) AS gs
+      ) s
+     WHERE b.user_id = get_budget_periods.user_id
+       AND (target_budget_id IS NULL OR b.id = target_budget_id)
+       AND s.p_start >= from_date
   ), ranges AS (
     SELECT p.*,
            CASE p.p_period_type
              WHEN PERIOD_WEEK THEN p.p_start + 6
              WHEN PERIOD_MONTH THEN (p.p_start + INTERVAL '1 month')::DATE - 1
              ELSE (p.p_start + INTERVAL '1 year')::DATE - 1
-           END AS p_end
+           END AS p_end,
+           (
+             SELECT ba
+               FROM budget_amounts ba
+              WHERE ba.budget_id = p.p_budget_id
+              -- 初日までに効いている額を先に、無ければいちばん古い額
+              ORDER BY (ba.effective_from <= p.p_start) DESC,
+                       CASE WHEN ba.effective_from <= p.p_start THEN ba.effective_from END DESC,
+                       ba.effective_from
+              LIMIT 1
+           ) AS p_amounts
       FROM periods p
   )
   SELECT r.p_budget_id::BIGINT,
          r.p_start,
          r.p_end,
          -- 月ごとに決めた額があれば、その月の額
-         COALESCE(r.p_monthly_amounts[EXTRACT(MONTH FROM r.p_start)::INT], r.p_amount)::BIGINT,
+         COALESCE((r.p_amounts).monthly_amounts[EXTRACT(MONTH FROM r.p_start)::INT], (r.p_amounts).amount, 0)::BIGINT,
          COALESCE((
            SELECT SUM(d.amount)
              FROM debits d
              JOIN journals j ON j.id = d.journal_id
-            WHERE j.user_id = get_budget_report.user_id
+            WHERE j.user_id = get_budget_periods.user_id
               AND j.journal_dt BETWEEN r.p_start AND r.p_end
               AND d.element_type = ELEMENT_EXPENSES
               AND (
@@ -1415,7 +1497,33 @@ BEGIN
               )
          ), 0)::BIGINT
     FROM ranges r
-   ORDER BY r.p_period_type, r.p_budget_id;
+   ORDER BY r.p_period_type, r.p_budget_id, r.p_start;
+END;
+$$;
+
+
+--
+-- Name: get_budget_report(integer, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_budget_report(user_id integer, as_of_date date) RETURNS TABLE(budget_id bigint, period_start date, period_end date, budget_amount bigint, used_amount bigint)
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+BEGIN
+  -- 予算ごとに、指定日を含む期間（週は月曜〜日曜、月、年は 1 月〜12 月）の予算額と使った額を返す。
+  -- 期間の数え方・予算額・使った額は、累計・推移と同じ get_budget_periods に任せる（M26）
+  RETURN QUERY
+  SELECT p.budget_id, p.period_start, p.period_end, p.budget_amount, p.used_amount
+    FROM budgets b
+    CROSS JOIN LATERAL get_budget_periods(
+      get_budget_report.user_id,
+      get_budget_period_start(b.period_type, as_of_date),
+      as_of_date,
+      b.id
+    ) p
+   WHERE b.user_id = get_budget_report.user_id
+   ORDER BY b.period_type, b.id;
 END;
 $$;
 
@@ -2580,6 +2688,41 @@ ALTER SEQUENCE public.asset_accounts_id_seq OWNED BY public.asset_accounts.id;
 
 
 --
+-- Name: budget_amounts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.budget_amounts (
+    id bigint NOT NULL,
+    budget_id bigint NOT NULL,
+    effective_from date NOT NULL,
+    amount integer NOT NULL,
+    monthly_amounts integer[],
+    created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT budget_amount_amount CHECK ((amount >= 0)),
+    CONSTRAINT budget_amount_monthly_amounts CHECK (((monthly_amounts IS NULL) OR ((cardinality(monthly_amounts) = 12) AND (0 <= ALL (monthly_amounts)) AND (array_position(monthly_amounts, NULL::integer) IS NULL))))
+);
+
+
+--
+-- Name: budget_amounts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.budget_amounts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: budget_amounts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.budget_amounts_id_seq OWNED BY public.budget_amounts.id;
+
+
+--
 -- Name: budget_excluded_tags; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -2622,12 +2765,9 @@ CREATE TABLE public.budgets (
     expense_account_id bigint,
     tag_id bigint,
     period_type integer NOT NULL,
-    amount integer NOT NULL,
-    monthly_amounts integer[],
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT budget_amount CHECK ((amount >= 0)),
-    CONSTRAINT budget_monthly_amounts CHECK (((monthly_amounts IS NULL) OR ((period_type = 2) AND (cardinality(monthly_amounts) = 12) AND (0 <= ALL (monthly_amounts)) AND (array_position(monthly_amounts, NULL::integer) IS NULL)))),
+    start_date date NOT NULL,
     CONSTRAINT budget_period_type CHECK ((period_type = ANY (ARRAY[1, 2, 3]))),
     CONSTRAINT budget_target CHECK ((((target_type = 1) AND (expense_account_id IS NOT NULL) AND (tag_id IS NULL)) OR ((target_type = 2) AND (tag_id IS NOT NULL) AND (expense_account_id IS NULL))))
 );
@@ -3324,6 +3464,13 @@ ALTER TABLE ONLY public.asset_accounts ALTER COLUMN id SET DEFAULT nextval('publ
 
 
 --
+-- Name: budget_amounts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.budget_amounts ALTER COLUMN id SET DEFAULT nextval('public.budget_amounts_id_seq'::regclass);
+
+
+--
 -- Name: budget_excluded_tags id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -3484,6 +3631,14 @@ ALTER TABLE ONLY public.ar_internal_metadata
 
 ALTER TABLE ONLY public.asset_accounts
     ADD CONSTRAINT asset_accounts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: budget_amounts budget_amounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.budget_amounts
+    ADD CONSTRAINT budget_amounts_pkey PRIMARY KEY (id);
 
 
 --
@@ -3674,6 +3829,13 @@ CREATE UNIQUE INDEX idx_on_recurring_entry_id_scheduled_date_df82a645e3 ON publi
 --
 
 CREATE INDEX index_asset_accounts_on_user_id ON public.asset_accounts USING btree (user_id);
+
+
+--
+-- Name: index_budget_amounts_on_budget_id_and_effective_from; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_budget_amounts_on_budget_id_and_effective_from ON public.budget_amounts USING btree (budget_id, effective_from);
 
 
 --
@@ -4122,6 +4284,14 @@ ALTER TABLE ONLY public.journals
 
 
 --
+-- Name: budget_amounts fk_rails_6e88d8c634; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.budget_amounts
+    ADD CONSTRAINT fk_rails_6e88d8c634 FOREIGN KEY (budget_id) REFERENCES public.budgets(id) ON DELETE CASCADE;
+
+
+--
 -- Name: credit_cards fk_rails_6ee196f565; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4288,6 +4458,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261205000100'),
 ('20261202130000'),
 ('20261202120000'),
 ('20261128150000'),
