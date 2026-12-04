@@ -1,6 +1,6 @@
 # app/controllers/concerns/two_level_accounts_actions.rb
 
-# 親子 2 階層の共通科目（費用科目・収益科目）の一覧・追加・変更・削除。
+# 親子 2 階層の科目（費用科目・収益科目）の一覧・追加・変更・削除。共通の科目と、ユーザーだけの科目がある（M27）。
 # include するコントローラーは accounts_service（Accounts::TwoLevelAccountsService）と、
 # エラーコードの接頭辞になる account_kind（"expense_account" など）を定義する。
 module TwoLevelAccountsActions
@@ -13,6 +13,11 @@ module TwoLevelAccountsActions
     rescue_from Accounts::TwoLevelAccountsService::NotFound do
       # 存在しない科目と他ユーザーの科目は区別しない
       render_error("#{account_kind}_not_found", :not_found)
+    end
+
+    # 共通の科目を変えられるのは管理者だけ
+    rescue_from Accounts::TwoLevelAccountsService::Forbidden do
+      render_error("common_account_forbidden", :forbidden)
     end
 
     rescue_from Accounts::TwoLevelAccountsService::InUse do
@@ -39,6 +44,8 @@ module TwoLevelAccountsActions
         name: item.account.name,
         # 親の科目の ID（トップレベルの科目は null）
         parent_id: item.account.parent_id,
+        # 全ユーザーが使う共通の科目なら true、本人だけの科目なら false
+        common: item.account.user_id.nil?,
         # 仕訳で使われている。削除と親の付け替えができない
         in_use: item.in_use,
         # 子科目がある。削除できない
@@ -50,10 +57,10 @@ module TwoLevelAccountsActions
   end
 
   def create
-    form = TwoLevelAccountForm.new(params.permit(:name, :parent_id).to_h)
+    form = TwoLevelAccountForm.new(params.permit(:name, :parent_id, :common).to_h)
     return render_invalid(form) unless form.valid?
 
-    account = accounts_service.create!(user: current_user, name: form.name, parent_id: form.parent_id)
+    account = accounts_service.create!(user: current_user, name: form.name, parent_id: form.parent_id, common: form.common)
 
     render json: { id: account.id, next_token: next_token }, status: :created
   end

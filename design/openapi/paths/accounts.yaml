@@ -196,7 +196,8 @@ expense-accounts:
     tags: [accounts]
     summary: 費用科目の追加
     description: |
-      全ユーザー共通（`user_id` が NULL）の費用科目を追加する。親子の 2 階層で、親にできるのは親の無い科目だけ。
+      費用科目を追加する。`common` が true なら全ユーザー共通（`user_id` が NULL。管理者だけ）、省略か false なら本人だけの科目（M27）。
+      親子の 2 階層で、親にできるのは親の無い科目だけ。共通の科目の親は共通の科目だけ、本人だけの科目の親は共通か本人の科目。
       401 以外では、本文に新しい `next_token` を返す。
     operationId: createExpenseAccount
     security:
@@ -216,6 +217,12 @@ expense-accounts:
               $ref: '../schemas/accounts.yaml#/AccountSavedResponse'
       '401':
         description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '403':
+        description: 共通の科目を、管理者でないユーザーが追加・変更・削除しようとした（`common_account_forbidden`）
         content:
           application/json:
             schema:
@@ -264,6 +271,12 @@ expense-account:
           application/json:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
+      '403':
+        description: 共通の科目を、管理者でないユーザーが追加・変更・削除しようとした（`common_account_forbidden`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
       '404':
         description: 科目が存在しない、または他ユーザーの科目（`expense_account_not_found`）
         content:
@@ -298,6 +311,12 @@ expense-account:
         description: 削除した
       '401':
         description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '403':
+        description: 共通の科目を、管理者でないユーザーが追加・変更・削除しようとした（`common_account_forbidden`）
         content:
           application/json:
             schema:
@@ -498,7 +517,8 @@ revenue-accounts:
     tags: [accounts]
     summary: 収益科目の追加
     description: |
-      全ユーザー共通（`user_id` が NULL）の収益科目を追加する。親子の 2 階層で、親にできるのは親の無い科目だけ。
+      収益科目を追加する。`common` が true なら全ユーザー共通（`user_id` が NULL。管理者だけ）、省略か false なら本人だけの科目（M27）。
+      親子の 2 階層で、親にできるのは親の無い科目だけ。共通の科目の親は共通の科目だけ、本人だけの科目の親は共通か本人の科目。
       401 以外では、本文に新しい `next_token` を返す。
     operationId: createRevenueAccount
     security:
@@ -518,6 +538,12 @@ revenue-accounts:
               $ref: '../schemas/accounts.yaml#/AccountSavedResponse'
       '401':
         description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '403':
+        description: 共通の科目を、管理者でないユーザーが追加・変更・削除しようとした（`common_account_forbidden`）
         content:
           application/json:
             schema:
@@ -566,6 +592,12 @@ revenue-account:
           application/json:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
+      '403':
+        description: 共通の科目を、管理者でないユーザーが追加・変更・削除しようとした（`common_account_forbidden`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
       '404':
         description: 科目が存在しない、または他ユーザーの科目（`revenue_account_not_found`）
         content:
@@ -604,6 +636,12 @@ revenue-account:
           application/json:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
+      '403':
+        description: 共通の科目を、管理者でないユーザーが追加・変更・削除しようとした（`common_account_forbidden`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
       '404':
         description: 科目が存在しない、または他ユーザーの科目（`revenue_account_not_found`）
         content:
@@ -612,6 +650,30 @@ revenue-account:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '422':
         description: 使用中の科目（`revenue_account_in_use`）、子科目のある科目（`revenue_account_has_children`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
+me:
+  get:
+    tags: [auth]
+    summary: ログインしているユーザー
+    description: |
+      ログインしているユーザーの名前と、管理者かどうかを返す（M27）。画面で、管理者だけの操作を出し分けるのに使う。
+      参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: getMe
+    security:
+      - bearerAuth: []
+    responses:
+      '200':
+        description: ログインしているユーザー
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/accounts.yaml#/Me'
+      '401':
+        description: 未認証
         content:
           application/json:
             schema:

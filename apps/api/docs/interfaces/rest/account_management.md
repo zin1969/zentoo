@@ -16,19 +16,23 @@ POST   /credit-cards
 PUT    /credit-cards/{id}
 DELETE /credit-cards/{id}
 
+GET    /expense-accounts
 POST   /expense-accounts
 PUT    /expense-accounts/{id}
 DELETE /expense-accounts/{id}
 
+GET    /revenue-accounts
 POST   /revenue-accounts
 PUT    /revenue-accounts/{id}
 DELETE /revenue-accounts/{id}
+
+GET    /me
 ```
 
 ## Authentication / Authorization
 - Authorization ヘッダに Bearer トークンを指定する
 - 口座・カードは、認証済みユーザーのものだけ扱える。他ユーザーのものは、存在しないものと同じ 404 を返す
-- 費用科目は、全ユーザー共通の科目（`user_id` が NULL）と認証済みユーザー自身の科目を扱える。追加する科目は共通科目になる
+- 費用科目・収益科目は、全ユーザー共通の科目（`user_id` が NULL）と認証済みユーザー自身の科目を扱える（M27）。共通の科目を追加・変更・削除できるのは管理者（`users.admin`）だけで、管理者でなければ 403（`common_account_forbidden`）。他ユーザーの自分だけの科目は、存在しないものと同じ 404
 - 追加・変更は、本文に新しい `next_token` を返す（エラー時も、401 を除いて返す）
 - 削除は成功時に本文を返さない（204）。新しいトークンはレスポンスヘッダ `X-Next-Token` で返す
 - `GET /credit-cards` は配列を返すため、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す
@@ -114,7 +118,8 @@ DELETE /revenue-accounts/{id}
 ```json
 {
   "name": "食材",
-  "parent_id": 1
+  "parent_id": 1,
+  "common": false
 }
 ```
 
@@ -122,10 +127,32 @@ DELETE /revenue-accounts/{id}
 | --------- | -------- | ----------- |
 | name      | Yes      | 科目の名前。同じ親の中で重ならないこと |
 | parent_id | No       | 親の科目の ID。省略または null でトップレベルの科目になる |
+| common    | No       | 追加だけ。true なら全ユーザー共通の科目（管理者だけ）、省略か false なら本人だけの科目。変更では無視する（共通か本人だけかは、あとから変えない） |
 
 - 親子の 2 階層。親にできるのは、親の無い科目だけ（自分自身は除く）
-- 使われているかは、共通科目なので全ユーザーの仕訳で判定する（費用科目は借方、収益科目は貸方）
-- 子科目のある科目は、削除できず、親も設定できない（3 階層にしないため）
+- 共通の科目の親は共通の科目だけ。本人だけの科目の親は、共通の科目か本人の科目（共通の「食費」の下に本人だけの「おやつ」を作れる）
+- 名前の重複: 本人だけの科目は、本人に見える科目（共通 + 本人）の同じ親の中で比べる。共通の科目は、全ユーザーの科目の同じ親の中で比べる（誰かの本人だけの科目と同じ名前の共通の科目は作れない）。DB でも、本人だけの科目はユーザーの中で一意（`index_*_on_own_name`）
+- 使われているかは、全ユーザーの仕訳で判定する（費用科目は借方、収益科目は貸方。本人だけの科目は本人しか使えない）
+- 子科目のある科目は、削除できず、親も設定できない（3 階層にしないため）。子科目には他のユーザーの本人だけの科目も数える
+
+### 一覧（GET）
+
+```json
+[
+  { "id": 1, "name": "食費", "parent_id": null, "common": true, "in_use": true, "has_children": true },
+  { "id": 9, "name": "おやつ", "parent_id": 1, "common": false, "in_use": false, "has_children": false }
+]
+```
+
+- 共通の科目と、本人だけの科目を返す。`common` は共通の科目なら true
+
+## ログインしているユーザー（`GET /me`）
+
+```json
+{ "name": "masa", "admin": true }
+```
+
+- 管理者（`admin` が true）だけが、共通の科目を変えられる。画面はこれで、共通の科目の変更・削除のボタンと「共通」の選択を出し分ける
 
 ## Response
 
@@ -142,6 +169,7 @@ DELETE /revenue-accounts/{id}
 | 404 | `asset_account_not_found` | 口座が存在しない、または他ユーザーの口座 |
 | 404 | `credit_card_not_found` | カードが存在しない、他ユーザーのカード、またはクレジットカードではない負債科目 |
 | 404 | `bank_account_not_found` | 引き落とし口座が、本人の預金口座ではない |
+| 403 | `common_account_forbidden` | 管理者でないユーザーが、共通の科目を追加・変更・削除しようとした |
 | 404 | `expense_account_not_found` / `revenue_account_not_found` | 費用科目・収益科目が存在しない、または他ユーザーの科目 |
 | 422 | `errors` | 本文のバリデーションエラー |
 | 422 | `duplicate_account_name` | 同じ名前の科目がある |
@@ -151,7 +179,7 @@ DELETE /revenue-accounts/{id}
 | 422 | `credit_card_in_use` | 使われているカードの削除 |
 | 422 | `expense_account_in_use` / `revenue_account_in_use` | 使われている科目の削除・親の付け替え |
 | 422 | `expense_account_has_children` / `revenue_account_has_children` | 子科目のある科目の削除・親の設定 |
-| 422 | `invalid_parent` | 親が存在しない、子科目、または自分自身 |
+| 422 | `invalid_parent` | 親が存在しない、子科目、自分自身、共通の科目の親に本人だけの科目、または他ユーザーの科目 |
 
 ```json
 {

@@ -14,7 +14,7 @@
 # system はパスワードなし（ログイン不可）。
 User.find_or_create_by!(name: "system")
 
-# masa がログイン用ユーザー。パスワードは SEED_USER_PASSWORD で指定する。
+# masa がログイン用ユーザーで、管理者（共通の科目を変えられる）。パスワードは SEED_USER_PASSWORD で指定する。
 # 未指定の場合、開発・テスト環境のみ "password" を使い、本番ではエラーにする。
 masa = User.find_or_create_by!(name: "masa")
 if masa.password_digest.blank?
@@ -26,6 +26,7 @@ if masa.password_digest.blank?
     end
   )
 end
+masa.update!(admin: true) unless masa.admin?
 
 # Holidays（引き落とし日の営業日計算に使う）
 load Rails.root.join("db/seeds/020_holidays.rb")

@@ -2,6 +2,7 @@
 
 # 親子 2 階層の科目の追加・変更（POST・PUT /expense-accounts、/revenue-accounts）のリクエストを検証する。
 # parent_id を省略するか null にすると、親の無い（トップレベルの）科目になる。
+# common（追加だけ）は、true なら全ユーザーの共通の科目（管理者だけ）、省略か false なら本人だけの科目。変更では無視する。
 class TwoLevelAccountForm
   include ActiveModel::Model
   include ActiveModel::Attributes
@@ -10,9 +11,11 @@ class TwoLevelAccountForm
 
   attribute :name, :string
   attribute :parent_id
+  attribute :common, default: false
 
   validates :name, presence: true, length: { maximum: MAX_NAME_LENGTH }
   validate :validate_parent_id
+  validates :common, inclusion: { in: [ true, false ], message: "must be true or false" }
 
   def name=(value)
     super(value.is_a?(String) ? value.strip : value)

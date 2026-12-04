@@ -27,18 +27,19 @@ RSpec.describe 'Managing revenue accounts', type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.headers['X-Next-Token']).to be_present
     expect(body).to eq([
-      { 'id' => salary.id, 'name' => '給与', 'parent_id' => nil, 'in_use' => false, 'has_children' => true },
-      { 'id' => base_pay.id, 'name' => '基本給', 'parent_id' => salary.id, 'in_use' => false, 'has_children' => false }
+      { 'id' => salary.id, 'name' => '給与', 'parent_id' => nil, 'common' => true, 'in_use' => false, 'has_children' => true },
+      { 'id' => base_pay.id, 'name' => '基本給', 'parent_id' => salary.id, 'common' => true, 'in_use' => false,
+        'has_children' => false }
     ])
   end
 
   it 'creates a common top-level account and a child account' do
-    post '/revenue-accounts', params: { name: ' 雑収入 ' }.to_json, headers: headers
+    post '/revenue-accounts', params: { name: ' 雑収入 ', common: true }.to_json, headers: headers
     expect(response).to have_http_status(:created)
     expect(body['next_token']).to be_present
     expect(RevenueAccount.find(body['id']).attributes.values_at('user_id', 'name', 'parent_id')).to eq([ nil, '雑収入', nil ])
 
-    post '/revenue-accounts', params: { name: '残業代', parent_id: salary.id }.to_json, headers: headers
+    post '/revenue-accounts', params: { name: '残業代', parent_id: salary.id, common: true }.to_json, headers: headers
     expect(response).to have_http_status(:created)
     expect(RevenueAccount.find(body['id']).parent_id).to eq(salary.id)
   end
@@ -69,6 +70,19 @@ RSpec.describe 'Managing revenue accounts', type: :request do
     put "/revenue-accounts/#{other.id}", params: { name: 'x' }.to_json, headers: headers
     expect(response).to have_http_status(:not_found)
     expect(body['error']).to eq('revenue_account_not_found')
+  end
+
+  it 'creates an own account under a common parent, and forbids a member to change the common accounts' do
+    member = create(:user)
+    member_headers = headers.merge('Authorization' => "Bearer #{TokenManager.new.issue_next_token(member)}")
+
+    post '/revenue-accounts', params: { name: 'お小遣い', parent_id: salary.id }.to_json, headers: member_headers
+    expect(response).to have_http_status(:created)
+    expect(RevenueAccount.find(body['id']).attributes.values_at('user_id', 'parent_id')).to eq([ member.id, salary.id ])
+
+    put "/revenue-accounts/#{salary.id}", params: { name: '給料' }.to_json, headers: member_headers
+    expect(response).to have_http_status(:forbidden)
+    expect(body['error']).to eq('common_account_forbidden')
   end
 
   it 'deletes an unused account without children' do

@@ -59,6 +59,7 @@ ExpenseAccount:
     - id
     - name
     - parent_id
+    - common
     - in_use
     - has_children
   properties:
@@ -71,12 +72,15 @@ ExpenseAccount:
     parent_id:
       type: [integer, 'null']
       description: 親の科目の ID（トップレベルの科目は null）
+    common:
+      type: boolean
+      description: 全ユーザー共通の科目なら true（変えられるのは管理者だけ）、本人だけの科目なら false（M27）
     in_use:
       type: boolean
       description: 仕訳（全ユーザー）か決まった支払いで使われている。true の科目は名前だけ変えられる（削除と親の付け替えができない）
     has_children:
       type: boolean
-      description: 子科目がある。true の科目は削除できず、親も設定できない
+      description: 子科目がある（他のユーザーの本人だけの子科目も含む）。true の科目は削除できず、親も設定できない
 
 AssetAccountRequest:
   type: object
@@ -171,6 +175,10 @@ ExpenseAccountRequest:
       type: [integer, 'null']
       minimum: 1
       description: 親の科目の ID。親の無い科目だけ親にできる。省略または null でトップレベルの科目になる
+    common:
+      type: boolean
+      default: false
+      description: 追加だけ。true なら全ユーザー共通の科目（管理者だけ。そうでなければ 403）、false なら本人だけの科目。変更では無視する
 
 AccountSavedResponse:
   type: object
@@ -187,4 +195,16 @@ AccountSavedResponse:
 
 RevenueAccount:
   $ref: '#/ExpenseAccount'
-  description: 収益科目。形は費用科目と同じ（全ユーザー共通、親子の 2 階層）
+  description: 収益科目。形は費用科目と同じ（共通の科目と本人だけの科目、親子の 2 階層）
+
+Me:
+  type: object
+  description: ログインしているユーザー（M27）
+  required: [name, admin]
+  properties:
+    name:
+      type: string
+      description: ログインに使う名前
+    admin:
+      type: boolean
+      description: 管理者なら true（共通の科目を追加・変更・削除できる）
