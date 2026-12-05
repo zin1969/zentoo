@@ -60,7 +60,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-05�
 - 自分だけの科目と、共通の科目の管理者（M27、2026-12-05 完了）。ユーザーは管理者の印 `users.admin` を持つ（masa だけ）。共通の費用科目・収益科目（`user_id IS NULL`）の追加・変更・削除は管理者だけ（そうでなければ 403 `common_account_forbidden`）。誰でも自分だけの科目を、トップレベル・共通の親の下・自分の親の下に作れる（追加の `common` を省略すると自分だけ。管理者も共通にするにはチェックが要る）。名前の重複は、自分だけの科目は見える科目（共通 + 本人）の同じ親の中、共通の科目は全員の科目の同じ親の中で防ぐ（DB でも `index_*_on_own_name`）。管理者は変更で共通と自分だけを切り替えられる（共通を自分だけにするのは、他の人が使っておらず、管理者以外の子科目が無いときだけ。`*_used_by_others`）。`GET /me` が名前と管理者かどうかを返す。仕様は `apps/api/docs/interfaces/rest/account_management.md`。
 - 家族のユーザー（M28、2026-12-05 完了）。ユーザーは rake タスク `users:create` / `users:reset_password`（`apps/api/lib/tasks/users.rake`、パスワードは端末で 2 回入力）で作る。本人は `PUT /password`（画面 `/password`、3 分に 10 回まで）でパスワードを変える。どの画面も上に名前を出し（`LogoutButton` が `GET /me` を使う）、名前からパスワードの変更へ。本番に家族のユーザーを作ってあるが、パスワードはまだ渡していない。手順は `docs/deployment.md` の「家族のユーザーの追加」。
 - 家族に渡す準備（M29、2026-12-05 完了）。他の人のデータの総点検は `apps/api/spec/requests/user_isolation_spec.rb`（masa のデータの名前に「masa秘密」を入れ、hanako の応答に出ないこと、変える・消す・仕訳で使うが断られることを全部の API で確かめる。新しい API を足したらここにも足す）。穴は無かった。`user_id` が NULL なら共通なのは費用・収益・資本科目だけで、口座・カード・仕訳の `user_id` は NOT NULL（`20261205000300`）。タグ・予算・決まった収支も NOT NULL。家族向けの使い方は `docs/family_guide.md`。家族にパスワードを渡せる状態。
-- **次は** 家族に使ってもらって意見を集める（来月 2027-01 ごろから）。その後は `docs/milestones.md` の「このあとの候補」（PC 用の画面）。家族には来月（2027-01）ごろから使ってもらう予定。
+- **次は** 家族に使ってもらって意見を集める（来月 2027-01 ごろから）。その後は `docs/milestones.md` の「このあとの候補」（PC 用の画面）。
 - PayPay は、カード（負債）と電子マネー（資産）の 2 つを本番で別々に登録する（ユーザーの運用）。
 - イメージは VPS の上でビルドする（`builder.remote`）。Vagrant は arm64 で、QEMU では Next.js のビルドが落ちるため。Kamal 2.12.0 は VPS でビルドするとき ghcr.io にログインしないので、Vagrant で `kamal registry login` してログイン情報を `~/.zentoo-kamal-docker` に残している。
 - push 済みかどうかは `git status` で確認する。
