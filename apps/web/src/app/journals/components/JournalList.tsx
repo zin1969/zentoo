@@ -117,107 +117,154 @@ function journalPath(journal: Journal) {
   return null;
 }
 
-type JournalCardProps = {
+type JournalRowProps = {
   journal: Journal;
   deleting: boolean;
   onDelete: (journal: Journal) => void;
   onChanged: () => void;
 };
 
-function JournalCard({ journal, deleting, onDelete, onChanged }: JournalCardProps) {
+const mutedXs = "text-xs text-black/50 dark:text-white/50";
+
+function DebitLines({ journal }: { journal: Journal }) {
+  return (
+    <>
+      {journal.debits.map((debit, i) => (
+        <div key={i} className="flex flex-col">
+          <span>{debit.account_name ?? "(不明な科目)"}</span>
+          {debit.item_name && <span className={mutedXs}>{debit.item_name}</span>}
+          {debit.shares !== null && <span className={mutedXs}>+{debit.shares.toLocaleString("ja-JP")} 株</span>}
+          {debit.tags.length > 0 && (
+            <span className="flex flex-wrap gap-1">
+              {debit.tags.map((tag) => (
+                <span
+                  key={tag.id}
+                  className="rounded bg-violet-100 px-1.5 py-0.5 text-xs text-violet-800 dark:bg-violet-900/30 dark:text-violet-300"
+                >
+                  #{tag.name}
+                </span>
+              ))}
+            </span>
+          )}
+          <span className="text-right tabular-nums">{formatYen(debit.amount)}</span>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function CreditLines({ journal }: { journal: Journal }) {
+  return (
+    <>
+      {journal.credits.map((credit, i) => (
+        <div key={i} className="flex flex-col">
+          <span>{credit.account_name ?? "(不明な科目)"}</span>
+          {credit.shares !== null && <span className={mutedXs}>−{credit.shares.toLocaleString("ja-JP")} 株</span>}
+          <span className="text-right tabular-nums">{formatYen(credit.amount)}</span>
+        </div>
+      ))}
+    </>
+  );
+}
+
+// コピー・修正・削除のボタン。引き落とし仕訳は自動で作られたものなので、日付だけを変えられる（修正・削除は元のカード払いの仕訳から）
+function JournalActions({ journal, deleting, onDelete, onChanged }: JournalRowProps) {
   const path = journalPath(journal);
   const copyable = !isSettlementJournal(journal);
+
+  if (journal.original_journal_id !== null) {
+    return <DirectDebitDateEditor journal={journal} onChanged={onChanged} />;
+  }
+
+  return (
+    <div className="flex flex-wrap justify-end gap-2">
+      {path && (
+        <>
+          {/* 同じ内容で、日付を今日にして新しく登録する（元の仕訳は変えない） */}
+          {copyable && (
+            <Link
+              href={`${path}/copy`}
+              className="rounded-md border border-black/15 px-3 py-1.5 text-sm text-foreground dark:border-white/15"
+            >
+              コピー
+            </Link>
+          )}
+          <Link
+            href={`${path}/edit`}
+            className="rounded-md border border-black/15 px-3 py-1.5 text-sm text-foreground dark:border-white/15"
+          >
+            修正
+          </Link>
+        </>
+      )}
+      <button
+        type="button"
+        disabled={deleting}
+        onClick={() => onDelete(journal)}
+        className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-700 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-800 dark:text-red-300"
+      >
+        {deleting ? "削除中..." : "削除"}
+      </button>
+    </div>
+  );
+}
+
+// スマホ: 仕訳ごとのカード
+function JournalCard(props: JournalRowProps) {
+  const { journal } = props;
 
   return (
     <li className="flex flex-col gap-2 rounded-xl border border-black/10 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-black/20">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-sm font-medium text-foreground">{journal.journal_date}</span>
-        <span className="min-w-0 truncate text-sm text-black/60 dark:text-white/60">
-          {journal.store_name}
-        </span>
+        <span className="min-w-0 truncate text-sm text-black/60 dark:text-white/60">{journal.store_name}</span>
       </div>
 
       <DirectDebitBadge journal={journal} />
 
       <div className="grid grid-cols-2 gap-3 text-sm">
         <div className="flex flex-col gap-1">
-          <span className="text-xs text-black/50 dark:text-white/50">借方</span>
-          {journal.debits.map((debit, i) => (
-            <div key={i} className="flex flex-col">
-              <span>{debit.account_name ?? "(不明な科目)"}</span>
-              {debit.item_name && (
-                <span className="text-xs text-black/50 dark:text-white/50">{debit.item_name}</span>
-              )}
-              {debit.shares !== null && (
-                <span className="text-xs text-black/50 dark:text-white/50">+{debit.shares.toLocaleString("ja-JP")} 株</span>
-              )}
-              {debit.tags.length > 0 && (
-                <span className="flex flex-wrap gap-1">
-                  {debit.tags.map((tag) => (
-                    <span
-                      key={tag.id}
-                      className="rounded bg-violet-100 px-1.5 py-0.5 text-xs text-violet-800 dark:bg-violet-900/30 dark:text-violet-300"
-                    >
-                      #{tag.name}
-                    </span>
-                  ))}
-                </span>
-              )}
-              <span className="text-right tabular-nums">{formatYen(debit.amount)}</span>
-            </div>
-          ))}
+          <span className={mutedXs}>借方</span>
+          <DebitLines journal={journal} />
         </div>
         <div className="flex flex-col gap-1">
-          <span className="text-xs text-black/50 dark:text-white/50">貸方</span>
-          {journal.credits.map((credit, i) => (
-            <div key={i} className="flex flex-col">
-              <span>{credit.account_name ?? "(不明な科目)"}</span>
-              {credit.shares !== null && (
-                <span className="text-xs text-black/50 dark:text-white/50">−{credit.shares.toLocaleString("ja-JP")} 株</span>
-              )}
-              <span className="text-right tabular-nums">{formatYen(credit.amount)}</span>
-            </div>
-          ))}
+          <span className={mutedXs}>貸方</span>
+          <CreditLines journal={journal} />
         </div>
       </div>
 
-      {/* 引き落とし仕訳は自動で作られたものなので、日付だけを変えられる。修正・削除は元のカード払いの仕訳から */}
-      {journal.original_journal_id !== null && (
-        <DirectDebitDateEditor journal={journal} onChanged={onChanged} />
-      )}
-
-      {!journal.original_journal_id && (
-        <div className="flex justify-end gap-2">
-          {path && (
-            <>
-              {/* 同じ内容で、日付を今日にして新しく登録する（元の仕訳は変えない） */}
-              {copyable && (
-                <Link
-                  href={`${path}/copy`}
-                  className="rounded-md border border-black/15 px-3 py-1.5 text-sm text-foreground dark:border-white/15"
-                >
-                  コピー
-                </Link>
-              )}
-              <Link
-                href={`${path}/edit`}
-                className="rounded-md border border-black/15 px-3 py-1.5 text-sm text-foreground dark:border-white/15"
-              >
-                修正
-              </Link>
-            </>
-          )}
-          <button
-            type="button"
-            disabled={deleting}
-            onClick={() => onDelete(journal)}
-            className="rounded-md border border-red-300 px-3 py-1.5 text-sm text-red-700 disabled:cursor-not-allowed disabled:opacity-40 dark:border-red-800 dark:text-red-300"
-          >
-            {deleting ? "削除中..." : "削除"}
-          </button>
-        </div>
-      )}
+      <JournalActions {...props} />
     </li>
+  );
+}
+
+// PC: 1 つの仕訳を表の 1 行に（M31）
+function JournalTableRow(props: JournalRowProps) {
+  const { journal } = props;
+
+  return (
+    <tr className="align-top">
+      <td className="px-3 py-3 whitespace-nowrap tabular-nums">{journal.journal_date}</td>
+      <td className="px-3 py-3">
+        <div className="flex flex-col items-start gap-1">
+          <span>{journal.store_name}</span>
+          <DirectDebitBadge journal={journal} />
+        </div>
+      </td>
+      <td className="px-3 py-3">
+        <div className="flex flex-col gap-1.5">
+          <DebitLines journal={journal} />
+        </div>
+      </td>
+      <td className="px-3 py-3">
+        <div className="flex flex-col gap-1.5">
+          <CreditLines journal={journal} />
+        </div>
+      </td>
+      <td className="px-3 py-3">
+        <JournalActions {...props} />
+      </td>
+    </tr>
   );
 }
 
@@ -311,6 +358,13 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
     }
   };
 
+  const rowProps = (journal: Journal): JournalRowProps => ({
+    journal,
+    deleting: deletingId === journal.id,
+    onDelete: handleDelete,
+    onChanged: () => setReloadCount((n) => n + 1)
+  });
+
   const changeRange = (patch: Partial<typeof range>) => {
     setRange((current) => ({ ...current, ...patch }));
     setPage(1);
@@ -336,7 +390,7 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 lg:max-w-md">
         <input
           type="date"
           aria-label="開始日"
@@ -360,7 +414,9 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
         すべての期間
       </label>
 
-      <JournalSearch conditions={conditions} onChange={changeConditions} />
+      <div className="lg:max-w-2xl">
+        <JournalSearch conditions={conditions} onChange={changeConditions} />
+      </div>
 
       {loaded?.key === key && loaded.error && (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">
@@ -382,7 +438,7 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
 
           {/* 科目で絞り込んだときは、条件に合う仕訳全体での、その科目の合計を出す（立替金を精算書と突き合わせるなど） */}
           {data.account_totals && (
-            <div className="grid grid-cols-2 gap-3 rounded-xl border border-black/10 bg-white px-4 py-3 text-sm shadow-sm dark:border-white/10 dark:bg-black/20">
+            <div className="grid grid-cols-2 gap-3 lg:max-w-md rounded-xl border border-black/10 bg-white px-4 py-3 text-sm shadow-sm dark:border-white/10 dark:bg-black/20">
               <div className="flex flex-col">
                 <span className="text-xs text-black/50 dark:text-white/50">借方合計</span>
                 <span className="tabular-nums font-medium">{formatYen(data.account_totals.debit_total)}</span>
@@ -402,17 +458,31 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
               {hasConditions(conditions) ? "条件に合う仕訳はありません。" : "この期間の仕訳はありません。"}
             </p>
           ) : (
-            <ul className="flex flex-col gap-3">
-              {data.journals.map((journal) => (
-                <JournalCard
-                  key={journal.id}
-                  journal={journal}
-                  deleting={deletingId === journal.id}
-                  onDelete={handleDelete}
-                  onChanged={() => setReloadCount((n) => n + 1)}
-                />
-              ))}
-            </ul>
+            <>
+              <ul className="flex flex-col gap-3 lg:hidden">
+                {data.journals.map((journal) => (
+                  <JournalCard key={journal.id} {...rowProps(journal)} />
+                ))}
+              </ul>
+              <div className="hidden overflow-x-auto rounded-xl border border-black/10 bg-white shadow-sm lg:block dark:border-white/10 dark:bg-black/20">
+                <table className="w-full text-sm">
+                  <thead className="border-b border-black/10 text-left text-xs text-black/50 dark:border-white/10 dark:text-white/50">
+                    <tr>
+                      <th className="w-28 px-3 py-2 font-normal">日付</th>
+                      <th className="px-3 py-2 font-normal">店・摘要</th>
+                      <th className="w-1/4 px-3 py-2 font-normal">借方</th>
+                      <th className="w-1/5 px-3 py-2 font-normal">貸方</th>
+                      <th className="w-64 px-3 py-2 font-normal" aria-label="操作" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-black/10 dark:divide-white/10">
+                    {data.journals.map((journal) => (
+                      <JournalTableRow key={journal.id} {...rowProps(journal)} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
 
           <div className="flex items-center justify-between">

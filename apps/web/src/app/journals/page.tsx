@@ -9,7 +9,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   const text = (key: string) => (typeof params[key] === "string" ? (params[key] as string) : "");
 
   return (
-    <AppShell>
+    <AppShell width="wide">
       <h1 className="text-xl font-semibold text-foreground">仕訳一覧</h1>
       <JournalList initial={{ from: text("from"), to: text("to"), accountKey: text("account"), tagId: text("tag") }} />
     </AppShell>

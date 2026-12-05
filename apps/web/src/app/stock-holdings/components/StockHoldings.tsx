@@ -70,7 +70,7 @@ export default function StockHoldings() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 lg:max-w-md">
         <input
           type="date"
           aria-label="基準日"
@@ -103,7 +103,7 @@ export default function StockHoldings() {
           )}
 
           {held.length > 0 && (
-            <ul className="flex flex-col divide-y divide-black/10 rounded-xl border border-black/10 bg-white shadow-sm dark:divide-white/10 dark:border-white/10 dark:bg-black/20">
+            <ul className="flex flex-col divide-y divide-black/10 rounded-xl border border-black/10 bg-white shadow-sm lg:hidden dark:divide-white/10 dark:border-white/10 dark:bg-black/20">
               {held.map((holding) => (
                 <li key={holding.account_id} className="flex flex-col gap-1 px-4 py-3">
                   <div className="flex items-baseline justify-between gap-2">
@@ -119,6 +119,34 @@ export default function StockHoldings() {
                 </li>
               ))}
             </ul>
+          )}
+
+          {/* PC: 銘柄ごとの株数・平均取得単価・取得額の表（M31） */}
+          {held.length > 0 && (
+            <div className="hidden overflow-x-auto rounded-xl border border-black/10 bg-white shadow-sm lg:block dark:border-white/10 dark:bg-black/20">
+              <table className="w-full text-sm">
+                <thead className="border-b border-black/10 text-left text-xs text-black/50 dark:border-white/10 dark:text-white/50">
+                  <tr>
+                    <th className="px-3 py-2 font-normal">銘柄</th>
+                    <th className="w-32 px-3 py-2 text-right font-normal">株数</th>
+                    <th className="w-40 px-3 py-2 text-right font-normal">平均取得単価</th>
+                    <th className="w-40 px-3 py-2 text-right font-normal">取得額</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-black/10 dark:divide-white/10">
+                  {held.map((holding) => (
+                    <tr key={holding.account_id}>
+                      <td className="px-3 py-2 font-medium">{holding.account_name}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatShares(holding.shares)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {holding.average_price !== null ? formatPrice(holding.average_price) : "—"}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatYen(holding.cost)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
 
           {soldOut.length > 0 && (

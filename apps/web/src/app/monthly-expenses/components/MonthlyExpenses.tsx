@@ -120,7 +120,7 @@ export default function MonthlyExpenses() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between lg:max-w-md">
         <button type="button" className={buttonClass} onClick={() => setMonth((m) => shiftMonth(m, -1))}>
           前月
         </button>
@@ -150,8 +150,11 @@ export default function MonthlyExpenses() {
             </span>
           </div>
 
-          <AmountList title="収入" total={data.income_total} items={data.income_items} emptyText="この月の収入はありません。" />
-          <AmountList title="支出" total={data.total} items={data.items} emptyText="この月の支出はありません。" />
+          {/* PC では収入と支出を横に並べる */}
+          <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+            <AmountList title="収入" total={data.income_total} items={data.income_items} emptyText="この月の収入はありません。" />
+            <AmountList title="支出" total={data.total} items={data.items} emptyText="この月の支出はありません。" />
+          </div>
         </>
       )}
     </div>

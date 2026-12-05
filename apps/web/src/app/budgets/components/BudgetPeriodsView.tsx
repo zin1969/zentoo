@@ -89,7 +89,7 @@ export default function BudgetPeriodsView({ budgetId, initialYear }: { budgetId:
       )}
 
       {budget && (
-        <div className="flex flex-col gap-1 rounded-xl border border-black/10 bg-white px-4 py-3 shadow-sm dark:border-white/10 dark:bg-black/20">
+        <div className="flex flex-col gap-1 rounded-xl border border-black/10 bg-white px-4 py-3 shadow-sm lg:max-w-xl dark:border-white/10 dark:bg-black/20">
           <div className="flex items-baseline justify-between gap-2">
             <span className="min-w-0 truncate text-base font-medium">{budget.name}</span>
             <span className="shrink-0 text-sm text-black/55 dark:text-white/55">{period?.label}の予算</span>
@@ -113,7 +113,7 @@ export default function BudgetPeriodsView({ budgetId, initialYear }: { budgetId:
       )}
 
       {!yearly && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 lg:max-w-xl">
           <button type="button" className={pagerClass} onClick={() => setYear(year - 1)} disabled={year <= startYear}>
             前の年
           </button>
@@ -133,7 +133,7 @@ export default function BudgetPeriodsView({ budgetId, initialYear }: { budgetId:
       )}
 
       {budget && periods.length > 0 && (
-        <ul className="flex flex-col divide-y divide-black/10 rounded-xl border border-black/10 bg-white shadow-sm dark:divide-white/10 dark:border-white/10 dark:bg-black/20">
+        <ul className="flex flex-col divide-y divide-black/10 rounded-xl border border-black/10 bg-white shadow-sm lg:hidden dark:divide-white/10 dark:border-white/10 dark:bg-black/20">
           {periods.map((p) => (
             <li key={p.period_start}>
               <Link
@@ -167,13 +167,59 @@ export default function BudgetPeriodsView({ budgetId, initialYear }: { budgetId:
         </ul>
       )}
 
+      {/* PC: 期間ごとの予算・使った額・差異・累計の表（M31） */}
+      {budget && periods.length > 0 && (
+        <div className="hidden overflow-x-auto rounded-xl border border-black/10 bg-white shadow-sm lg:block dark:border-white/10 dark:bg-black/20">
+          <table className="w-full text-sm">
+            <thead className="border-b border-black/10 text-left text-xs text-black/50 dark:border-white/10 dark:text-white/50">
+              <tr>
+                <th className="px-3 py-2 font-normal">期間</th>
+                <th className="w-32 px-3 py-2 text-right font-normal">予算</th>
+                <th className="w-32 px-3 py-2 text-right font-normal">使った額</th>
+                <th className="w-36 px-3 py-2 text-right font-normal">差異</th>
+                <th className="w-36 px-3 py-2 text-right font-normal">累計</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-black/10 dark:divide-white/10">
+              {periods.map((p) => (
+                <tr key={p.period_start}>
+                  <td className="px-3 py-2">
+                    <Link
+                      href={budgetJournalsHref(budget, p.period_start, p.period_end)}
+                      className="text-blue-600 underline dark:text-blue-400"
+                    >
+                      {periodLabel(budget.period_type, p.period_start, p.period_end)}
+                    </Link>
+                    {!p.finished && (
+                      <span className="ml-1.5 rounded-full bg-black/5 px-1.5 py-0.5 text-xs text-black/55 dark:bg-white/10 dark:text-white/55">
+                        途中
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{formatYen(p.budget_amount)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{formatYen(p.used_amount)}</td>
+                  <td className={`px-3 py-2 text-right font-medium tabular-nums ${differenceColor(p.difference)}`}>
+                    {differenceLabel(p.difference)}
+                  </td>
+                  <td
+                    className={`px-3 py-2 text-right tabular-nums ${p.cumulative_difference !== null ? differenceColor(p.cumulative_difference) : ""}`}
+                  >
+                    {p.cumulative_difference !== null ? differenceLabel(p.cumulative_difference) : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {budget && (
         <p className="text-xs text-black/50 dark:text-white/50">
           差異は「予算 − 使った額」です（余りは緑、使いすぎは赤）。
           {yearly
             ? "年の予算は、開始の年から今年までの年ごとに出します。"
             : "累計はその年の最初の期間から足していき、年が変わると 0 から数えます。年をまたぐ週は、月曜の年に入ります。途中の期間は累計に入りません。"}
-          行をタップすると、その期間の仕訳一覧を開きます。
+          行（PC では期間）をタップ・クリックすると、その期間の仕訳一覧を開きます。
         </p>
       )}
     </div>

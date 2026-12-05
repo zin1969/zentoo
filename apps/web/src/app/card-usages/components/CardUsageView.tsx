@@ -73,7 +73,7 @@ export default function CardUsageView() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 lg:max-w-md">
         <button type="button" className={pagerClass} onClick={() => setDate((d) => shiftPeriod(d, PERIOD_WEEK, -1))}>
           前の週
         </button>
@@ -118,38 +118,40 @@ export default function CardUsageView() {
             </p>
           )}
 
-          {data.banks.map((bank) => (
-            <section
-              key={bank.account_id ?? "none"}
-              className="flex flex-col rounded-xl border border-black/10 bg-white shadow-sm dark:border-white/10 dark:bg-black/20"
-            >
-              <div className="flex items-baseline justify-between gap-2 border-b border-black/10 px-4 py-3 dark:border-white/10">
-                <span className="min-w-0 truncate text-sm font-medium">{bank.account_name ?? "引き落とし口座なし"}</span>
-                <span className="tabular-nums font-medium">{formatYen(bank.amount)}</span>
-              </div>
-              <ul className="flex flex-col divide-y divide-black/10 dark:divide-white/10">
-                {bank.cards.map((card) => (
-                  <li key={card.account_id}>
-                    <Link
-                      href={journalsHref(card.account_id)}
-                      className="flex items-baseline justify-between gap-2 px-4 py-2.5 hover:bg-black/5 dark:hover:bg-white/5"
-                    >
-                      <span className="min-w-0 truncate text-sm">└ {card.account_name}</span>
-                      <span className="text-sm tabular-nums">{formatYen(card.amount)}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              {bank.account_id === null && (
-                <p className={`${hintClass} px-4 pb-3`}>
-                  引き落とし設定の無いカードです。「口座・カード・科目・タグの管理」で設定できます。
-                </p>
-              )}
-            </section>
-          ))}
+          <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start">
+            {data.banks.map((bank) => (
+              <section
+                key={bank.account_id ?? "none"}
+                className="flex flex-col rounded-xl border border-black/10 bg-white shadow-sm dark:border-white/10 dark:bg-black/20"
+              >
+                <div className="flex items-baseline justify-between gap-2 border-b border-black/10 px-4 py-3 dark:border-white/10">
+                  <span className="min-w-0 truncate text-sm font-medium">{bank.account_name ?? "引き落とし口座なし"}</span>
+                  <span className="tabular-nums font-medium">{formatYen(bank.amount)}</span>
+                </div>
+                <ul className="flex flex-col divide-y divide-black/10 dark:divide-white/10">
+                  {bank.cards.map((card) => (
+                    <li key={card.account_id}>
+                      <Link
+                        href={journalsHref(card.account_id)}
+                        className="flex items-baseline justify-between gap-2 px-4 py-2.5 hover:bg-black/5 dark:hover:bg-white/5"
+                      >
+                        <span className="min-w-0 truncate text-sm">└ {card.account_name}</span>
+                        <span className="text-sm tabular-nums">{formatYen(card.amount)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                {bank.account_id === null && (
+                  <p className={`${hintClass} px-4 pb-3`}>
+                    引き落とし設定の無いカードです。「口座・カード・科目・タグの管理」で設定できます。
+                  </p>
+                )}
+              </section>
+            ))}
+          </div>
 
           <p className={hintClass}>
-            買った日がこの週の、カードで払った額です（電子マネーへのチャージを含み、開始負債は含みません）。カードをタップすると、その週・そのカードの仕訳一覧を開きます。
+            買った日がこの週の、カードで払った額です（電子マネーへのチャージを含み、開始負債は含みません）。カードをタップ（クリック）すると、その週・そのカードの仕訳一覧を開きます。
           </p>
         </>
       )}

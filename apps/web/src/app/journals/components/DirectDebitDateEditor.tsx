@@ -91,7 +91,7 @@ export default function DirectDebitDateEditor({ journal, onChanged }: Props) {
           {error}
         </p>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <input
           type="date"
           aria-label="新しい引き落とし日"

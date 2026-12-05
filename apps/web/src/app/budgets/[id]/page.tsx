@@ -14,7 +14,7 @@ export default async function Page({
   const initialYear = year && /^\d{4}$/.test(year) ? Number(year) : undefined;
 
   return (
-    <AppShell>
+    <AppShell width="wide">
       <div className="flex items-baseline justify-between">
         <h1 className="text-xl font-semibold text-foreground">予算の推移</h1>
         <Link href="/budgets" className="text-sm text-blue-600 underline dark:text-blue-400">

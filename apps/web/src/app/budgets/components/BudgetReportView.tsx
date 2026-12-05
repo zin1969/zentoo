@@ -177,7 +177,7 @@ export default function BudgetReportView() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-black/5 p-1 dark:bg-white/10" role="tablist">
+      <div className="grid grid-cols-3 gap-1 rounded-lg bg-black/5 p-1 lg:max-w-md dark:bg-white/10" role="tablist">
         {PERIODS.map((p) => (
           <button
             key={p.value}
@@ -196,7 +196,7 @@ export default function BudgetReportView() {
         ))}
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 lg:max-w-md">
         <button type="button" className={pagerClass} onClick={() => move(-1)}>
           前へ
         </button>
@@ -235,7 +235,7 @@ export default function BudgetReportView() {
 
       {items.length > 0 && (
         <>
-          <ul className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start">
             {items.map((item) => (
               <BudgetCard key={item.id} item={item} today={today} />
             ))}
@@ -243,7 +243,7 @@ export default function BudgetReportView() {
           <p className="text-xs text-black/50 dark:text-white/50">
             使った額は、期間の中の日付（買った日）の支出の合計です。棒の縦線は今日までの目安で、目安より多く使っていると黄色になります。
             累計は、その年の初め（予算の開始日が後なら開始日）から、終わった期間までの「予算 − 使った額」の合計です（今の期間は入りません）。
-            予算をタップすると期間ごとの推移を、「この期間の仕訳一覧」で仕訳を開きます（除くタグの分も一覧には出ます）。
+            予算をタップ（クリック）すると期間ごとの推移を、「この期間の仕訳一覧」で仕訳を開きます（除くタグの分も一覧には出ます）。
           </p>
         </>
       )}

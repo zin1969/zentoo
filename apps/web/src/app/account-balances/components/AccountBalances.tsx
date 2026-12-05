@@ -97,7 +97,7 @@ export default function AccountBalances() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 lg:max-w-md">
         <input
           type="date"
           aria-label="基準日"
@@ -123,8 +123,11 @@ export default function AccountBalances() {
             <span className="text-2xl font-semibold tabular-nums">{formatYen(data.net_assets)}</span>
           </div>
 
-          <Section title="資産" accounts={data.assets} total={data.total_assets} />
-          <Section title="負債（カードの未払いなど）" accounts={data.liabilities} total={data.total_liabilities} />
+          {/* PC では資産と負債を横に並べる */}
+          <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
+            <Section title="資産" accounts={data.assets} total={data.total_assets} />
+            <Section title="負債（カードの未払いなど）" accounts={data.liabilities} total={data.total_liabilities} />
+          </div>
         </>
       )}
     </div>

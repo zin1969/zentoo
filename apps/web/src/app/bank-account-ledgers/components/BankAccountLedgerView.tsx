@@ -109,6 +109,66 @@ function EntryRow({ entry, open, onToggle }: EntryRowProps) {
   );
 }
 
+// PC: 通帳と同じ並び（日付・摘要・出金・入金・残高）の表の行（M31）。カードの行は、開くと内訳の行を下に出す
+function EntryTableRows({ entry, open, onToggle }: EntryRowProps) {
+  const isCard = entry.row_type === "card_payment";
+  const isShort = entry.balance < 0;
+  const description = (
+    <>
+      {entry.description ?? "(摘要なし)"}
+      {isCard && ` (${entry.items.length} 件)`}
+    </>
+  );
+
+  return (
+    <>
+      <tr className={entry.scheduled ? "bg-amber-50/50 dark:bg-amber-900/10" : ""}>
+        <td className="px-3 py-2 whitespace-nowrap tabular-nums text-black/60 dark:text-white/60">
+          {entry.row_type === "carried_over" ? "" : formatDate(entry.date)}
+        </td>
+        <td className="px-3 py-2">
+          <span className="flex items-baseline gap-2">
+            {isCard ? (
+              <button type="button" onClick={onToggle} aria-expanded={open} className="text-left underline decoration-dotted">
+                {description}
+              </button>
+            ) : (
+              <span>{description}</span>
+            )}
+            {entry.scheduled && (
+              <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                予定
+              </span>
+            )}
+          </span>
+        </td>
+        <td className="px-3 py-2 text-right tabular-nums text-red-700 dark:text-red-300">
+          {entry.withdrawal > 0 && formatYen(entry.withdrawal)}
+        </td>
+        <td className="px-3 py-2 text-right tabular-nums text-blue-700 dark:text-blue-300">
+          {entry.deposit > 0 && formatYen(entry.deposit)}
+        </td>
+        <td className={`px-3 py-2 text-right tabular-nums ${isShort ? "font-semibold text-red-700 dark:text-red-300" : ""}`}>
+          {isShort && "不足 "}
+          {formatYen(entry.balance)}
+        </td>
+      </tr>
+      {isCard &&
+        open &&
+        entry.items.map((item) => (
+          <tr key={item.journal_id} className="bg-black/[0.03] text-xs dark:bg-white/5">
+            <td />
+            <td className="px-3 py-1.5">
+              {formatDate(item.journal_date)} {item.store_name ?? ""}
+            </td>
+            <td className="px-3 py-1.5 text-right tabular-nums">{formatYen(item.amount)}</td>
+            <td colSpan={2} />
+          </tr>
+        ))}
+    </>
+  );
+}
+
 // 預金口座の通帳。繰越から残高を積み上げ、未来の引き落とし予定と残高の不足も出す
 export default function BankAccountLedgerView() {
   const router = useRouter();
@@ -211,38 +271,40 @@ export default function BankAccountLedgerView() {
 
   return (
     <div className="flex flex-col gap-4">
-      <select
-        aria-label="口座"
-        value={accountId ?? ""}
-        onChange={(e) => {
-          setAccountId(Number(e.target.value));
-          setOpenKeys(new Set());
-        }}
-        className={inputClass}
-      >
-        {(accounts ?? []).map((account) => (
-          <option key={account.id} value={account.id}>
-            {account.name}
-          </option>
-        ))}
-      </select>
+      <div className="flex flex-col gap-4 lg:max-w-md">
+        <select
+          aria-label="口座"
+          value={accountId ?? ""}
+          onChange={(e) => {
+            setAccountId(Number(e.target.value));
+            setOpenKeys(new Set());
+          }}
+          className={inputClass}
+        >
+          {(accounts ?? []).map((account) => (
+            <option key={account.id} value={account.id}>
+              {account.name}
+            </option>
+          ))}
+        </select>
 
-      <div className="flex items-center gap-2">
-        <input
-          type="date"
-          aria-label="開始日"
-          value={period.from ?? data?.from ?? ""}
-          onChange={(e) => setPeriod((p) => ({ ...p, from: e.target.value || undefined }))}
-          className={inputClass}
-        />
-        <span className="text-sm text-black/50 dark:text-white/50">〜</span>
-        <input
-          type="date"
-          aria-label="終了日"
-          value={period.to ?? data?.to ?? ""}
-          onChange={(e) => setPeriod((p) => ({ ...p, to: e.target.value || undefined }))}
-          className={inputClass}
-        />
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            aria-label="開始日"
+            value={period.from ?? data?.from ?? ""}
+            onChange={(e) => setPeriod((p) => ({ ...p, from: e.target.value || undefined }))}
+            className={inputClass}
+          />
+          <span className="text-sm text-black/50 dark:text-white/50">〜</span>
+          <input
+            type="date"
+            aria-label="終了日"
+            value={period.to ?? data?.to ?? ""}
+            onChange={(e) => setPeriod((p) => ({ ...p, to: e.target.value || undefined }))}
+            className={inputClass}
+          />
+        </div>
       </div>
 
       {current?.error && (
@@ -261,16 +323,36 @@ export default function BankAccountLedgerView() {
             </p>
           )}
 
-          <ul className="flex flex-col divide-y divide-black/10 rounded-xl border border-black/10 bg-white px-4 shadow-sm dark:divide-white/10 dark:border-white/10 dark:bg-black/20">
+          <ul className="flex flex-col divide-y divide-black/10 rounded-xl border border-black/10 bg-white px-4 shadow-sm lg:hidden dark:divide-white/10 dark:border-white/10 dark:bg-black/20">
             {data.entries.map((entry, index) => {
               const id = entryKey(entry, index);
 
               return <EntryRow key={id} entry={entry} open={openKeys.has(id)} onToggle={() => toggle(id)} />;
             })}
           </ul>
+          <div className="hidden overflow-x-auto rounded-xl border border-black/10 bg-white shadow-sm lg:block dark:border-white/10 dark:bg-black/20">
+            <table className="w-full text-sm">
+              <thead className="border-b border-black/10 text-left text-xs text-black/50 dark:border-white/10 dark:text-white/50">
+                <tr>
+                  <th className="w-20 px-3 py-2 font-normal">日付</th>
+                  <th className="px-3 py-2 font-normal">摘要</th>
+                  <th className="w-32 px-3 py-2 text-right font-normal">出金</th>
+                  <th className="w-32 px-3 py-2 text-right font-normal">入金</th>
+                  <th className="w-36 px-3 py-2 text-right font-normal">残高</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-black/10 dark:divide-white/10">
+                {data.entries.map((entry, index) => {
+                  const id = entryKey(entry, index);
+
+                  return <EntryTableRows key={id} entry={entry} open={openKeys.has(id)} onToggle={() => toggle(id)} />;
+                })}
+              </tbody>
+            </table>
+          </div>
 
           <p className="text-xs text-black/50 dark:text-white/50">
-            今日（{formatDate(data.today)}）より後の行は予定です。カードの引き落としは、同じ日・同じカードの分を 1 行にまとめています（タップで内訳）。
+            今日（{formatDate(data.today)}）より後の行は予定です。カードの引き落としは、同じ日・同じカードの分を 1 行にまとめています（タップ・クリックで内訳）。
           </p>
         </>
       )}
