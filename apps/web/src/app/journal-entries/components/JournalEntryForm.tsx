@@ -67,6 +67,10 @@ const CASH_PAYMENT_METHOD_TYPE = 1;
 const E_MONEY_PAYMENT_METHOD_TYPE = 3;
 const ASSET_ELEMENT_TYPE = 1;
 
+// PC の幅で、明細を 1 行に並べる列（品目名・勘定科目・子科目・金額・タグ・削除）
+const LINE_GRID =
+  "lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_7.5rem_minmax(0,1.2fr)_1.75rem]";
+
 function paymentKey(account: Pick<PaymentAccount, "category" | "id">) {
   return `${account.category}-${account.id}`;
 }
@@ -386,6 +390,22 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
     input?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
 
+  // 明細の欄で Enter を押したら、次の明細の品目名へ移る。最後の明細なら、明細を足す（品目名が空なら何もしない）。
+  // 日本語の変換を確定する Enter では動かさない。Enter で登録してしまわないよう、フォームの送信も止める
+  const moveToNextLine = (line: DebitLine) => (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
+
+    e.preventDefault();
+    const index = debitLines.findIndex((l) => l.key === line.key);
+    const next = debitLines[index + 1];
+
+    if (next) {
+      itemNameInputs.current.get(next.key)?.focus();
+    } else if (line.itemName.trim()) {
+      addDebitLine();
+    }
+  };
+
   const updateCreditLine = (key: string, patch: Partial<CreditLine>) => {
     setCreditLines((lines) => lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   };
@@ -531,38 +551,41 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
         </p>
       )}
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="journal-date" className="text-sm font-medium text-foreground">
-          日付
-        </label>
-        <input
-          id="journal-date"
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          required
-          className={inputClass}
-        />
-      </div>
+      {/* PC では日付と店舗名を横に並べる */}
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-4">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="journal-date" className="text-sm font-medium text-foreground">
+            日付
+          </label>
+          <input
+            id="journal-date"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            required
+            className={inputClass}
+          />
+        </div>
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="store-name" className="text-sm font-medium text-foreground">
-          店舗名
-        </label>
-        <input
-          id="store-name"
-          type="text"
-          value={storeName}
-          onChange={(e) => setStoreName(e.target.value)}
-          required
-          className={inputClass}
-        />
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="store-name" className="text-sm font-medium text-foreground">
+            店舗名
+          </label>
+          <input
+            id="store-name"
+            type="text"
+            value={storeName}
+            onChange={(e) => setStoreName(e.target.value)}
+            required
+            className={inputClass}
+          />
+        </div>
       </div>
 
       {/* 外税のレシートは、税抜の金額と税率を入れれば、消費税を計算して税込で登録する */}
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium text-foreground">レシートの金額</span>
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-black/5 p-1 dark:bg-white/10" role="radiogroup">
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-black/5 p-1 lg:max-w-sm dark:bg-white/10" role="radiogroup">
           {(
             [
               ["included", "税込（内税）"],
@@ -594,80 +617,56 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
         </div>
 
         <div className="flex flex-col gap-2">
+          {/* PC: 列の見出し（明細は 1 行に並ぶ） */}
+          <div className={`hidden gap-2 px-3.5 text-xs text-black/50 lg:grid dark:text-white/50 ${LINE_GRID}`}>
+            <span>品目名</span>
+            <span>勘定科目</span>
+            <span>子科目</span>
+            <span className="text-right">{isExcluded ? "税抜の金額" : "金額"}</span>
+            <span>タグ（任意）</span>
+          </div>
+          {/* スマホ: 品目名 / 科目・金額 / 子科目 / 税率 / タグ の順に縦に積む。PC: 1 行に並べる（M32）。
+              Tab で進む順（品目名 → 科目 → 子科目 → 金額 → 税率 → タグ）は、どちらも書いた順のまま */}
           {debitLines.map((line) => (
             <div
               key={line.key}
-              className="flex flex-col gap-2 rounded-lg border border-black/10 p-3 dark:border-white/10"
+              className={`grid grid-cols-[minmax(0,1fr)_7rem_1.75rem] items-center gap-2 rounded-lg border border-black/10 p-3 lg:py-2 dark:border-white/10 ${LINE_GRID}`}
             >
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  placeholder="品目名"
-                  ref={(el) => {
-                    if (el) itemNameInputs.current.set(line.key, el);
-                    else itemNameInputs.current.delete(line.key);
-                  }}
-                  value={line.itemName}
-                  onChange={(e) => updateDebitLine(line.key, { itemName: e.target.value })}
-                  required
-                  className={`${lineInputClass} min-w-0 flex-1`}
-                />
-                <button
-                  type="button"
-                  onClick={() => removeDebitLine(line.key)}
-                  disabled={debitLines.length === 1 && advanceLines.length === 0}
-                  aria-label="この明細を削除"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-black/35 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30 dark:text-white/35"
-                >
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                    <path
-                      d="M3.5 4.5h9M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4.5 4.5l.6 8a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8"
-                      stroke="currentColor"
-                      strokeWidth="1.3"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </button>
-              </div>
-              <div className="flex items-center gap-2">
-                <select
-                  aria-label="勘定科目"
-                  value={parentIdOf(line)}
-                  onChange={(e) => selectParent(line.key, e.target.value)}
-                  required
-                  className={`${lineInputClass} min-w-0 flex-1`}
-                >
-                  <option value="">勘定科目を選択</option>
-                  {topLevelExpenseAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-                <div className="relative w-28 shrink-0">
-                  <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-black/40 dark:text-white/40">
-                    ¥
-                  </span>
-                  <input
-                    type="number"
-                    min="1"
-                    aria-label={isExcluded ? "税抜の金額" : "金額"}
-                    placeholder={isExcluded ? "税抜" : ""}
-                    value={line.amount}
-                    onChange={(e) => updateDebitLine(line.key, { amount: e.target.value })}
-                    required
-                    className={`${lineInputClass} w-full pl-6 text-right`}
-                  />
-                </div>
-              </div>
+              <input
+                type="text"
+                placeholder="品目名"
+                aria-label="品目名"
+                ref={(el) => {
+                  if (el) itemNameInputs.current.set(line.key, el);
+                  else itemNameInputs.current.delete(line.key);
+                }}
+                value={line.itemName}
+                onChange={(e) => updateDebitLine(line.key, { itemName: e.target.value })}
+                onKeyDown={moveToNextLine(line)}
+                required
+                className={`${lineInputClass} col-span-2 col-start-1 row-start-1 min-w-0 lg:col-span-1`}
+              />
+              <select
+                aria-label="勘定科目"
+                value={parentIdOf(line)}
+                onChange={(e) => selectParent(line.key, e.target.value)}
+                required
+                className={`${lineInputClass} col-start-1 row-start-2 min-w-0 lg:col-start-2 lg:row-start-1`}
+              >
+                <option value="">勘定科目を選択</option>
+                {topLevelExpenseAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
               {childrenOf(parentIdOf(line)).length > 0 && (
                 <select
                   aria-label="子科目"
                   value={line.expenseAccountId}
                   onChange={(e) => updateDebitLine(line.key, { expenseAccountId: e.target.value })}
                   required
-                  className={`${lineInputClass} min-w-0`}
+                  className={`${lineInputClass} col-span-3 min-w-0 lg:col-span-1 lg:col-start-3 lg:row-start-1`}
                 >
                   <option value="">子科目を選択</option>
                   {/* 合う子科目が無いときに、登録を中断して科目を足さなくて済むよう、親のままでも登録できる */}
@@ -681,8 +680,24 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                   ))}
                 </select>
               )}
+              <div className="relative col-span-2 col-start-2 row-start-2 lg:col-span-1 lg:col-start-4 lg:row-start-1">
+                <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-black/40 dark:text-white/40">
+                  ¥
+                </span>
+                <input
+                  type="number"
+                  min="1"
+                  aria-label={isExcluded ? "税抜の金額" : "金額"}
+                  placeholder={isExcluded ? "税抜" : ""}
+                  value={line.amount}
+                  onChange={(e) => updateDebitLine(line.key, { amount: e.target.value })}
+                  onKeyDown={moveToNextLine(line)}
+                  required
+                  className={`${lineInputClass} w-full pl-6 text-right`}
+                />
+              </div>
               {isExcluded && (
-                <div className="flex items-center gap-2">
+                <div className="col-span-3 flex items-center gap-2 lg:col-span-4 lg:col-start-2 lg:row-start-2">
                   <select
                     aria-label="税率"
                     value={line.rateChoice}
@@ -705,6 +720,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                         aria-label="税率（%）"
                         value={line.customRate}
                         onChange={(e) => updateDebitLine(line.key, { customRate: e.target.value })}
+                        onKeyDown={moveToNextLine(line)}
                         required
                         className={`${lineInputClass} w-full pr-6 text-right`}
                       />
@@ -727,8 +743,28 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                 value={line.tagName}
                 maxLength={MAX_TAG_NAME_LENGTH}
                 onChange={(e) => updateDebitLine(line.key, { tagName: e.target.value })}
-                className={`${lineInputClass} min-w-0`}
+                onKeyDown={moveToNextLine(line)}
+                className={`${lineInputClass} col-span-3 min-w-0 lg:col-span-1 lg:col-start-5 lg:row-start-1 lg:placeholder:text-transparent`}
               />
+              {/* 削除は Tab で止まらないようにする（キーボードで明細を入れていくときに、間に挟まらないよう） */}
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={() => removeDebitLine(line.key)}
+                disabled={debitLines.length === 1 && advanceLines.length === 0}
+                aria-label="この明細を削除"
+                className="col-start-3 row-start-1 flex h-7 w-7 shrink-0 items-center justify-center justify-self-end rounded-md text-black/35 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30 lg:col-start-6 dark:text-white/35"
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path
+                    d="M3.5 4.5h9M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4.5 4.5l.6 8a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
             </div>
           ))}
           {/* 最後の明細のすぐ下に置く。新しい明細はこのボタンの上に出るので、スクロールしなくて済む */}
@@ -739,6 +775,9 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
           >
             + 明細を追加
           </button>
+          <p className="hidden text-xs text-black/50 lg:block dark:text-white/50">
+            明細の欄で Enter を押すと、次の明細の品目名へ進みます（最後の明細なら、明細を足します）。Tab で次の欄へ進みます。
+          </p>
           <datalist id="journal-entry-tags">
             {tags.map((tag) => (
               <option key={tag.id} value={tag.name} />
@@ -778,7 +817,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
         )}
 
         {/* 複数人分をまとめて払ったときの、ほかの人・会社の分。立替金の口座に入り、返してもらったら精算の画面で登録する */}
-        <div className="flex flex-col gap-2 pt-1">
+        <div className="flex flex-col gap-2 pt-1 lg:max-w-2xl">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-foreground">立て替え（任意）</span>
             <button
@@ -862,7 +901,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
       <div className="h-px bg-black/10 dark:bg-white/10" />
 
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2.5 lg:max-w-2xl">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium text-foreground">支払い方法</span>
           <button
