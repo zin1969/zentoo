@@ -651,9 +651,9 @@
 - 家族向けの使い方のメモ（`docs/family_guide.md`）: ログインとパスワードの変更、最初にやること（口座・カードの登録、開始残高・開始負債）、毎日のお買い物登録、困ったときの連絡先。
 
 - [x] 総点検の RSpec（他のユーザーのデータ）と、見つかった穴の修正（穴は見つからなかった）
-- [ ] DB: 口座・カード・仕訳（`asset_accounts`・`liability_accounts`・`credit_cards`・`journals`・`debits`・`credits`・`direct_debit_journals`）の `user_id` を NOT NULL にする（2026-12-05、ユーザーと相談して足した。NULL を共通として扱うのは費用・収益・資本科目だけ）
+- [x] DB: 口座・カード・仕訳（`asset_accounts`・`liability_accounts`・`credit_cards`・`journals`・`debits`・`credits`・`direct_debit_journals`）の `user_id` を NOT NULL にする（2026-12-05、ユーザーと相談して足した。NULL を共通として扱うのは費用・収益・資本科目だけ）
 - [x] 家族向けの使い方のメモ（`docs/family_guide.md`）
-- [ ] 本番にデプロイする（DB を変えるので先に手動でバックアップ。NULL の行が無いことを先に確かめる）
+- [x] 本番にデプロイする（2026-12-05。先に手動でバックアップし、NULL の行が無いことを確かめた）
 
 **完了条件**: 総点検の RSpec が通り、家族がメモを見ながら、本番で口座の登録からお買い物の登録までできる。
 
