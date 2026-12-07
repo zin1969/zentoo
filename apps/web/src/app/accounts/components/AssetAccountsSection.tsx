@@ -8,6 +8,7 @@ import {
   INVESTMENT_ASSET_TYPE,
   INVESTMENT_KINDS,
   INVESTMENT_KIND_FUND,
+  POINT_ASSET_TYPE,
   createAssetAccount,
   deleteAssetAccount,
   getAssetAccounts,
@@ -107,6 +108,11 @@ function AccountForm({ initial, typeLocked = false, submitLabel, busy, onSubmit,
           ))}
         </select>
       </div>
+      {assetType === POINT_ASSET_TYPE && (
+        <span className={noteClass}>
+          お店・サービスのポイントは、ポイントごとに口座を作ります（1 ポイント = 1 円）。もらったポイントはお買い物登録の「もらったポイント」で、ポイントで払った分は支払い方法で入れます。
+        </span>
+      )}
       {isInvestment && (
         <div className="flex flex-col gap-1">
           <select
@@ -203,7 +209,7 @@ export default function AssetAccountsSection() {
 
   return (
     <section className={sectionClass}>
-      <h2 className="text-base font-semibold text-foreground">口座（現金・預金・電子マネー）</h2>
+      <h2 className="text-base font-semibold text-foreground">口座（現金・預金・電子マネー・ポイントなど）</h2>
 
       {error && (
         <p className={errorClass}>

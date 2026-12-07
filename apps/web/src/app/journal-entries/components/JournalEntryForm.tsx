@@ -6,7 +6,13 @@ import { useRouter } from "next/navigation";
 import { createJournalEntry } from "../actions/createJournalEntry";
 import { updateJournalEntry } from "../actions/updateJournalEntry";
 import { ExpenseAccount, getExpenseAccounts } from "@/lib/masters/expenseAccounts";
-import { RECEIVABLE_ASSET_TYPE, getAssetAccounts, type AssetAccount } from "@/lib/masters/assetAccounts";
+import {
+  POINT_ASSET_TYPE,
+  RECEIVABLE_ASSET_TYPE,
+  getAssetAccounts,
+  type AssetAccount
+} from "@/lib/masters/assetAccounts";
+import { getRevenueAccounts, type RevenueAccount } from "@/lib/masters/revenueAccounts";
 import { getLiabilityAccounts } from "@/lib/masters/liabilityAccounts";
 import { ApiError, type ApiErrorBody } from "@/lib/api/apiFetch";
 import type { Journal } from "@/lib/journals/journals";
@@ -48,6 +54,14 @@ type AdvanceLine = {
   amount: string;
 };
 
+// もらったポイント（M33）。ポイントの口座の明細（借方の資産）になり、同じ額を収益科目（ふつうは「ポイント」）に入れる。
+// 支払いの合計（借方合計）には入らない
+type EarnedPointLine = {
+  key: string;
+  pointId: string;
+  amount: string;
+};
+
 type CreditLine = {
   key: string;
   // 資産と負債は別テーブルで ID が重なるため、「種別-ID」で区別する（paymentKey 参照）
@@ -66,6 +80,9 @@ type PaymentAccount = {
 const CASH_PAYMENT_METHOD_TYPE = 1;
 const E_MONEY_PAYMENT_METHOD_TYPE = 3;
 const ASSET_ELEMENT_TYPE = 1;
+const REVENUE_ELEMENT_TYPE = 4;
+// もらったポイントの収益科目の初期値（共通の科目の名前）
+const DEFAULT_POINT_REVENUE_NAME = "ポイント";
 
 // PC の幅で、明細を 1 行に並べる列（品目名・勘定科目・子科目・金額・タグ・削除）
 const LINE_GRID =
@@ -98,6 +115,10 @@ function emptyAdvanceLine(): AdvanceLine {
   return { key: nextKey(), receivableId: "", amount: "" };
 }
 
+function emptyEarnedPointLine(): EarnedPointLine {
+  return { key: nextKey(), pointId: "", amount: "" };
+}
+
 function emptyCreditLine(): CreditLine {
   return { key: nextKey(), paymentKey: "", amount: "" };
 }
@@ -124,8 +145,21 @@ function debitLinesFrom(journal: Journal): DebitLine[] {
 // 立替金の明細（借方の資産）。立て替えた分の金額は、いつも税込
 function advanceLinesFrom(journal: Journal): AdvanceLine[] {
   return journal.debits
-    .filter((debit) => debit.element_type === ASSET_ELEMENT_TYPE)
+    .filter((debit) => debit.element_type === ASSET_ELEMENT_TYPE && debit.asset_type === RECEIVABLE_ASSET_TYPE)
     .map((debit) => ({ key: nextKey(), receivableId: String(debit.account_id), amount: String(debit.amount) }));
+}
+
+// もらったポイントの明細（借方のポイントの口座）
+function earnedPointLinesFrom(journal: Journal): EarnedPointLine[] {
+  return journal.debits
+    .filter((debit) => debit.element_type === ASSET_ELEMENT_TYPE && debit.asset_type === POINT_ASSET_TYPE)
+    .map((debit) => ({ key: nextKey(), pointId: String(debit.account_id), amount: String(debit.amount) }));
+}
+
+// もらったポイントの収益科目（貸方の収益）。複数あっても、最初の科目にまとめる
+function pointRevenueIdFrom(journal?: Journal): string {
+  const revenue = journal?.credits.find((credit) => credit.element_type === REVENUE_ELEMENT_TYPE);
+  return revenue ? String(revenue.account_id) : "";
 }
 
 function isExcludedJournal(journal?: Journal) {
@@ -162,8 +196,9 @@ function lineTaxRate(line: DebitLine): number | null {
   return rate <= MAX_TAX_RATE ? rate : null;
 }
 
+// 支払い方法（もらったポイントの収益の貸方は除く）
 function creditLinesFrom(journal: Journal): CreditLine[] {
-  return journal.credits.map((credit) => ({
+  return journal.credits.filter((credit) => credit.element_type !== REVENUE_ELEMENT_TYPE).map((credit) => ({
     key: nextKey(),
     paymentKey: paymentKey({
       category: credit.element_type === ASSET_ELEMENT_TYPE ? "asset" : "liability",
@@ -204,6 +239,10 @@ function extractErrorMessage(error: unknown, isEdit: boolean): string {
 
     if (data?.error === "tag_not_found") {
       return "タグが見つかりません。画面を再読み込みしてください。";
+    }
+
+    if (data?.error === "earned_points_mismatch") {
+      return "もらったポイントの合計と、収益科目に入れる額が合っていません。画面を再読み込みしてください。";
     }
 
     if (data?.error === "tax_only_for_expense_debits") {
@@ -258,6 +297,12 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
   );
   const [advanceLines, setAdvanceLines] = useState<AdvanceLine[]>(() => (journal ? advanceLinesFrom(journal) : []));
   const [receivableAccounts, setReceivableAccounts] = useState<AssetAccount[]>([]);
+  const [earnedPointLines, setEarnedPointLines] = useState<EarnedPointLine[]>(() =>
+    journal ? earnedPointLinesFrom(journal) : []
+  );
+  const [pointRevenueId, setPointRevenueId] = useState(() => pointRevenueIdFrom(journal));
+  const [pointAccounts, setPointAccounts] = useState<AssetAccount[]>([]);
+  const [revenueAccounts, setRevenueAccounts] = useState<RevenueAccount[]>([]);
 
   const [expenseAccounts, setExpenseAccounts] = useState<ExpenseAccount[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -289,16 +334,30 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
       .then(setExpenseAccounts)
       .catch(handleMasterError("勘定科目の取得に失敗しました。時間をおいて再度お試しください。"));
 
+    getRevenueAccounts()
+      .then((accounts) => {
+        setRevenueAccounts(accounts);
+        // 収益科目の初期値は「ポイント」（共通の科目を先に探す）。修正・コピーで開いたときは元の科目のまま
+        const preferred =
+          accounts.find((a) => a.common && a.name === DEFAULT_POINT_REVENUE_NAME) ??
+          accounts.find((a) => a.name === DEFAULT_POINT_REVENUE_NAME);
+        setPointRevenueId((current) => current || (preferred ? String(preferred.id) : ""));
+      })
+      .catch(handleMasterError("収益科目の取得に失敗しました。時間をおいて再度お試しください。"));
+
     Promise.all([getAssetAccounts(), getLiabilityAccounts()])
       .then(([assetAccounts, liabilityAccounts]) => {
         setReceivableAccounts(assetAccounts.filter((a) => a.payment_method_type === RECEIVABLE_ASSET_TYPE));
+        setPointAccounts(assetAccounts.filter((a) => a.payment_method_type === POINT_ASSET_TYPE));
         setPaymentAccounts([
-          // 支払い方法は現金と電子マネーだけ。預貯金（銀行口座）は選ばせない（カード払いの引き落としは自動仕訳で作る）。
+          // 支払い方法は現金・電子マネー・ポイントだけ。預貯金（銀行口座）は選ばせない（カード払いの引き落としは自動仕訳で作る）。
           // 証券口座・投資の口座も、お買い物には使わない
           ...assetAccounts
             .filter(
               (a) =>
-                a.payment_method_type === CASH_PAYMENT_METHOD_TYPE || a.payment_method_type === E_MONEY_PAYMENT_METHOD_TYPE
+                a.payment_method_type === CASH_PAYMENT_METHOD_TYPE ||
+                a.payment_method_type === E_MONEY_PAYMENT_METHOD_TYPE ||
+                a.payment_method_type === POINT_ASSET_TYPE
             )
             .map((a) => ({ ...a, category: "asset" as const })),
           ...liabilityAccounts.map((a) => ({ ...a, category: "liability" as const }))
@@ -331,6 +390,8 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
       }));
 
   const advanceTotal = sumAmounts(advanceLines.map((l) => l.amount));
+  // もらったポイントの合計。同じ額を収益科目に入れるので、支払いの合計とは別に数える
+  const earnedPointTotal = sumAmounts(earnedPointLines.map((l) => l.amount));
   // 自分の分（費用）と立て替えた分の合計。支払い方法の合計と一致させる
   const debitTotal = (isExcluded ? taxResult.total : sumAmounts(debitLines.map((l) => l.amount))) + advanceTotal;
   // 外税で支払い方法が 1 つなら、その金額は税込の合計で埋める（自分で計算しなくて済むように）
@@ -426,6 +487,14 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
     if (rest.length === 0 && debitLines.length === 0) setDebitLines([emptyDebitLine()]);
   };
 
+  const updateEarnedPointLine = (key: string, patch: Partial<EarnedPointLine>) => {
+    setEarnedPointLines((lines) => lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  };
+
+  const removeEarnedPointLine = (key: string) => {
+    setEarnedPointLines((lines) => lines.filter((l) => l.key !== key));
+  };
+
   const removeCreditLine = (key: string) => {
     setCreditLines((lines) => (lines.length > 1 ? lines.filter((l) => l.key !== key) : lines));
   };
@@ -483,18 +552,37 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
             account_id: Number(line.receivableId),
             amount: Number(line.amount),
             item_name: "立替"
+          })),
+          // もらったポイントはポイントの口座の明細（資産）。同じ額を貸方の収益科目に入れる
+          ...earnedPointLines.map((line) => ({
+            element_type: ASSET_ELEMENT_TYPE,
+            account_id: Number(line.pointId),
+            amount: Number(line.amount),
+            item_name: "もらったポイント"
           }))
         ],
-        credits: creditLines.map((line) => {
-          const account = paymentAccounts.find((a) => paymentKey(a) === line.paymentKey);
+        credits: [
+          ...creditLines.map((line) => {
+            const account = paymentAccounts.find((a) => paymentKey(a) === line.paymentKey);
 
-          return {
-            element_type: account?.element_type,
-            payment_method_type: account?.payment_method_type,
-            account_id: account?.id,
-            amount: creditAmountOf(line)
-          };
-        })
+            return {
+              element_type: account?.element_type,
+              payment_method_type: account?.payment_method_type,
+              account_id: account?.id,
+              amount: creditAmountOf(line)
+            };
+          }),
+          ...(earnedPointLines.length > 0
+            ? [
+                {
+                  element_type: REVENUE_ELEMENT_TYPE,
+                  payment_method_type: 0,
+                  account_id: Number(pointRevenueId),
+                  amount: earnedPointTotal
+                }
+              ]
+            : [])
+        ]
       };
 
       if (isEdit && journal) {
@@ -510,6 +598,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
       setStoreName("");
       setDebitLines([emptyDebitLine()]);
       setAdvanceLines([]);
+      setEarnedPointLines([]);
       setCreditLines([emptyCreditLine()]);
       setTaxOverrides({});
       showResult();
@@ -891,6 +980,102 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
           )}
         </div>
 
+        {/* レシートでもらったポイント。ポイントの口座に入り、同じ額が収入（収益科目）になる。支払いの合計には入らない */}
+        <div className="flex flex-col gap-2 pt-1 lg:max-w-2xl">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-foreground">もらったポイント（任意）</span>
+            <button
+              type="button"
+              onClick={() => setEarnedPointLines((lines) => [...lines, emptyEarnedPointLine()])}
+              className="text-sm font-medium text-blue-600 hover:text-blue-700"
+            >
+              + ポイントを追加
+            </button>
+          </div>
+          {earnedPointLines.length === 0 && pointAccounts.length === 0 && (
+            <p className="text-xs text-black/50 dark:text-white/50">
+              ポイントを入れるには、「口座・カード・科目・タグの管理」で、種別「ポイント」の口座をポイントごとに作ってください。
+            </p>
+          )}
+          {earnedPointLines.map((line) => (
+            <div
+              key={line.key}
+              className="flex items-center gap-2 rounded-lg border border-dashed border-black/15 p-3 dark:border-white/15"
+            >
+              <select
+                aria-label="ポイントの口座"
+                value={line.pointId}
+                onChange={(e) => updateEarnedPointLine(line.key, { pointId: e.target.value })}
+                required
+                className={`${lineInputClass} min-w-0 flex-1`}
+              >
+                <option value="">ポイントの口座を選択</option>
+                {pointAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              <div className="relative w-28 shrink-0">
+                <input
+                  type="number"
+                  min="1"
+                  aria-label="もらったポイント"
+                  value={line.amount}
+                  onChange={(e) => updateEarnedPointLine(line.key, { amount: e.target.value })}
+                  required
+                  className={`${lineInputClass} w-full pr-7 text-right`}
+                />
+                <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm text-black/40 dark:text-white/40">
+                  pt
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => removeEarnedPointLine(line.key)}
+                aria-label="このポイントを削除"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-black/35 hover:text-red-600 dark:text-white/35"
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path
+                    d="M3.5 4.5h9M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4.5 4.5l.6 8a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          ))}
+          {earnedPointLines.length > 0 && (
+            <>
+              <div className="flex items-center gap-2">
+                <label htmlFor="point-revenue" className="shrink-0 text-xs text-black/55 dark:text-white/55">
+                  収入の科目
+                </label>
+                <select
+                  id="point-revenue"
+                  value={pointRevenueId}
+                  onChange={(e) => setPointRevenueId(e.target.value)}
+                  required
+                  className={`${lineInputClass} min-w-0 flex-1`}
+                >
+                  <option value="">収益科目を選択</option>
+                  {revenueAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-xs text-black/50 dark:text-white/50">
+                1 ポイント = 1 円で、ポイントの残高と収入（合計 {earnedPointTotal.toLocaleString()} pt）になります。支払いの合計には入りません。
+              </p>
+            </>
+          )}
+        </div>
+
         <div className="flex items-baseline justify-between pt-0.5">
           <span className="text-sm text-black/55 dark:text-white/55">{isExcluded ? "税込合計" : "借方合計"}</span>
           <span className="text-base font-semibold tabular-nums text-foreground">
@@ -926,7 +1111,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                 className={`${lineInputClass} min-w-0 flex-1`}
               >
                 <option value="">支払い方法を選択</option>
-                <optgroup label="現金・電子マネー">
+                <optgroup label="現金・電子マネー・ポイント">
                   {paymentAccounts
                     .filter((a) => a.category === "asset")
                     .map((a) => (

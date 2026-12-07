@@ -100,19 +100,35 @@ export function isSettlementJournal(journal: Journal) {
   );
 }
 
-// お買い物の仕訳（借方がすべて費用か立替金）。お買い物の画面で直す。引き落とし仕訳は自動で作られたものなので直せない。
-// 借方が立替金だけで振替の形のもの（PASMO → 立替金 会社）は、振替の画面で直す
-export function isEditableJournal(journal: Journal) {
+const REVENUE_ELEMENT_TYPE = 4;
+const POINT_ASSET_TYPE = 7;
+
+// もらったポイントの明細（M33）。ポイントの口座の借方で、同じ仕訳の貸方に収益がある
+export function isEarnedPointDebit(debit: JournalDebit, journal: Journal) {
   return (
-    !journal.original_journal_id &&
-    !isSettlementJournal(journal) &&
-    journal.debits.length > 0 &&
-    journal.debits.every((debit) => debit.element_type === EXPENSE_ELEMENT_TYPE || isReceivableDebit(debit)) &&
-    (journal.debits.some((debit) => debit.element_type === EXPENSE_ELEMENT_TYPE) || !isTransferJournal(journal))
+    debit.element_type === ASSET_ELEMENT_TYPE &&
+    debit.asset_type === POINT_ASSET_TYPE &&
+    debit.shares === null &&
+    journal.credits.some((credit) => credit.element_type === REVENUE_ELEMENT_TYPE)
   );
 }
 
-const REVENUE_ELEMENT_TYPE = 4;
+// お買い物の仕訳（借方がすべて費用か立替金。もらったポイントの明細もあってよい）。お買い物の画面で直す。
+// 引き落とし仕訳は自動で作られたものなので直せない。
+// 借方が立替金だけで振替の形のもの（PASMO → 立替金 会社）は、振替の画面で直す。
+// 費用か立替金の明細が 1 つは要る（ポイントの口座に入れた収入は、収入の画面で直す）
+export function isEditableJournal(journal: Journal) {
+  const isShoppingDebit = (debit: JournalDebit) =>
+    debit.element_type === EXPENSE_ELEMENT_TYPE || isReceivableDebit(debit);
+
+  return (
+    !journal.original_journal_id &&
+    !isSettlementJournal(journal) &&
+    journal.debits.some(isShoppingDebit) &&
+    journal.debits.every((debit) => isShoppingDebit(debit) || isEarnedPointDebit(debit, journal)) &&
+    (journal.debits.some((debit) => debit.element_type === EXPENSE_ELEMENT_TYPE) || !isTransferJournal(journal))
+  );
+}
 
 // 収入の仕訳（貸方がすべて収益）。収入の修正画面で直す
 export function isIncomeJournal(journal: Journal) {
