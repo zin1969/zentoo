@@ -69,6 +69,13 @@ module Journals
         error: "tax_only_for_expense_debits",
         next_token: next_token
       }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::EarnedPointsMismatch
+      # もらったポイント（ポイントの口座の借方）と収益の貸方の額が違う
+      render json: {
+        error: "earned_points_mismatch",
+        next_token: next_token
+      }, status: :unprocessable_content
     end
 
     # お買い物の仕訳を修正する。本文は登録と同じ。仕訳は作り直されるので、新しい journal_id を返す
@@ -123,6 +130,9 @@ module Journals
 
     rescue Journals::InsertJournalEntry::TaxOnlyForExpenseDebits
       render json: { error: "tax_only_for_expense_debits", next_token: next_token }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::EarnedPointsMismatch
+      render json: { error: "earned_points_mismatch", next_token: next_token }, status: :unprocessable_content
     end
   end
 end

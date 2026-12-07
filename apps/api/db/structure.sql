@@ -2006,10 +2006,14 @@ DECLARE
   v_available BOOLEAN;
   v_debit RECORD;
   v_debit_id BIGINT;
+  v_sum_point_debit INT := 0;
+  v_sum_revenue_credit INT := 0;
   ELEMENT_ASSETS CONSTANT INT := 1;
   ELEMENT_LIABILITIES CONSTANT INT := 2;
   ELEMENT_EQUITY CONSTANT INT := 3;
+  ELEMENT_REVENUE CONSTANT INT := 4;
   ELEMENT_EXPENSES CONSTANT INT := 5;
+  ASSET_TYPE_POINT CONSTANT INT := 7;
 BEGIN
   -- 1. 借方の合計金額を計算
   SELECT COALESCE(SUM(amount), 0) INTO v_sum_debit
@@ -2032,8 +2036,8 @@ BEGIN
   v_user_id      := (journal_data->>'user_id')::INT;
 
   -- 4.5 借方・貸方の科目が使えるか確認する
-  -- 資産・負債科目は本人のもののみ。費用・資本科目は共通科目（user_id IS NULL）も使える。
-  -- 他人の科目と存在しない科目は区別しない。収益科目はテーブルが無いため常に使えない
+  -- 資産・負債科目は本人のもののみ。費用・収益・資本科目は共通科目（user_id IS NULL）も使える。
+  -- 他人の科目と存在しない科目は区別しない
   FOR v_entry IN
     SELECT d.element_type, d.account_id
       FROM jsonb_to_recordset(journal_data->'debits') AS d(element_type INT, account_id INT)
@@ -2054,6 +2058,10 @@ BEGIN
         SELECT 1 FROM equity_accounts a
          WHERE a.id = v_entry.account_id AND (a.user_id IS NULL OR a.user_id = v_user_id)
       )
+      WHEN ELEMENT_REVENUE THEN EXISTS (
+        SELECT 1 FROM revenue_accounts a
+         WHERE a.id = v_entry.account_id AND (a.user_id IS NULL OR a.user_id = v_user_id)
+      )
       WHEN ELEMENT_EXPENSES THEN EXISTS (
         SELECT 1 FROM expense_accounts a
          WHERE a.id = v_entry.account_id AND (a.user_id IS NULL OR a.user_id = v_user_id)
@@ -2065,6 +2073,27 @@ BEGIN
       RAISE EXCEPTION 'account not found: element_type=%, account_id=%', v_entry.element_type, v_entry.account_id;
     END IF;
   END LOOP;
+
+  -- 4.55 お買い物でもらったポイント（M33）。借方「ポイントの口座」と貸方「収益科目」を同じ仕訳に入れる。
+  -- 収益の貸方は、もらったポイントのためだけに使えるので、ポイントの口座の借方の合計と同じ額にする
+  -- （収入は収入登録で入れる。ポイントの口座へ移すのは振替で入れる）
+  SELECT COALESCE(SUM(d.amount), 0)
+    INTO v_sum_point_debit
+    FROM jsonb_to_recordset(journal_data->'debits') AS d(element_type INT, account_id INT, amount INT)
+    JOIN asset_accounts aa ON aa.id = d.account_id
+   WHERE d.element_type = ELEMENT_ASSETS
+     AND aa.asset_type = ASSET_TYPE_POINT
+  ;
+
+  SELECT COALESCE(SUM(c.amount), 0)
+    INTO v_sum_revenue_credit
+    FROM jsonb_to_recordset(journal_data->'credits') AS c(element_type INT, amount INT)
+   WHERE c.element_type = ELEMENT_REVENUE
+  ;
+
+  IF v_sum_point_debit <> v_sum_revenue_credit THEN
+    RAISE EXCEPTION 'earned points must match revenue. points: %, revenue: %', v_sum_point_debit, v_sum_revenue_credit;
+  END IF;
 
   -- 4.6 明細ごとのタグ（tag_ids）を確認する。タグは本人のものだけ、費用の明細にだけ付けられる。
   -- 他人のタグと存在しないタグは区別しない
@@ -2246,9 +2275,11 @@ DECLARE
   v_occurrence_entry_ids BIGINT[];
   v_occurrence_dates DATE[];
   ELEMENT_ASSETS CONSTANT INT := 1;
-  ELEMENT_EXPENSES CONSTANT INT := 5;
   ELEMENT_LIABILITIES CONSTANT INT := 2;
+  ELEMENT_REVENUE CONSTANT INT := 4;
+  ELEMENT_EXPENSES CONSTANT INT := 5;
   ASSET_TYPE_RECEIVABLE CONSTANT INT := 6;
+  ASSET_TYPE_POINT CONSTANT INT := 7;
   PAYMENT_METHOD_CREDIT_CARD CONSTANT INT := 3;
   DIRECT_DEBIT_PAYMENT_DATE_SETTING CONSTANT TEXT := 'app.direct_debit_payment_date';
 BEGIN
@@ -2276,12 +2307,22 @@ BEGIN
     RAISE EXCEPTION 'direct debit journal cannot be updated: %', journal_id;
   END IF;
 
-  -- 修正できるのはお買い物の仕訳（借方がすべて費用か立替金）だけ。立て替えた分は立替金の口座の明細になり、
-  -- 全額を立て替えたときは費用の明細が無い。開始残高や預け入れは画面の項目が違うので、削除して登録し直す
+  -- 修正できるのはお買い物の仕訳（借方がすべて費用か立替金。もらったポイントの明細は除く）だけ。
+  -- 立て替えた分は立替金の口座の明細になり、全額を立て替えたときは費用の明細が無い。
+  -- もらったポイント（M33）はポイントの口座の明細で、同じ仕訳の貸方に収益がある。
+  -- ポイントの明細だけの仕訳（収入登録でポイントの口座に入れた収入、ポイントの口座への振替）はお買い物ではない。
+  -- 開始残高や預け入れは画面の項目が違うので、削除して登録し直す
   IF NOT EXISTS (
        SELECT 1
          FROM debits d
+         LEFT JOIN asset_accounts aa
+           ON d.element_type = ELEMENT_ASSETS
+          AND aa.id = d.account_id
         WHERE d.journal_id = replace_journal_entry.journal_id
+          AND (
+            d.element_type = ELEMENT_EXPENSES
+            OR (d.shares IS NULL AND aa.asset_type = ASSET_TYPE_RECEIVABLE)
+          )
      )
      OR EXISTS (
        SELECT 1
@@ -2298,6 +2339,22 @@ BEGIN
                  AND aa.asset_type = ASSET_TYPE_RECEIVABLE
             )
           )
+          AND NOT (
+            d.element_type = ELEMENT_ASSETS
+            AND d.shares IS NULL
+            AND EXISTS (
+              SELECT 1
+                FROM asset_accounts aa
+               WHERE aa.id = d.account_id
+                 AND aa.asset_type = ASSET_TYPE_POINT
+            )
+            AND EXISTS (
+              SELECT 1
+                FROM credits c
+               WHERE c.journal_id = replace_journal_entry.journal_id
+                 AND c.element_type = ELEMENT_REVENUE
+            )
+          )
      )
      -- 全額おごりの精算（借方が費用だけ、貸方が立替金）は、精算の画面で直す
      OR EXISTS (
@@ -2310,10 +2367,22 @@ BEGIN
     RAISE EXCEPTION 'journal is not a shopping journal: %', journal_id;
   END IF;
 
-  -- 修正後も、お買い物の仕訳（借方が費用か本人の立替金）のままにする
+  -- 修正後も、お買い物の仕訳（借方が費用か本人の立替金。もらったポイントの明細も持てる）のままにする。
+  -- ポイントの明細と収益の貸方の額がそろっているかは insert_journal_entry が確かめる
   IF NOT EXISTS (
        SELECT 1
-         FROM jsonb_to_recordset(journal_data->'debits') AS x(element_type INT)
+         FROM jsonb_to_recordset(journal_data->'debits') AS x(element_type INT, account_id INT)
+        WHERE x.element_type = ELEMENT_EXPENSES
+           OR (
+             x.element_type = ELEMENT_ASSETS
+             AND EXISTS (
+               SELECT 1
+                 FROM asset_accounts aa
+                WHERE aa.id = x.account_id
+                  AND aa.user_id = v_user_id
+                  AND aa.asset_type = ASSET_TYPE_RECEIVABLE
+             )
+           )
      )
      OR EXISTS (
        SELECT 1
@@ -2326,7 +2395,7 @@ BEGIN
                 FROM asset_accounts aa
                WHERE aa.id = x.account_id
                  AND aa.user_id = v_user_id
-                 AND aa.asset_type = ASSET_TYPE_RECEIVABLE
+                 AND aa.asset_type IN (ASSET_TYPE_RECEIVABLE, ASSET_TYPE_POINT)
             )
           )
      ) THEN
@@ -4473,6 +4542,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261208130000'),
 ('20261208121000'),
 ('20261208120000'),
 ('20261205000300'),

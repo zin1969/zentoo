@@ -16,6 +16,7 @@ RSpec.describe 'User isolation', type: :request do
   let!(:hanako_cash) { create(:asset_account, :cash, user: hanako) }
   let!(:hanako_bank) { create(:asset_account, :mizuho_tamagawa, user: hanako) }
   let!(:hanako_receivable) { create(:asset_account, :advance_suzuki, user: hanako) }
+  let!(:hanako_point) { create(:asset_account, :nanaco_point, user: hanako) }
 
   # 共通の科目（両方が使える）
   let!(:food) { create(:expense_account, :food, :common) }
@@ -29,6 +30,7 @@ RSpec.describe 'User isolation', type: :request do
   let!(:stock) { create(:asset_account, :toyota, user: masa, name: "#{secret} 株") }
   let!(:fund) { create(:asset_account, :nisa, user: masa, name: "#{secret} NISA") }
   let!(:receivable) { create(:asset_account, :advance_tanaka, user: masa, name: "#{secret} 立替金") }
+  let!(:point) { create(:asset_account, :nanaco_point, user: masa, name: "#{secret} ポイント") }
   let!(:card) { create(:liability_account, :jal, user: masa, name: "#{secret} カード") }
   let!(:card_setting) { create(:credit_card, user: masa, liability_account: card, bank_account: bank) }
   let!(:own_expense) { create(:expense_account, user: masa, name: "#{secret} おやつ", parent: food) }
@@ -240,6 +242,19 @@ RSpec.describe 'User isolation', type: :request do
                     { element_type: 1, payment_method_type: 1, account_id: cash.id, amount: 100 })
       shopping.call({ element_type: 5, account_id: food.id, amount: 100 },
                     { element_type: 2, payment_method_type: 3, account_id: card.id, amount: 100 })
+
+      # お買い物でもらったポイント（M33）: masa のポイントの口座と、masa だけの収益科目
+      earn_points = lambda do |point_account, revenue_account|
+        post '/journal-entries', params: {
+          date: '2026-12-01', store_name: 'hanako',
+          debits: [ { element_type: 5, account_id: food.id, amount: 100 },
+                    { element_type: 1, account_id: point_account.id, amount: 10 } ],
+          credits: [ hanako_pays, { element_type: 4, payment_method_type: 0, account_id: revenue_account.id, amount: 10 } ]
+        }.to_json, headers: headers
+        expect_refused
+      end
+      earn_points.call(point, salary)
+      earn_points.call(hanako_point, own_revenue)
 
       post '/income-journals', params: { journal_date: '2026-12-01', asset_account_id: bank.id, revenue_account_id: salary.id,
                                          amount: 100 }.to_json, headers: headers

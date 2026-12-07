@@ -8,6 +8,7 @@ module Journals
     class TagNotFound < StandardError; end
     class TagsOnlyForExpenseDebits < StandardError; end
     class TaxOnlyForExpenseDebits < StandardError; end
+    class EarnedPointsMismatch < StandardError; end
 
     def initialize(base: ActiveRecord::Base)
       @base = base
@@ -44,6 +45,8 @@ module Journals
         TagsOnlyForExpenseDebits.new
       when /tax is only for expense debits/
         TaxOnlyForExpenseDebits.new
+      when /earned points must match revenue/
+        EarnedPointsMismatch.new
       else
         error
       end

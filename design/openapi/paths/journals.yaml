@@ -219,6 +219,8 @@ journal-entries:
       借方・貸方を指定して仕訳を登録する。
       貸方がクレジットカード払い（`element_type` が 2 で `payment_method_type` が 3）の場合、DB のトリガーが引き落とし日の仕訳を自動で作る
       （締日・支払日はカード設定に従い、土日・祝日・銀行休日は翌営業日にずらす）。
+      お買い物でもらったポイント（M33）は、借方にポイントの口座（種別 7）、貸方に収益科目（`element_type` が 4、`payment_method_type` が 0）を同じ額で入れる。
+      ポイントの口座の借方の合計と収益の貸方の合計が違うと 422（`earned_points_mismatch`）。
       内部で PostgreSQL 関数 `insert_journal_entry` を呼び出す。
       401 以外では新しい `next_token` を返す。
     operationId: insertJournalEntry
@@ -250,7 +252,7 @@ journal-entries:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '422':
-        description: バリデーションエラー（errors）、貸借不一致（error が unbalanced_journal）、カード払いなのに引き落とし設定が無い（error が credit_card_setting_not_found）、費用以外の明細にタグがある（error が tags_only_for_expense_debits）、または費用以外の明細に税率がある（error が tax_only_for_expense_debits）
+        description: バリデーションエラー（errors）、貸借不一致（error が unbalanced_journal）、カード払いなのに引き落とし設定が無い（error が credit_card_setting_not_found）、費用以外の明細にタグがある（error が tags_only_for_expense_debits）、費用以外の明細に税率がある（error が tax_only_for_expense_debits）、またはもらったポイントと収益の額が違う（error が earned_points_mismatch）
         content:
           application/json:
             schema:
@@ -307,8 +309,9 @@ journal-entry:
       '422':
         description: |
           バリデーションエラー（`errors`）、引き落とし仕訳（`direct_debit_journal_not_editable`）、
-          お買い物の仕訳ではない（`journal_not_editable`）、借方に費用と本人の立替金以外がある（`expense_debits_required`）、
-          貸借不一致（`unbalanced_journal`）、カードの引き落とし設定が無い（`credit_card_setting_not_found`）、費用以外の明細にタグがある（`tags_only_for_expense_debits`）、費用以外の明細に税率がある（`tax_only_for_expense_debits`）
+          お買い物の仕訳ではない（`journal_not_editable`）、借方に費用・本人の立替金・本人のポイントの口座以外がある、または費用と立替金の明細が無い（`expense_debits_required`）、
+          貸借不一致（`unbalanced_journal`）、カードの引き落とし設定が無い（`credit_card_setting_not_found`）、費用以外の明細にタグがある（`tags_only_for_expense_debits`）、費用以外の明細に税率がある（`tax_only_for_expense_debits`）、
+          もらったポイントと収益の額が違う（`earned_points_mismatch`）
         content:
           application/json:
             schema:

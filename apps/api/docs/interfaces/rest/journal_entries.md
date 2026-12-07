@@ -14,7 +14,7 @@ POST /journal-entries
 - Authorization ヘッダに Bearer トークンを指定する
 - トークンはワンタイムであり、レスポンスごとに更新される
 - 仕訳の持ち主は認証済みユーザーになる（リクエストに持ち主は指定しない。`user_id` を送っても無視される）
-- 使える科目: 資産・負債科目は本人のもののみ。費用・資本科目は共通科目（全ユーザー共通）と本人の科目
+- 使える科目: 資産・負債科目は本人のもののみ。費用・収益・資本科目は共通科目（全ユーザー共通）と本人の科目
 
 ## Request
 
@@ -40,10 +40,24 @@ POST /journal-entries
 }
 ```
 
-- `element_type`: 1 = 資産, 2 = 負債, 3 = 資本, 5 = 費用
+- `element_type`: 1 = 資産, 2 = 負債, 3 = 資本, 4 = 収益, 5 = 費用
 - `payment_method_type`（貸方）: 資産科目は口座の種別と同じ値（1 = 現金, 2 = 預貯金, 3 = 電子マネー, 4 = 証券口座, 5 = 投資, 6 = 立替金, 7 = ポイント）。負債科目は 1 = 借入金, 2 = キャッシング, 3 = クレジットカード払い
 - 借方の合計と貸方の合計は一致していること
 - 立て替え（M19）: ほかの人・会社の分は、借方に立替金の口座（種別 6）の明細（`element_type` = 1、税込の金額）で入れる。支出には入らず、立替金の残りになる。全額を立て替えたときは、借方が立替金の明細だけでもよい。返してもらったら [精算 API](settlement_journals.md) で登録する
+- もらったポイント（M33）: レシートでもらったポイントは、借方にポイントの口座（種別 7）の明細（`element_type` = 1、1 ポイント = 1 円）、貸方に収益科目（`element_type` = 4、`payment_method_type` = 0。ふつうは共通の「ポイント」）の明細を、同じ額で入れる。ポイントの口座の借方の合計と収益の貸方の合計が違うと `earned_points_mismatch`（422）。収益の貸方は、もらったポイントのためだけに使える（収入は[収入登録](income_journals.md)で入れる）。もらったポイントは月次の収支の収入に入り、支出は変わらない。ポイントで払った分は、貸方にポイントの口座（`payment_method_type` = 7）で入れる
+
+  ```json
+  {
+    "debits": [
+      { "element_type": 5, "account_id": 10051, "amount": 1000, "item_name": "パン" },
+      { "element_type": 1, "account_id": 21, "amount": 10, "item_name": "もらったポイント" }
+    ],
+    "credits": [
+      { "element_type": 1, "payment_method_type": 1, "account_id": 5, "amount": 1000 },
+      { "element_type": 4, "payment_method_type": 0, "account_id": 3, "amount": 10 }
+    ]
+  }
+  ```
 - `tag_ids`（借方。任意）: 明細に付けるタグの ID（10 個まで）。本人のタグだけ、費用の明細にだけ付けられる。存在しないタグ・他ユーザーのタグは `tag_not_found`（404）、費用以外の明細へのタグは `tags_only_for_expense_debits`（422）。タグは [タグ API](tags.md) で作る
 - `tax_rate` / `tax_excluded_amount`（借方。任意）: 外税のレシートで登録した明細の税率（0〜100 の整数の %）と税抜の金額（0〜`amount`）。2 つは一緒に送る。`amount` は消費税を足した税込の金額で、残高・集計は `amount` で計算する（この 2 つは修正画面の表示のためだけに保存する）。値が範囲外・片方だけは `errors`（422）、費用以外の明細に付けると `tax_only_for_expense_debits`（422）
 
@@ -96,6 +110,17 @@ POST /journal-entries
 }
 ```
 
+### Earned Points Mismatch (422 Unprocessable Entity)
+
+もらったポイント（ポイントの口座の借方）と収益の貸方の額が違う。片方だけのときも含む。
+
+```json
+{
+  "error": "earned_points_mismatch",
+  "next_token": "abc.def.ghi"
+}
+```
+
 ### Authorization Error (401 Unauthorized)
 
 ```json
@@ -106,7 +131,7 @@ POST /journal-entries
 
 ### Not Found (404 Not Found)
 
-借方・貸方のいずれかの科目が存在しない、または使えない科目（他ユーザーの資産・負債・費用・資本科目）の場合。両者は区別しない。
+借方・貸方のいずれかの科目が存在しない、または使えない科目（他ユーザーの資産・負債・費用・収益・資本科目）の場合。両者は区別しない。
 
 ```json
 {

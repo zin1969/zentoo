@@ -50,6 +50,8 @@ module Journals
         InsertJournalEntry::TagsOnlyForExpenseDebits.new
       when /tax is only for expense debits/
         InsertJournalEntry::TaxOnlyForExpenseDebits.new
+      when /earned points must match revenue/
+        InsertJournalEntry::EarnedPointsMismatch.new
       else
         error
       end
