@@ -60,6 +60,17 @@ FactoryBot.define do
       name { "PASMO" }
     end
 
+    trait :nanaco do
+      asset_type { :e_money }
+      name { "nanaco" }
+    end
+
+    # ポイント（M33）
+    trait :nanaco_point do
+      asset_type { :point }
+      name { "nanaco ポイント" }
+    end
+
     # 立替金（相手ごと）
     trait :advance_tanaka do
       asset_type { :receivable }

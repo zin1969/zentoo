@@ -2663,7 +2663,7 @@ CREATE TABLE public.asset_accounts (
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     investment_kind integer,
-    CONSTRAINT asset_account_asset_type CHECK ((asset_type = ANY (ARRAY[1, 2, 3, 4, 5, 6]))),
+    CONSTRAINT asset_account_asset_type CHECK ((asset_type = ANY (ARRAY[1, 2, 3, 4, 5, 6, 7]))),
     CONSTRAINT asset_account_investment_kind CHECK ((((asset_type = 5) AND (investment_kind = ANY (ARRAY[1, 2]))) OR ((asset_type <> 5) AND (investment_kind IS NULL))))
 );
 
@@ -2875,7 +2875,7 @@ CREATE TABLE public.credits (
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     shares integer,
     CONSTRAINT credit_element_type CHECK ((element_type = ANY (ARRAY[1, 2, 3, 4, 5]))),
-    CONSTRAINT credit_payment_method_type CHECK ((((element_type = 1) AND (payment_method_type = ANY (ARRAY[1, 2, 3, 4, 5, 6]))) OR ((element_type = 2) AND (payment_method_type = ANY (ARRAY[1, 2, 3]))) OR ((element_type = ANY (ARRAY[3, 4, 5])) AND (payment_method_type = 0)))),
+    CONSTRAINT credit_payment_method_type CHECK ((((element_type = 1) AND (payment_method_type = ANY (ARRAY[1, 2, 3, 4, 5, 6, 7]))) OR ((element_type = 2) AND (payment_method_type = ANY (ARRAY[1, 2, 3]))) OR ((element_type = ANY (ARRAY[3, 4, 5])) AND (payment_method_type = 0)))),
     CONSTRAINT credit_shares CHECK (((shares IS NULL) OR ((shares > 0) AND (element_type = 1))))
 );
 
@@ -4473,6 +4473,8 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261208121000'),
+('20261208120000'),
 ('20261205000300'),
 ('20261205000200'),
 ('20261205000100'),

@@ -89,6 +89,24 @@ RSpec.describe 'Managing asset accounts', type: :request do
       expect(listed[toyota_id]).to include('investment_kind' => 1)
     end
 
+    it 'creates a point account that can pay for shopping' do
+      post_account(name: 'ドトール ポイント', asset_type: 7)
+
+      expect(response).to have_http_status(:created)
+      point = AssetAccount.find(body['id'])
+      expect(point.asset_type).to eq('point')
+      expect(listed[point.id]).to include('payment_method_type' => 7, 'investment_kind' => nil)
+
+      Journals::InsertJournalEntry.new.insert_journal_entry!(
+        journal_data: {
+          date: '2026-12-08', user_id: user.id, store_name: 'ドトール',
+          debits: [ { element_type: 5, account_id: expense.id, item_name: 'コーヒー', amount: 300 } ],
+          credits: [ { element_type: 1, payment_method_type: 7, account_id: point.id, amount: 300 } ]
+        }
+      )
+      expect(listed[point.id]['in_use']).to be(true)
+    end
+
     it 'returns 422 for an investment account without a kind' do
       post_account(name: '積立 NISA', asset_type: 5)
 
@@ -124,10 +142,10 @@ RSpec.describe 'Managing asset accounts', type: :request do
     end
 
     it 'returns 422 with errors for a blank name or an unknown type' do
-      post_account(name: ' ', asset_type: 7)
+      post_account(name: ' ', asset_type: 8)
 
       expect(response).to have_http_status(:unprocessable_content)
-      expect(body['errors']).to contain_exactly("Name can't be blank", 'Asset type must be 1 (cash), 2 (deposit), 3 (e_money), 4 (securities), 5 (investment) or 6 (receivable)')
+      expect(body['errors']).to contain_exactly("Name can't be blank", 'Asset type must be 1 (cash), 2 (deposit), 3 (e_money), 4 (securities), 5 (investment), 6 (receivable) or 7 (point)')
     end
   end
 

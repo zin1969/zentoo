@@ -79,6 +79,18 @@ RSpec.describe 'Transfer journals', type: :request do
       expect(JSON.parse(response.body)['total']).to eq(0)
     end
 
+    it 'moves points into e-money, paying with the point type' do
+      nanaco = create(:asset_account, :nanaco, user: user)
+      point = create(:asset_account, :nanaco_point, user: user)
+      post_transfer(from_account_id: point.id, to_account_id: nanaco.id, amount: 500)
+
+      expect(response).to have_http_status(:created)
+      journal = Journal.find(body['journal_id'])
+      expect(journal.store_name).to eq('チャージ')
+      expect(journal.credits.sole.payment_method_type).to eq(7)
+      expect(balances.values_at(point.id, nanaco.id)).to eq([ -500, 500 ])
+    end
+
     it 'returns 404 for an account or card of another user' do
       other = create(:user)
 
@@ -97,6 +109,11 @@ RSpec.describe 'Transfer journals', type: :request do
       expect(body['error']).to eq('same_account')
 
       post_transfer(from_type: 'credit_card', from_account_id: tcard.id, to_account_id: cash.id)
+      expect(body['error']).to eq('credit_card_charge_requires_e_money')
+
+      # ポイントはカードでチャージできない
+      point = create(:asset_account, :nanaco_point, user: user)
+      post_transfer(from_type: 'credit_card', from_account_id: tcard.id, to_account_id: point.id)
       expect(body['error']).to eq('credit_card_charge_requires_e_money')
 
       paypay = create(:liability_account, :paypay, user: user)

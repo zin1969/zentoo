@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Accounts
-  # 口座（現金・預金・電子マネー）の追加・変更・削除
+  # 口座（現金・預金・電子マネー・ポイントなど）の追加・変更・削除
   class AssetAccountsService
     class NotFound < StandardError; end
     class InUse < StandardError; end
