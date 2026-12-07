@@ -3,12 +3,17 @@ AccountBalance:
   required:
     - account_id
     - account_name
+    - asset_type
     - balance
   properties:
     account_id:
       type: integer
     account_name:
       type: string
+    asset_type:
+      type: [integer, 'null']
+      enum: [1, 2, 3, 4, 5, 6, 7, null]
+      description: 資産の口座の種別（口座の一覧の `payment_method_type` と同じ値。1 = 現金, 2 = 預貯金, 3 = 電子マネー, 4 = 証券口座, 5 = 投資, 6 = 立替金, 7 = ポイント）。負債は null。画面で種別ごとにまとめるのに使う
     balance:
       type: integer
       description: 資産は借方 − 貸方、負債は貸方 − 借方（未払いの額）

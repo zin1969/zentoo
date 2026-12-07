@@ -3,6 +3,8 @@ import { apiFetch } from "@/lib/api/apiFetch";
 export type AccountBalance = {
   account_id: number;
   account_name: string;
+  // 資産の口座の種別（口座の一覧の payment_method_type と同じ値）。負債は null
+  asset_type: number | null;
   balance: number;
 };
 

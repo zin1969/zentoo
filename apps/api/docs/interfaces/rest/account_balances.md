@@ -37,11 +37,11 @@ GET /account-balances
 {
   "date": "2026-10-31",
   "assets": [
-    { "account_id": 1, "account_name": "現金", "balance": 99000 },
-    { "account_id": 2, "account_name": "三菱UFJ銀行 用賀出張所", "balance": 500000 }
+    { "account_id": 1, "account_name": "現金", "asset_type": 1, "balance": 99000 },
+    { "account_id": 2, "account_name": "三菱UFJ銀行 用賀出張所", "asset_type": 2, "balance": 500000 }
   ],
   "liabilities": [
-    { "account_id": 3, "account_name": "tcard", "balance": 14000 }
+    { "account_id": 3, "account_name": "tcard", "asset_type": null, "balance": 14000 }
   ],
   "total_assets": 599000,
   "total_liabilities": 14000,
@@ -50,6 +50,7 @@ GET /account-balances
 ```
 
 - 資産の `balance`: 借方の合計 − 貸方の合計
+- 資産の `asset_type`: 口座の種別（[口座](accounts.md)の `payment_method_type` と同じ値。1 = 現金, 2 = 預貯金, 3 = 電子マネー, 4 = 証券口座, 5 = 投資, 6 = 立替金, 7 = ポイント）。画面で種別ごとにまとめるのに使う。負債は `null`
 - 負債の `balance`: 貸方の合計 − 借方の合計（未払いの額）
 - `net_assets`: `total_assets` − `total_liabilities`
 - カード払いは、引き落とし日までは負債として残り、引き落とし日（基準日がその日以降）に負債が減って銀行口座の残高も減る。基準日より後の仕訳は含めない

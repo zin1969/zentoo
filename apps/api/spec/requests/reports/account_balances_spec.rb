@@ -43,11 +43,11 @@ RSpec.describe 'GET /account-balances', type: :request do
     expect(JSON.parse(response.body)).to eq(
       'date' => '2026-10-31',
       'assets' => [
-        { 'account_id' => cash.id, 'account_name' => '現金', 'balance' => 100_000 },
-        { 'account_id' => bank.id, 'account_name' => '三菱UFJ銀行 用賀出張所', 'balance' => 500_000 }
+        { 'account_id' => cash.id, 'account_name' => '現金', 'asset_type' => 1, 'balance' => 100_000 },
+        { 'account_id' => bank.id, 'account_name' => '三菱UFJ銀行 用賀出張所', 'asset_type' => 2, 'balance' => 500_000 }
       ],
       'liabilities' => [
-        { 'account_id' => tcard.id, 'account_name' => 'tcard', 'balance' => 14_000 }
+        { 'account_id' => tcard.id, 'account_name' => 'tcard', 'asset_type' => nil, 'balance' => 14_000 }
       ],
       'total_assets' => 600_000,
       'total_liabilities' => 14_000,
