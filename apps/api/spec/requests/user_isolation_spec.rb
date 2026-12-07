@@ -81,7 +81,7 @@ RSpec.describe 'User isolation', type: :request do
     expect(Journal.find(journal_id).store_name).to eq("#{secret} 店")
     expect(Debit.find_by!(journal_id: journal_id).account_id).to eq(own_expense.id)
     expect(DirectDebitJournal.find_by!(user_id: masa.id).payment_date_overridden).to be(false)
-    expect(masa.asset_accounts.count).to eq(6)
+    expect(masa.asset_accounts.count).to eq(7)
     expect(masa.liability_accounts.sole.name).to eq("#{secret} カード")
     expect(CreditCard.find(card_setting.id).bank_account_id).to eq(bank.id)
     expect(ExpenseAccount.find(own_expense.id).name).to eq("#{secret} おやつ")
