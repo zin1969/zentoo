@@ -18,6 +18,7 @@ import { ApiError, type ApiErrorBody } from "@/lib/api/apiFetch";
 import type { Journal } from "@/lib/journals/journals";
 import { createTag, getTags, type Tag } from "@/lib/masters/tags";
 import { calculateTax, defaultTax } from "@/lib/journals/consumptionTax";
+import { discountAmount, subtractShares, type DiscountUnit } from "@/lib/journals/receiptDiscounts";
 import { localToday } from "@/lib/dates/localToday";
 
 type Status = "idle" | "submitting" | "success" | "error";
@@ -45,6 +46,11 @@ type DebitLine = {
   // 税抜（外税）のときの税率。「10」「8」か「other」（customRate に数値を入れる）
   rateChoice: string;
   customRate: string;
+  // 明細ごとの値引き（M35。割引 20% など）。金額（円）か %。外税のときは税抜の金額から引く。保存はしない
+  discount: string;
+  discountUnit: DiscountUnit;
+  // 値引きの欄を開いたか（値引きの無い明細では、欄を閉じておく）
+  discountOpen: boolean;
 };
 
 // 立て替えた分（ほかの人・会社の分）。立替金の口座の明細になり、支出には入らない
@@ -107,7 +113,10 @@ function emptyDebitLine(): DebitLine {
     expenseAccountId: "",
     amount: "",
     rateChoice: TAX_RATE_CHOICES[0],
-    customRate: ""
+    customRate: "",
+    discount: "",
+    discountUnit: "yen",
+    discountOpen: false
   };
 }
 
@@ -137,7 +146,11 @@ function debitLinesFrom(journal: Journal): DebitLine[] {
       expenseAccountId: String(debit.account_id),
       amount: String(debit.tax_excluded_amount ?? debit.amount),
       rateChoice: rate === null ? TAX_RATE_CHOICES[0] : isChoice ? rate : "other",
-      customRate: rate !== null && !isChoice ? rate : ""
+      customRate: rate !== null && !isChoice ? rate : "",
+      // 値引きは保存していないので、修正・コピーでは値引きのあとの金額で開く
+      discount: "",
+      discountUnit: "yen" as const,
+      discountOpen: false
     };
   });
 }
@@ -296,6 +309,11 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
     journal ? creditLinesFrom(journal) : [emptyCreditLine()]
   );
   const [advanceLines, setAdvanceLines] = useState<AdvanceLine[]>(() => (journal ? advanceLinesFrom(journal) : []));
+  // レシート全体の値引き（M35）。小計からの値引きは税の前（外税）、合計からの値引きは税の後（外税のときだけ）
+  const [subtotalDiscount, setSubtotalDiscount] = useState("");
+  const [subtotalDiscountUnit, setSubtotalDiscountUnit] = useState<DiscountUnit>("percent");
+  const [totalDiscount, setTotalDiscount] = useState("");
+  const [receiptDiscountOpen, setReceiptDiscountOpen] = useState(false);
   const [receivableAccounts, setReceivableAccounts] = useState<AssetAccount[]>([]);
   const [earnedPointLines, setEarnedPointLines] = useState<EarnedPointLine[]>(() =>
     journal ? earnedPointLinesFrom(journal) : []
@@ -368,11 +386,23 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
   const isExcluded = taxMode === "excluded";
 
+  // 明細の金額は、次の順に計算する（M35）:
+  // 1. 明細ごとの値引きを引く  2. 小計からの値引きを明細の比で割り振って引く（ここまでが外税なら税抜の金額）
+  // 3. 外税なら税率ごとに消費税を足す  4. 合計からの値引き（外税のときだけ）を明細の比で割り振って引く
+  const lineDiscountOf = (line: DebitLine) => discountAmount(Number(line.amount) || 0, line.discount, line.discountUnit);
+  const netLines = debitLines.map((line) => {
+    const price = Number(line.amount) || 0;
+    return { key: line.key, amount: Math.max(price - (lineDiscountOf(line) ?? 0), 0) };
+  });
+  const netTotal = netLines.reduce((sum, line) => sum + line.amount, 0);
+  const subtotalDiscountValue = discountAmount(netTotal, subtotalDiscount, subtotalDiscountUnit);
+  const baseAmounts = subtractShares(netLines, Math.min(subtotalDiscountValue ?? 0, netTotal));
+
   // 税抜（外税）のとき: 税率ごとに消費税を計算して、明細を税込の金額にする
   const taxResult = calculateTax(
     debitLines.flatMap((line) => {
       const rate = lineTaxRate(line);
-      return rate === null ? [] : [{ key: line.key, taxExcludedAmount: Number(line.amount) || 0, taxRate: rate }];
+      return rate === null ? [] : [{ key: line.key, taxExcludedAmount: baseAmounts.get(line.key) ?? 0, taxRate: rate }];
     }),
     new Map(
       Object.entries(taxOverrides).flatMap(([rate, value]) =>
@@ -389,16 +419,41 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
         return value === undefined || /^\d+$/.test(value.trim());
       }));
 
+  const taxedAmounts = isExcluded ? taxResult.amounts : baseAmounts;
+  const taxedLines = debitLines.map((line) => ({ key: line.key, amount: taxedAmounts.get(line.key) ?? 0 }));
+  const taxedTotal = taxedLines.reduce((sum, line) => sum + line.amount, 0);
+  const totalDiscountValue = isExcluded ? discountAmount(taxedTotal, totalDiscount, "yen") : 0;
+  // 登録する明細の金額（税込・値引きのあと）
+  const finalAmounts = subtractShares(taxedLines, Math.min(totalDiscountValue ?? 0, taxedTotal));
+  const expenseTotal = [...finalAmounts.values()].reduce((sum, amount) => sum + amount, 0);
+
+  const hasDiscount =
+    debitLines.some((line) => line.discount.trim() !== "") ||
+    subtotalDiscount.trim() !== "" ||
+    (isExcluded && totalDiscount.trim() !== "");
+  // 値引きが数値で、金額を超えず、値引きのあとも明細が 1 円以上残ること
+  const discountsValid =
+    !hasDiscount ||
+    (debitLines.every((line) => {
+      const discount = lineDiscountOf(line);
+      return discount !== null && discount <= (Number(line.amount) || 0);
+    }) &&
+      subtotalDiscountValue !== null &&
+      subtotalDiscountValue <= netTotal &&
+      totalDiscountValue !== null &&
+      totalDiscountValue <= taxedTotal &&
+      debitLines.every((line) => (finalAmounts.get(line.key) ?? 0) > 0));
+
   const advanceTotal = sumAmounts(advanceLines.map((l) => l.amount));
   // もらったポイントの合計。同じ額を収益科目に入れるので、支払いの合計とは別に数える
   const earnedPointTotal = sumAmounts(earnedPointLines.map((l) => l.amount));
   // 自分の分（費用）と立て替えた分の合計。支払い方法の合計と一致させる
-  const debitTotal = (isExcluded ? taxResult.total : sumAmounts(debitLines.map((l) => l.amount))) + advanceTotal;
-  // 外税で支払い方法が 1 つなら、その金額は税込の合計で埋める（自分で計算しなくて済むように）
-  const autoCreditAmount = isExcluded && creditLines.length === 1;
+  const debitTotal = expenseTotal + advanceTotal;
+  // 外税か値引きがあって、支払い方法が 1 つなら、その金額は合計で埋める（自分で計算しなくて済むように）
+  const autoCreditAmount = (isExcluded || hasDiscount) && creditLines.length === 1;
   const creditAmountOf = (line: CreditLine) => (autoCreditAmount ? debitTotal : Number(line.amount) || 0);
   const creditTotal = creditLines.reduce((total, line) => total + creditAmountOf(line), 0);
-  const isBalanced = debitTotal > 0 && debitTotal === creditTotal && ratesValid;
+  const isBalanced = debitTotal > 0 && debitTotal === creditTotal && ratesValid && discountsValid;
 
   // 親の科目を選んでから、その子科目を選ぶ。親に子科目が無ければ、親の科目で登録する
   const hasAccount = (id: number | null) => id !== null && expenseAccounts.some((a) => a.id === id);
@@ -533,6 +588,11 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
     try {
       const tagIds = await resolveTagIds();
+      // 外税の税率・税抜の金額は、修正で開くときの表示に使う。合計からの値引きが消費税より大きく、
+      // 税込の金額が税抜の金額を下回る明細があるときは、税込の明細として登録する（API は税抜 ≦ 税込を求める）
+      const keepTax =
+        isExcluded &&
+        debitLines.every((line) => (finalAmounts.get(line.key) ?? 0) >= (baseAmounts.get(line.key) ?? 0));
       const body = {
         date,
         store_name: storeName,
@@ -540,11 +600,11 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
           ...debitLines.map((line) => ({
             element_type: EXPENSE_ELEMENT_TYPE,
             account_id: Number(line.expenseAccountId),
-            // 金額はいつも税込。外税のときは、税率と税抜の金額も一緒に送る（修正のときの表示に使う）
-            amount: isExcluded ? taxResult.amounts.get(line.key) : Number(line.amount),
+            // 金額はいつも税込・値引きのあと。外税のときは、税率と税抜の金額（値引きのあと）も一緒に送る（修正のときの表示に使う）
+            amount: finalAmounts.get(line.key),
             item_name: line.itemName,
             tag_ids: line.tagName.trim() ? [tagIds.get(line.tagName.trim())] : [],
-            ...(isExcluded ? { tax_rate: lineTaxRate(line), tax_excluded_amount: Number(line.amount) } : {})
+            ...(keepTax ? { tax_rate: lineTaxRate(line), tax_excluded_amount: baseAmounts.get(line.key) } : {})
           })),
           // 立て替えた分は立替金の口座の明細（資産）。支出には入らない
           ...advanceLines.map((line) => ({
@@ -599,6 +659,9 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
       setDebitLines([emptyDebitLine()]);
       setAdvanceLines([]);
       setEarnedPointLines([]);
+      setSubtotalDiscount("");
+      setTotalDiscount("");
+      setReceiptDiscountOpen(false);
       setCreditLines([emptyCreditLine()]);
       setTaxOverrides({});
       showResult();
@@ -785,44 +848,83 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                   className={`${lineInputClass} w-full pl-6 text-right`}
                 />
               </div>
-              {isExcluded && (
-                <div className="col-span-3 flex items-center gap-2 lg:col-span-4 lg:col-start-2 lg:row-start-2">
-                  <select
-                    aria-label="税率"
-                    value={line.rateChoice}
-                    onChange={(e) => updateDebitLine(line.key, { rateChoice: e.target.value })}
-                    className={`${lineInputClass} w-24 shrink-0`}
+              {/* 2 行目: 外税なら税率、値引き（M35）、値引き・消費税のあとの金額 */}
+              <div className="col-span-3 flex flex-wrap items-center gap-2 lg:col-span-4 lg:col-start-2 lg:row-start-2">
+                {isExcluded && (
+                  <>
+                    <select
+                      aria-label="税率"
+                      value={line.rateChoice}
+                      onChange={(e) => updateDebitLine(line.key, { rateChoice: e.target.value })}
+                      className={`${lineInputClass} w-24 shrink-0`}
+                    >
+                      {TAX_RATE_CHOICES.map((rate) => (
+                        <option key={rate} value={rate}>
+                          {rate}%
+                        </option>
+                      ))}
+                      <option value="other">その他</option>
+                    </select>
+                    {line.rateChoice === "other" && (
+                      <div className="relative w-20 shrink-0">
+                        <input
+                          type="number"
+                          min="0"
+                          max={MAX_TAX_RATE}
+                          aria-label="税率（%）"
+                          value={line.customRate}
+                          onChange={(e) => updateDebitLine(line.key, { customRate: e.target.value })}
+                          onKeyDown={moveToNextLine(line)}
+                          required
+                          className={`${lineInputClass} w-full pr-6 text-right`}
+                        />
+                        <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm text-black/40 dark:text-white/40">
+                          %
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
+                {line.discountOpen || line.discount.trim() !== "" ? (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="text-xs text-black/55 dark:text-white/55">値引き</span>
+                    <input
+                      type="number"
+                      min="0"
+                      aria-label="明細の値引き"
+                      value={line.discount}
+                      onChange={(e) => updateDebitLine(line.key, { discount: e.target.value })}
+                      onKeyDown={moveToNextLine(line)}
+                      autoFocus={line.discount === ""}
+                      className={`${lineInputClass} w-20 text-right`}
+                    />
+                    <select
+                      aria-label="明細の値引きの単位"
+                      value={line.discountUnit}
+                      onChange={(e) => updateDebitLine(line.key, { discountUnit: e.target.value as DiscountUnit })}
+                      className={`${lineInputClass} w-16`}
+                    >
+                      <option value="yen">円</option>
+                      <option value="percent">%</option>
+                    </select>
+                  </div>
+                ) : (
+                  // 値引きの欄は押したときだけ開く（Tab では止まらない）
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={() => updateDebitLine(line.key, { discountOpen: true })}
+                    className="text-xs font-medium text-blue-600 hover:text-blue-700"
                   >
-                    {TAX_RATE_CHOICES.map((rate) => (
-                      <option key={rate} value={rate}>
-                        {rate}%
-                      </option>
-                    ))}
-                    <option value="other">その他</option>
-                  </select>
-                  {line.rateChoice === "other" && (
-                    <div className="relative w-20 shrink-0">
-                      <input
-                        type="number"
-                        min="0"
-                        max={MAX_TAX_RATE}
-                        aria-label="税率（%）"
-                        value={line.customRate}
-                        onChange={(e) => updateDebitLine(line.key, { customRate: e.target.value })}
-                        onKeyDown={moveToNextLine(line)}
-                        required
-                        className={`${lineInputClass} w-full pr-6 text-right`}
-                      />
-                      <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm text-black/40 dark:text-white/40">
-                        %
-                      </span>
-                    </div>
-                  )}
+                    + 値引き
+                  </button>
+                )}
+                {(isExcluded || hasDiscount) && (
                   <span className="ml-auto text-xs tabular-nums text-black/55 dark:text-white/55">
-                    税込 ¥{(taxResult.amounts.get(line.key) ?? 0).toLocaleString()}
+                    {hasDiscount ? "値引き後" : "税込"} ¥{(finalAmounts.get(line.key) ?? 0).toLocaleString()}
                   </span>
-                </div>
-              )}
+                )}
+              </div>
               {/* 何のために使ったか。候補に無い名前は、登録のときに新しいタグとして作る */}
               <input
                 type="text"
@@ -872,6 +974,80 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
               <option key={tag.id} value={tag.name} />
             ))}
           </datalist>
+        </div>
+
+        {/* レシート全体の値引き・クーポン（M35）。明細の金額の比で各明細に割り振る */}
+        <div className="flex flex-col gap-2 lg:max-w-2xl">
+          {receiptDiscountOpen || subtotalDiscount.trim() !== "" || totalDiscount.trim() !== "" ? (
+            <div className="flex flex-col gap-2 rounded-lg border border-dashed border-black/15 p-3 dark:border-white/15">
+              <span className="text-sm font-medium text-foreground">レシート全体の値引き・クーポン</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <label htmlFor="subtotal-discount" className="w-44 shrink-0 text-xs text-black/55 dark:text-white/55">
+                  {isExcluded ? "小計からの値引き（税の前）" : "全体の値引き"}
+                </label>
+                <input
+                  id="subtotal-discount"
+                  type="number"
+                  min="0"
+                  value={subtotalDiscount}
+                  onChange={(e) => setSubtotalDiscount(e.target.value)}
+                  className={`${lineInputClass} w-24 text-right`}
+                />
+                <select
+                  aria-label="全体の値引きの単位"
+                  value={subtotalDiscountUnit}
+                  onChange={(e) => setSubtotalDiscountUnit(e.target.value as DiscountUnit)}
+                  className={`${lineInputClass} w-16`}
+                >
+                  <option value="percent">%</option>
+                  <option value="yen">円</option>
+                </select>
+                <span className="ml-auto text-xs tabular-nums text-black/55 dark:text-white/55">
+                  −¥{(subtotalDiscountValue ?? 0).toLocaleString()}
+                </span>
+              </div>
+              {isExcluded && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor="total-discount" className="w-44 shrink-0 text-xs text-black/55 dark:text-white/55">
+                    合計からの値引き（税の後）
+                  </label>
+                  <div className="relative w-24">
+                    <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-black/40 dark:text-white/40">
+                      ¥
+                    </span>
+                    <input
+                      id="total-discount"
+                      type="number"
+                      min="0"
+                      value={totalDiscount}
+                      onChange={(e) => setTotalDiscount(e.target.value)}
+                      className={`${lineInputClass} w-full pl-6 text-right`}
+                    />
+                  </div>
+                  <span className="text-xs text-black/50 dark:text-white/50">金額クーポンなど</span>
+                </div>
+              )}
+              <p className="text-xs text-black/50 dark:text-white/50">
+                {isExcluded
+                  ? "小計からの値引きは消費税を計算する前に、合計からの値引きは消費税を足した後に引きます。"
+                  : "値引きを引いた後の金額で入れます。"}
+                どちらも明細の金額の比で各明細に割り振ります。ポイントで払った分は、値引きではなく支払い方法で入れてください。
+              </p>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setReceiptDiscountOpen(true)}
+              className="self-start text-sm font-medium text-blue-600 hover:text-blue-700"
+            >
+              + レシート全体の値引き・クーポン
+            </button>
+          )}
+          {hasDiscount && !discountsValid && (
+            <p className="text-xs text-red-600 dark:text-red-400">
+              値引きが数値になっていないか、金額を超えています（値引きの後も、明細は 1 円以上残してください）。
+            </p>
+          )}
         </div>
 
         {isExcluded && taxResult.groups.length > 0 && (
