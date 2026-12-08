@@ -748,9 +748,9 @@
 - 残高 API（`GET /account-balances`）の各口座に `asset_type`（口座の一覧の `payment_method_type` と同じ値。負債は `null`）を足す。Rails のサービスで口座の種別を引く（DB 関数は変えない）。
 - 画面は、種別の見出しと小計の下に口座を並べる。並びは管理画面の種別と同じ（現金・預金・電子マネー・ポイント・証券口座・投資・立替金）。口座の無い種別は出さない。負債（カード）はそのまま。
 
-- [ ] API: 残高に口座の種別
-- [ ] Web: 残高を種別ごとにまとめる
-- [ ] 仕様書（OpenAPI と `apps/api/docs/interfaces/rest/account_balances.md`）
+- [x] API: 残高に口座の種別（2026-12-08）
+- [x] Web: 残高を種別ごとにまとめる（2026-12-08。開発環境で確かめた）
+- [x] 仕様書（OpenAPI と `apps/api/docs/interfaces/rest/account_balances.md`）
 - [ ] 本番にデプロイし、確かめる
 
 **完了条件**: 本番の残高の画面で、資産の口座が種別ごとにまとまり、小計が見られる。
