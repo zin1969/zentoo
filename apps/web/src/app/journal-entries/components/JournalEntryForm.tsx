@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
+import { lastJournalListUrl } from "@/lib/journals/journalListUrl";
 import { createJournalEntry } from "../actions/createJournalEntry";
 import { updateJournalEntry } from "../actions/updateJournalEntry";
 import { ExpenseAccount, getExpenseAccounts } from "@/lib/masters/expenseAccounts";
@@ -647,7 +648,8 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
       if (isEdit && journal) {
         await updateJournalEntry(journal.id, body);
-        router.push("/journals");
+        // 修正のあとは、開いていた条件（期間・キーワードなど）の仕訳一覧へ戻る（M36）
+        router.push(lastJournalListUrl());
         return;
       }
 

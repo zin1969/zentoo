@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { lastJournalListUrl } from "@/lib/journals/journalListUrl";
 import { ApiError } from "@/lib/api/apiFetch";
 import { NON_RECEIVABLE_ASSET_TYPES, getAssetAccounts, type AssetAccount } from "@/lib/masters/assetAccounts";
 import { getRevenueAccounts, type RevenueAccount } from "@/lib/masters/revenueAccounts";
@@ -125,7 +126,8 @@ export default function IncomeJournalForm({ journal, copy = false }: Props = {})
     try {
       if (isEdit && journal) {
         await updateIncomeJournal(journal.id, input);
-        router.push("/journals");
+        // 修正のあとは、開いていた条件（期間・キーワードなど）の仕訳一覧へ戻る（M36）
+        router.push(lastJournalListUrl());
         return;
       }
 

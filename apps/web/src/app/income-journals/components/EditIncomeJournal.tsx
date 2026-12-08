@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import JournalListLink from "@/app/components/JournalListLink";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/apiFetch";
 import { getJournal, isIncomeJournal, type Journal } from "@/lib/journals/journals";
@@ -70,9 +70,9 @@ export default function EditIncomeJournal({ journalId, copy = false }: { journal
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">
           {shown.error}
         </p>
-        <Link href="/journals" className="text-sm font-medium text-blue-600 hover:text-blue-700">
+        <JournalListLink className="text-sm font-medium text-blue-600 hover:text-blue-700">
           仕訳一覧に戻る
-        </Link>
+        </JournalListLink>
       </div>
     );
   }

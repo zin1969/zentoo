@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { lastJournalListUrl } from "@/lib/journals/journalListUrl";
 import { ApiError } from "@/lib/api/apiFetch";
 import {
   NON_RECEIVABLE_ASSET_TYPES,
@@ -187,7 +188,8 @@ export default function SettlementJournalForm({ journal }: Props = {}) {
     try {
       if (isEdit && journal) {
         await updateSettlementJournal(journal.id, input);
-        router.push("/journals");
+        // 修正のあとは、開いていた条件（期間・キーワードなど）の仕訳一覧へ戻る（M36）
+        router.push(lastJournalListUrl());
         return;
       }
 

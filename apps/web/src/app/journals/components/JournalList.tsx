@@ -15,6 +15,7 @@ import {
   type JournalPage
 } from "@/lib/journals/journals";
 import DirectDebitDateEditor from "./DirectDebitDateEditor";
+import { journalListUrl, rememberJournalListUrl } from "@/lib/journals/journalListUrl";
 import JournalSearch, {
   EMPTY_CONDITIONS,
   hasConditions,
@@ -270,8 +271,16 @@ function JournalTableRow(props: JournalRowProps) {
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-// URL で渡された初期の条件（予算の画面から開くときなど）。形の合わないものは使わない
-type InitialConditions = { from: string; to: string; accountKey: string; tagId: string };
+// URL で渡された初期の条件（予算の画面から開くとき、修正の画面から戻るときなど）。形の合わないものは使わない
+type InitialConditions = {
+  from: string;
+  to: string;
+  all?: boolean;
+  q?: string;
+  accountKey: string;
+  tagId: string;
+  page?: string;
+};
 
 export default function JournalList({ initial }: { initial?: InitialConditions } = {}) {
   const router = useRouter();
@@ -281,13 +290,14 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
       : currentMonthRange()
   );
   // 期間を外して、全期間から探す
-  const [allPeriods, setAllPeriods] = useState(false);
+  const [allPeriods, setAllPeriods] = useState(initial?.all ?? false);
   const [conditions, setConditions] = useState<JournalSearchConditions>(() => ({
     ...EMPTY_CONDITIONS,
+    q: initial?.q ?? "",
     accountKey: initial && parseAccountKey(initial.accountKey) ? initial.accountKey : "",
     tagId: initial && /^\d+$/.test(initial.tagId) ? initial.tagId : ""
   }));
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => (initial?.page && /^[1-9]\d*$/.test(initial.page) ? Number(initial.page) : 1));
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // 削除や引き落とし日の変更のあとに、同じ期間・ページを読み直すための番号
   const [reloadCount, setReloadCount] = useState(0);
@@ -331,6 +341,22 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
       cancelled = true;
     };
   }, [key, from, to, q, accountKey, tagId, page, router]);
+
+  // 検索の条件を URL に書き戻す（M36）。再読み込み・修正の画面から戻ったときに同じ条件で開くため。
+  // Next.js のナビゲーションにすると画面を読み直すので、履歴を差し替えるだけにする。最後の URL はタブごとに覚えておく
+  useEffect(() => {
+    const url = journalListUrl({
+      from: range.from,
+      to: range.to,
+      all: allPeriods,
+      q,
+      account: accountKey,
+      tag: tagId,
+      page
+    });
+    window.history.replaceState(null, "", url);
+    rememberJournalListUrl(url);
+  }, [range.from, range.to, allPeriods, q, accountKey, tagId, page]);
 
   const data = loaded?.key === key ? loaded.data : undefined;
   const totalPages = data ? Math.max(1, Math.ceil(data.total_count / data.per_page)) : 1;
