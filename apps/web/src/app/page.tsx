@@ -1,10 +1,13 @@
 import Link from "next/link";
 import AppShell from "./components/AppShell";
+import BalanceShortfallWarning from "./components/BalanceShortfallWarning";
 import { MENU } from "./components/menu";
 
 export default function Home() {
   return (
     <AppShell headerLeft={<h1 className="text-xl font-semibold text-foreground">Zentoo</h1>}>
+      {/* 引き落としで預金口座の残高が足りなくなるときだけ出る（M38） */}
+      <BalanceShortfallWarning />
       <nav>
         <ul className="grid gap-3 lg:grid-cols-2">
           {MENU.map((item) => (

@@ -170,7 +170,8 @@ function EntryTableRows({ entry, open, onToggle }: EntryRowProps) {
 }
 
 // 預金口座の通帳。繰越から残高を積み上げ、未来の引き落とし予定と残高の不足も出す
-export default function BankAccountLedgerView() {
+// initialAccountId: はじめに開く口座（残高不足の警告から）。預金口座に無ければ、最初の口座を開く
+export default function BankAccountLedgerView({ initialAccountId = null }: { initialAccountId?: number | null }) {
   const router = useRouter();
   const [accounts, setAccounts] = useState<AssetAccount[] | null>(null);
   const [accountId, setAccountId] = useState<number | null>(null);
@@ -189,7 +190,8 @@ export default function BankAccountLedgerView() {
 
         const deposits = data.filter((account) => account.payment_method_type === DEPOSIT_ASSET_TYPE);
         setAccounts(deposits);
-        setAccountId((current) => current ?? deposits[0]?.id ?? null);
+        const initial = deposits.find((account) => account.id === initialAccountId)?.id;
+        setAccountId((current) => current ?? initial ?? deposits[0]?.id ?? null);
       })
       .catch((e) => {
         if (cancelled) return;
@@ -205,7 +207,7 @@ export default function BankAccountLedgerView() {
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [router, initialAccountId]);
 
   const key = `${accountId}|${period.from ?? ""}|${period.to ?? ""}`;
 
