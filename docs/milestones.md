@@ -857,7 +857,7 @@
 - Web は警告の部品（`BalanceShortfallWarning`）をホームと残高の画面に置く。取得に失敗したとき（認証切れを含む）は何も出さない（警告は補助なので、ほかの画面の邪魔をしない）。警告の「通帳を見る」は `/bank-account-ledgers?account=ID` で、その口座の通帳を開く（通帳の画面に `account` のクエリを足した）。
 
 - [x] API: 残高不足の API（`GET /balance-shortfalls`）、スペック、仕様書（OpenAPI / `apps/api/docs/interfaces/rest/balance_shortfalls.md`）（2026-12-09）
-- [ ] Web: ホームと残高の画面の警告（口座・日付・不足額、通帳へのリンク）
+- [x] Web: ホームと残高の画面の警告（口座・日付・不足額、通帳へのリンク）（2026-12-09。開発環境で確かめた）
 - [x] 家族向けの使い方のメモ（警告が出たらどうするか）
 - [ ] 本番にデプロイし、確かめる
 
