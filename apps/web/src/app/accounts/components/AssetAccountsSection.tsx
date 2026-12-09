@@ -16,6 +16,7 @@ import {
   type AssetAccount,
   type AssetAccountInput
 } from "@/lib/masters/assetAccounts";
+import { getAccountBalances } from "@/lib/reports/accountBalances";
 import {
   buttonClass,
   dangerButtonClass,
@@ -27,6 +28,15 @@ import {
 } from "./styles";
 
 const MAX_NAME_LENGTH = 50;
+
+function formatYen(amount: number) {
+  return `${amount < 0 ? "−" : ""}¥${Math.abs(amount).toLocaleString("ja-JP")}`;
+}
+
+// 絞り込みのボタン用の短い名前（「投資（iDeCo・NISA・株式など）」→「投資」）
+function shortTypeLabel(label: string) {
+  return label.split("（")[0];
+}
 
 function assetTypeLabel(account: AssetAccount) {
   const label = ASSET_TYPES.find((type) => type.value === account.payment_method_type)?.label ?? "不明";
@@ -156,6 +166,10 @@ export default function AssetAccountsSection() {
   const [error, setError] = useState<string | null>(null);
   // 追加フォームを、追加のたびに空に戻すための番号
   const [addFormKey, setAddFormKey] = useState(0);
+  // 口座ごとの今日の残高（M44）。取得できなければ null のまま（残高だけ出さない）
+  const [balances, setBalances] = useState<Map<number, number> | null>(null);
+  // 絞り込む種別（M44）。null は「すべて」
+  const [typeFilter, setTypeFilter] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -173,6 +187,15 @@ export default function AssetAccountsSection() {
         }
 
         setError("口座の取得に失敗しました。時間をおいて再度お試しください。");
+      });
+
+    // 残高は補助なので、失敗しても口座の管理はできるようにする
+    getAccountBalances()
+      .then((data) => {
+        if (!cancelled) setBalances(new Map(data.assets.map((b) => [b.account_id, b.balance])));
+      })
+      .catch(() => {
+        if (!cancelled) setBalances(null);
       });
 
     return () => {
@@ -207,6 +230,80 @@ export default function AssetAccountsSection() {
     run(() => deleteAssetAccount(account.id));
   };
 
+  // 口座のある種別（選択肢と同じ順）
+  const presentTypes = ASSET_TYPES.filter((type) => accounts?.some((a) => a.payment_method_type === type.value));
+  // 絞り込んだ種別の口座が無くなったら（削除など）、「すべて」で見る
+  const activeFilter = presentTypes.some((type) => type.value === typeFilter) ? typeFilter : null;
+  const groups = presentTypes
+    .filter((type) => activeFilter === null || type.value === activeFilter)
+    .map((type) => {
+      const list = (accounts ?? []).filter((a) => a.payment_method_type === type.value);
+      return {
+        value: type.value,
+        label: type.label,
+        accounts: list,
+        total: list.reduce((sum, a) => sum + (balances?.get(a.id) ?? 0), 0)
+      };
+    });
+
+  const renderAccount = (account: AssetAccount) => (
+    <li key={account.id} className="py-2.5">
+      {editingId === account.id ? (
+        <AccountForm
+          initial={{
+            name: account.name,
+            asset_type: account.payment_method_type,
+            investment_kind: account.investment_kind
+          }}
+          typeLocked={account.in_use}
+          submitLabel="保存"
+          busy={busy}
+          onSubmit={(input) =>
+            run(() => updateAssetAccount(account.id, input), () => setEditingId(null))
+          }
+          onCancel={() => setEditingId(null)}
+        />
+      ) : (
+        <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="flex items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate text-sm text-foreground">{account.name}</span>
+              {balances && (
+                <span className="shrink-0 text-sm tabular-nums text-foreground">
+                  {formatYen(balances.get(account.id) ?? 0)}
+                </span>
+              )}
+            </span>
+            <span className={noteClass}>
+              {assetTypeLabel(account)}
+              {account.in_use && "・使用中"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setEditingId(account.id);
+            }}
+            disabled={busy}
+            className={buttonClass}
+          >
+            変更
+          </button>
+          {/* 使っている口座は、仕訳の一覧に「不明な科目」が出ないよう削除させない */}
+          <button
+            type="button"
+            onClick={() => remove(account)}
+            disabled={busy || account.in_use}
+            className={dangerButtonClass}
+          >
+            削除
+          </button>
+        </div>
+      )}
+    </li>
+  );
+
   return (
     <section className={sectionClass}>
       <h2 className="text-base font-semibold text-foreground">口座（現金・預金・電子マネー・ポイントなど）</h2>
@@ -220,58 +317,50 @@ export default function AssetAccountsSection() {
       {accounts === null ? (
         !error && <p className="text-sm text-black/50 dark:text-white/50">読み込み中...</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-black/10 dark:divide-white/10">
-          {accounts.map((account) => (
-            <li key={account.id} className="py-2.5">
-              {editingId === account.id ? (
-                <AccountForm
-                  initial={{
-                    name: account.name,
-                    asset_type: account.payment_method_type,
-                    investment_kind: account.investment_kind
-                  }}
-                  typeLocked={account.in_use}
-                  submitLabel="保存"
-                  busy={busy}
-                  onSubmit={(input) =>
-                    run(() => updateAssetAccount(account.id, input), () => setEditingId(null))
-                  }
-                  onCancel={() => setEditingId(null)}
-                />
-              ) : (
-                <div className="flex items-center gap-2">
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm text-foreground">{account.name}</span>
-                    <span className={noteClass}>
-                      {assetTypeLabel(account)}
-                      {account.in_use && "・使用中"}
-                    </span>
-                  </div>
+        <>
+          {/* 種別で絞り込む（M44）。口座のある種別だけ出す */}
+          {presentTypes.length > 1 && (
+            <div role="group" aria-label="種別で絞り込む" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+              {[{ value: null, label: "すべて" }, ...presentTypes].map((type) => {
+                const selected = activeFilter === type.value;
+
+                return (
                   <button
+                    key={type.value ?? "all"}
                     type="button"
-                    onClick={() => {
-                      setError(null);
-                      setEditingId(account.id);
-                    }}
-                    disabled={busy}
-                    className={buttonClass}
+                    aria-pressed={selected}
+                    onClick={() => setTypeFilter(type.value)}
+                    className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs ${
+                      selected
+                        ? "border-blue-600 bg-blue-600 text-white"
+                        : "border-black/15 text-foreground dark:border-white/15"
+                    }`}
                   >
-                    変更
+                    {shortTypeLabel(type.label)}
                   </button>
-                  {/* 使っている口座は、仕訳の一覧に「不明な科目」が出ないよう削除させない */}
-                  <button
-                    type="button"
-                    onClick={() => remove(account)}
-                    disabled={busy || account.in_use}
-                    className={dangerButtonClass}
-                  >
-                    削除
-                  </button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                );
+              })}
+            </div>
+          )}
+
+          {/* 種別ごとの見出しの下に、口座を登録順で並べる（M44） */}
+          <div className="flex flex-col gap-4">
+            {groups.map((group) => (
+              <div key={group.value} className="flex flex-col">
+                <h3 className="flex items-baseline justify-between gap-2 border-b border-black/10 pb-1 text-sm font-medium text-foreground dark:border-white/10">
+                  <span>
+                    {group.label}
+                    <span className={`ml-1 ${noteClass}`}>（{group.accounts.length} 口座）</span>
+                  </span>
+                  {balances && <span className="tabular-nums">{formatYen(group.total)}</span>}
+                </h3>
+                <ul className="flex flex-col divide-y divide-black/10 dark:divide-white/10">
+                  {group.accounts.map((account) => renderAccount(account))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
       <div className="flex flex-col gap-2 border-t border-black/10 pt-3 dark:border-white/10">
