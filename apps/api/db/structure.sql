@@ -2131,11 +2131,11 @@ BEGIN
   END IF;
 
   -- 4.8 お買い物登録で入れた値引き（M37）。修正・コピーで元の通りに開くための記録で、金額は amount（値引きのあと）。
-  -- 明細ごとの値引きは費用の明細にだけ、レシート全体の値引きは費用の明細のある仕訳にだけ持たせる
+  -- 明細ごとの値引きと入れた金額（値引きの前）は費用の明細にだけ、レシート全体の値引きは費用の明細のある仕訳にだけ持たせる
   IF EXISTS (
     SELECT 1
       FROM jsonb_array_elements(journal_data->'debits') AS e(value)
-     WHERE e.value->>'discount_value' IS NOT NULL
+     WHERE (e.value->>'discount_value' IS NOT NULL OR e.value->>'entered_amount' IS NOT NULL)
        AND (e.value->>'element_type')::INT IS DISTINCT FROM ELEMENT_EXPENSES
   ) OR (
     (journal_data->>'subtotal_discount_value' IS NOT NULL OR journal_data->>'total_discount' IS NOT NULL)
@@ -2169,7 +2169,7 @@ BEGIN
   LOOP
     INSERT INTO debits (
       journal_id, element_type, account_id, item_name, amount, tax_rate, tax_excluded_amount,
-      discount_value, discount_unit, user_id
+      discount_value, discount_unit, entered_amount, user_id
     ) VALUES (
       new_journal_id,
       (v_debit.value->>'element_type')::INT,
@@ -2180,6 +2180,7 @@ BEGIN
       (v_debit.value->>'tax_excluded_amount')::INT,
       (v_debit.value->>'discount_value')::INT,
       v_debit.value->>'discount_unit',
+      (v_debit.value->>'entered_amount')::INT,
       v_user_id
     )
     RETURNING id INTO v_debit_id;
@@ -3042,10 +3043,12 @@ CREATE TABLE public.debits (
     shares integer,
     discount_value integer,
     discount_unit text,
+    entered_amount integer,
     CONSTRAINT debit_discount_columns_together CHECK (((discount_value IS NULL) = (discount_unit IS NULL))),
     CONSTRAINT debit_discount_unit CHECK (((discount_unit IS NULL) OR (discount_unit = ANY (ARRAY['yen'::text, 'percent'::text])))),
     CONSTRAINT debit_discount_value_range CHECK (((discount_value IS NULL) OR ((discount_value >= 0) AND ((discount_unit = 'yen'::text) OR (discount_value <= 100))))),
     CONSTRAINT debit_element_type CHECK ((element_type = ANY (ARRAY[1, 2, 3, 4, 5]))),
+    CONSTRAINT debit_entered_amount_range CHECK (((entered_amount IS NULL) OR (entered_amount >= 0))),
     CONSTRAINT debit_shares CHECK (((shares IS NULL) OR ((shares > 0) AND (element_type = 1)))),
     CONSTRAINT debit_tax_columns_together CHECK (((tax_rate IS NULL) = (tax_excluded_amount IS NULL))),
     CONSTRAINT debit_tax_excluded_amount_range CHECK (((tax_excluded_amount IS NULL) OR ((tax_excluded_amount >= 0) AND (tax_excluded_amount <= amount)))),
@@ -4578,6 +4581,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261209130000'),
 ('20261209120000'),
 ('20261208130000'),
 ('20261208121000'),

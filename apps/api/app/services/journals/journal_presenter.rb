@@ -33,6 +33,8 @@ module Journals
             # お買い物登録で入れた明細ごとの値引き（円か %、その数）。無ければ null。amount は値引きのあと
             discount_value: debit.discount_value,
             discount_unit: debit.discount_unit,
+            # 値引きのある仕訳で、明細に入れた金額（値引きの前。外税のときは税抜）。無ければ null
+            entered_amount: debit.entered_amount,
             # 株の銘柄の株数（開始残高・買い）。それ以外の明細は null
             shares: debit.shares,
             # 明細に付いているタグ（お買い物の費用の明細だけ）

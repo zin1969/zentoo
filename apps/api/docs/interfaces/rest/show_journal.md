@@ -42,7 +42,7 @@ GET /journals/{id}
   "subtotal_discount_unit": null,
   "total_discount": null,
   "debits": [
-    { "element_type": 5, "account_id": 7, "account_name": "外食", "asset_type": null, "item_name": "バー", "amount": 3300, "tax_rate": 10, "tax_excluded_amount": 3000, "discount_value": null, "discount_unit": null, "shares": null, "tags": [] }
+    { "element_type": 5, "account_id": 7, "account_name": "外食", "asset_type": null, "item_name": "バー", "amount": 3300, "tax_rate": 10, "tax_excluded_amount": 3000, "discount_value": null, "discount_unit": null, "entered_amount": null, "shares": null, "tags": [] }
   ],
   "credits": [
     { "element_type": 2, "payment_method_type": 3, "account_id": 3, "account_name": "tcard", "amount": 3300, "shares": null }
@@ -53,7 +53,7 @@ GET /journals/{id}
 ```
 
 - 借方の `tax_rate` / `tax_excluded_amount`: 外税のレシートで登録した明細の税率（%）と税抜の金額。内税の明細は `null`。消費税は `amount - tax_excluded_amount`
-- 値引き（M37）: 借方の `discount_value` / `discount_unit` は明細ごとの値引き、仕訳の `subtotal_discount_value` / `subtotal_discount_unit` は小計からの値引き（税の前）、`total_discount` は合計からの値引き（税の後。円）。お買い物登録で入れた値で、`discount_unit` などは `"yen"` か `"percent"`。値引きの無い仕訳・明細は `null`。`amount` は値引きのあとの金額
+- 値引き（M37）: 借方の `discount_value` / `discount_unit` は明細ごとの値引き、`entered_amount` は明細に入れた金額（値引きの前。外税のときは税抜）、仕訳の `subtotal_discount_value` / `subtotal_discount_unit` は小計からの値引き（税の前）、`total_discount` は合計からの値引き（税の後。円）。お買い物登録で入れた値で、`discount_unit` などは `"yen"` か `"percent"`。値引きの無い仕訳・明細は `null`。`amount` は値引きのあとの金額
 - `asset_type`（借方）: 資産の明細の口座の種別（6 = 立替金など）。資産以外の明細は `null`
 - `shares`: 株の銘柄の株数（借方は開始残高・買い、貸方は売り。[株の売買 API](stock_trades.md)）。それ以外の明細は `null`
 

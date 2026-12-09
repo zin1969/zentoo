@@ -24,7 +24,7 @@ RSpec.describe 'Discounts on journal entries', type: :request do
       debits: [
         {
           element_type: 5, account_id: clothes.id, item_name: 'シャツ', amount: 1_394,
-          tax_rate: 10, tax_excluded_amount: 1_368, discount_value: 20, discount_unit: 'percent'
+          tax_rate: 10, tax_excluded_amount: 1_368, discount_value: 20, discount_unit: 'percent', entered_amount: 1_800
         }.merge(debit)
       ],
       credits: [ { element_type: 1, payment_method_type: 1, account_id: cash.id, amount: 1_394 } ]
@@ -49,7 +49,8 @@ RSpec.describe 'Discounts on journal entries', type: :request do
       'subtotal_discount_value' => 5, 'subtotal_discount_unit' => 'percent', 'total_discount' => 110
     )
     expect(journal['debits'].sole).to include(
-      'amount' => 1_394, 'tax_excluded_amount' => 1_368, 'discount_value' => 20, 'discount_unit' => 'percent'
+      'amount' => 1_394, 'tax_excluded_amount' => 1_368, 'discount_value' => 20, 'discount_unit' => 'percent',
+      'entered_amount' => 1_800
     )
   end
 
@@ -63,7 +64,7 @@ RSpec.describe 'Discounts on journal entries', type: :request do
     expect(response).to have_http_status(:created)
     journal = show(body['journal_id'])
     expect(journal).to include('subtotal_discount_value' => nil, 'subtotal_discount_unit' => nil, 'total_discount' => nil)
-    expect(journal['debits'].sole).to include('discount_value' => nil, 'discount_unit' => nil)
+    expect(journal['debits'].sole).to include('discount_value' => nil, 'discount_unit' => nil, 'entered_amount' => nil)
   end
 
   it 'keeps the discounts when the journal is updated' do
@@ -90,6 +91,9 @@ RSpec.describe 'Discounts on journal entries', type: :request do
 
     post '/journal-entries', headers: headers, params: receipt(journal: { total_discount: -1 }).to_json
     expect(body['errors'].first).to include('Total discount must be a non-negative integer')
+
+    post '/journal-entries', headers: headers, params: receipt(debit: { entered_amount: -1 }).to_json
+    expect(body['errors'].first).to include('Entered amount must be a non-negative integer')
     expect(Journal.count).to eq(0)
   end
 
@@ -103,6 +107,12 @@ RSpec.describe 'Discounts on journal entries', type: :request do
       debits: [ advance_line.merge(discount_value: 100, discount_unit: 'yen') ], credits: credits
     }.to_json
     expect(response).to have_http_status(:unprocessable_content)
+    expect(body['error']).to eq('discounts_only_for_expense_debits')
+
+    post '/journal-entries', headers: headers, params: {
+      date: '2026-12-09', store_name: 'スーパー',
+      debits: [ advance_line.merge(entered_amount: 1_000) ], credits: credits
+    }.to_json
     expect(body['error']).to eq('discounts_only_for_expense_debits')
 
     post '/journal-entries', headers: headers, params: {

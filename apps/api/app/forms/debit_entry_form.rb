@@ -19,12 +19,15 @@ class DebitEntryForm
   # お買い物登録で入れた明細ごとの値引き（円か %、その数）。修正・コピーで元の通りに開くための記録で、amount は値引きのあと
   attribute :discount_value
   attribute :discount_unit
+  # 値引きのある仕訳で、明細に入れた金額（値引きの前。外税のときは税抜）。修正・コピーで元の通りに開くための記録
+  attribute :entered_amount
 
   validates :element_type, :account_id, :amount, presence: true
   validate :validate_types
   validate :validate_tag_ids
   validate :validate_tax
   validate :validate_discount
+  validate :validate_entered_amount
 
   private
 
@@ -52,6 +55,12 @@ class DebitEntryForm
 
     message = DiscountValidation.error(discount_value, discount_unit)
     errors.add(:discount_value, message) if message
+  end
+
+  def validate_entered_amount
+    return if entered_amount.nil? || (entered_amount.is_a?(Integer) && entered_amount >= 0)
+
+    errors.add(:entered_amount, "must be a non-negative integer")
   end
 
   def validate_tag_ids

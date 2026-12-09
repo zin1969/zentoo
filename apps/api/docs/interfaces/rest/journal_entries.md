@@ -62,15 +62,16 @@ POST /journal-entries
 - `tax_rate` / `tax_excluded_amount`（借方。任意）: 外税のレシートで登録した明細の税率（0〜100 の整数の %）と税抜の金額（0〜`amount`）。2 つは一緒に送る。`amount` は消費税を足した税込の金額で、残高・集計は `amount` で計算する（この 2 つは修正画面の表示のためだけに保存する）。値が範囲外・片方だけは `errors`（422）、費用以外の明細に付けると `tax_only_for_expense_debits`（422）
 - 値引き（M37。任意）: お買い物登録で入れた値引きを、修正・コピーで元の通りに開くために保存する。`amount` は値引きのあとの金額のままで、残高・集計は `amount` で計算する。API は値の範囲だけを確かめ、値引きと `amount` が合っているかは確かめない（計算は Web）
   - `discount_value` / `discount_unit`（借方）: 明細ごとの値引き。`discount_unit` は `"yen"`（円）か `"percent"`（%）、`discount_value` は 0 以上の整数（% は 100 まで）。2 つは一緒に送る。費用の明細にだけ付けられる
+  - `entered_amount`（借方）: 値引きのある仕訳で、明細に入れた金額（値引きの前。外税のときは税抜）。0 以上の整数。費用の明細にだけ付けられる（% の値引きは、値引きのあとの金額から元の金額へ戻せないため）
   - `subtotal_discount_value` / `subtotal_discount_unit`（仕訳）: 小計からの値引き（税の前。税込のレシートでは全体の値引き）。単位と範囲は明細ごとの値引きと同じ
   - `total_discount`（仕訳）: 合計からの値引き（税の後。外税のレシート）。0 以上の整数の円
-  - 値が範囲外・片方だけは `errors`（422）。費用以外の明細に値引きを付ける、または費用の明細の無い仕訳にレシート全体の値引きを付けると `discounts_only_for_expense_debits`（422）
+  - 値が範囲外・片方だけは `errors`（422）。費用以外の明細に値引き・`entered_amount` を付ける、または費用の明細の無い仕訳にレシート全体の値引きを付けると `discounts_only_for_expense_debits`（422）
 
   ```json
   {
     "subtotal_discount_value": 5, "subtotal_discount_unit": "percent", "total_discount": 110,
     "debits": [
-      { "element_type": 5, "account_id": 10061, "amount": 1394, "item_name": "シャツ", "tax_rate": 10, "tax_excluded_amount": 1368, "discount_value": 20, "discount_unit": "percent" }
+      { "element_type": 5, "account_id": 10061, "amount": 1394, "item_name": "シャツ", "tax_rate": 10, "tax_excluded_amount": 1368, "discount_value": 20, "discount_unit": "percent", "entered_amount": 1800 }
     ]
   }
   ```
