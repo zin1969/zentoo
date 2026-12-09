@@ -278,6 +278,17 @@ InsertJournalEntryRequest:
       type: string
       examples:
         - ピザーラ
+    subtotal_discount_value:
+      type: integer
+      minimum: 0
+      description: 小計からの値引き（税の前。税込のレシートでは全体の値引き）。subtotal_discount_unit と一緒に送る。% は 100 まで。修正・コピーで元の通りに開くための記録で、amount は値引きのあと
+    subtotal_discount_unit:
+      type: string
+      enum: [yen, percent]
+    total_discount:
+      type: integer
+      minimum: 0
+      description: 合計からの値引き（税の後。外税のレシート。円）
     debits:
       type: array
       minItems: 1
@@ -314,6 +325,13 @@ InsertJournalEntryRequest:
             type: integer
             minimum: 0
             description: 外税のレシートで登録した明細の税抜の金額（0 から amount まで）。tax_rate と一緒に送る。消費税は amount - tax_excluded_amount
+          discount_value:
+            type: integer
+            minimum: 0
+            description: 明細ごとの値引き。discount_unit と一緒に送る。% は 100 まで。費用の明細にだけ付けられる。記録のためだけに保存し、amount は値引きのあと
+          discount_unit:
+            type: string
+            enum: [yen, percent]
     credits:
       type: array
       minItems: 1
@@ -368,6 +386,9 @@ Journal:
   required:
     - id
     - journal_date
+    - subtotal_discount_value
+    - subtotal_discount_unit
+    - total_discount
     - debits
     - credits
     - original_journal_id
@@ -381,11 +402,20 @@ Journal:
       format: date
     store_name:
       type: [string, 'null']
+    subtotal_discount_value:
+      type: [integer, 'null']
+      description: お買い物登録で入れた小計からの値引き（税の前）。無ければ null
+    subtotal_discount_unit:
+      type: [string, 'null']
+      enum: [yen, percent, null]
+    total_discount:
+      type: [integer, 'null']
+      description: お買い物登録で入れた合計からの値引き（税の後。円）。無ければ null
     debits:
       type: array
       items:
         type: object
-        required: [element_type, account_id, account_name, asset_type, amount, tax_rate, tax_excluded_amount, shares, tags]
+        required: [element_type, account_id, account_name, asset_type, amount, tax_rate, tax_excluded_amount, discount_value, discount_unit, shares, tags]
         properties:
           element_type:
             type: integer
@@ -407,6 +437,12 @@ Journal:
           tax_excluded_amount:
             type: [integer, 'null']
             description: 外税のレシートで登録した明細の税抜の金額。内税の明細は null。消費税は amount - tax_excluded_amount
+          discount_value:
+            type: [integer, 'null']
+            description: お買い物登録で入れた明細ごとの値引き。無ければ null。amount は値引きのあと
+          discount_unit:
+            type: [string, 'null']
+            enum: [yen, percent, null]
           shares:
             type: [integer, 'null']
             description: 株の銘柄の株数（開始残高・買いで増える）。それ以外の明細は null

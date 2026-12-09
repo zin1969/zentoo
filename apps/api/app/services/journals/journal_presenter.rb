@@ -13,6 +13,11 @@ module Journals
         id: journal.id,
         journal_date: journal.journal_dt,
         store_name: journal.store_name,
+        # お買い物登録で入れたレシート全体の値引き（M37）。小計から（税の前。円か %）と、合計から（税の後。円）。無ければ null。
+        # 明細の amount は値引きのあとの額
+        subtotal_discount_value: journal.subtotal_discount_value,
+        subtotal_discount_unit: journal.subtotal_discount_unit,
+        total_discount: journal.total_discount,
         debits: journal.debits.sort_by(&:id).map do |debit|
           {
             element_type: debit.element_type.to_i,
@@ -25,6 +30,9 @@ module Journals
             # 外税のレシートで登録した明細の税率（%）と税抜の金額。内税の明細は null。消費税は amount - tax_excluded_amount
             tax_rate: debit.tax_rate,
             tax_excluded_amount: debit.tax_excluded_amount,
+            # お買い物登録で入れた明細ごとの値引き（円か %、その数）。無ければ null。amount は値引きのあと
+            discount_value: debit.discount_value,
+            discount_unit: debit.discount_unit,
             # 株の銘柄の株数（開始残高・買い）。それ以外の明細は null
             shares: debit.shares,
             # 明細に付いているタグ（お買い物の費用の明細だけ）

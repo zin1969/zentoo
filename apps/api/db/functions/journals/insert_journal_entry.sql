@@ -138,13 +138,34 @@ BEGIN
     RAISE EXCEPTION 'tax is only for expense debits';
   END IF;
 
+  -- 4.8 お買い物登録で入れた値引き（M37）。修正・コピーで元の通りに開くための記録で、金額は amount（値引きのあと）。
+  -- 明細ごとの値引きは費用の明細にだけ、レシート全体の値引きは費用の明細のある仕訳にだけ持たせる
+  IF EXISTS (
+    SELECT 1
+      FROM jsonb_array_elements(journal_data->'debits') AS e(value)
+     WHERE e.value->>'discount_value' IS NOT NULL
+       AND (e.value->>'element_type')::INT IS DISTINCT FROM ELEMENT_EXPENSES
+  ) OR (
+    (journal_data->>'subtotal_discount_value' IS NOT NULL OR journal_data->>'total_discount' IS NOT NULL)
+    AND NOT EXISTS (
+      SELECT 1
+        FROM jsonb_array_elements(journal_data->'debits') AS e(value)
+       WHERE (e.value->>'element_type')::INT = ELEMENT_EXPENSES
+    )
+  ) THEN
+    RAISE EXCEPTION 'discounts are only for expense debits';
+  END IF;
+
   -- 5. 親仕訳データを作成
   INSERT INTO journals (
-    journal_dt, store_name, user_id
+    journal_dt, store_name, user_id, subtotal_discount_value, subtotal_discount_unit, total_discount
   ) VALUES (
     v_journal_date,
     v_store_name,
-    v_user_id
+    v_user_id,
+    (journal_data->>'subtotal_discount_value')::INT,
+    journal_data->>'subtotal_discount_unit',
+    (journal_data->>'total_discount')::INT
   )
   RETURNING id INTO new_journal_id;
 
@@ -155,7 +176,8 @@ BEGIN
      ORDER BY e.ord
   LOOP
     INSERT INTO debits (
-      journal_id, element_type, account_id, item_name, amount, tax_rate, tax_excluded_amount, user_id
+      journal_id, element_type, account_id, item_name, amount, tax_rate, tax_excluded_amount,
+      discount_value, discount_unit, user_id
     ) VALUES (
       new_journal_id,
       (v_debit.value->>'element_type')::INT,
@@ -164,6 +186,8 @@ BEGIN
       (v_debit.value->>'amount')::INT,
       (v_debit.value->>'tax_rate')::INT,
       (v_debit.value->>'tax_excluded_amount')::INT,
+      (v_debit.value->>'discount_value')::INT,
+      v_debit.value->>'discount_unit',
       v_user_id
     )
     RETURNING id INTO v_debit_id;

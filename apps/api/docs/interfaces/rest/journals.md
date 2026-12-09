@@ -49,8 +49,11 @@ GET /journals
       "id": 15,
       "journal_date": "2026-10-27",
       "store_name": "フェザー・ステップ",
+      "subtotal_discount_value": null,
+      "subtotal_discount_unit": null,
+      "total_discount": null,
       "debits": [
-        { "element_type": 2, "account_id": 3, "account_name": "tcard", "asset_type": null, "item_name": "革靴", "amount": 14000, "tax_rate": null, "tax_excluded_amount": null, "shares": null, "tags": [] }
+        { "element_type": 2, "account_id": 3, "account_name": "tcard", "asset_type": null, "item_name": "革靴", "amount": 14000, "tax_rate": null, "tax_excluded_amount": null, "discount_value": null, "discount_unit": null, "shares": null, "tags": [] }
       ],
       "credits": [
         { "element_type": 1, "payment_method_type": 2, "account_id": 2, "account_name": "三菱UFJ銀行 用賀出張所", "amount": 14000, "shares": null }

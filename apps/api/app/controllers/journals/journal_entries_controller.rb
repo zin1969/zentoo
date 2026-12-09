@@ -70,6 +70,13 @@ module Journals
         next_token: next_token
       }, status: :unprocessable_content
 
+    rescue Journals::InsertJournalEntry::DiscountsOnlyForExpenseDebits
+      # 値引きは費用の明細にだけ、レシート全体の値引きは費用の明細のある仕訳にだけ付けられる
+      render json: {
+        error: "discounts_only_for_expense_debits",
+        next_token: next_token
+      }, status: :unprocessable_content
+
     rescue Journals::InsertJournalEntry::EarnedPointsMismatch
       # もらったポイント（ポイントの口座の借方）と収益の貸方の額が違う
       render json: {
@@ -130,6 +137,9 @@ module Journals
 
     rescue Journals::InsertJournalEntry::TaxOnlyForExpenseDebits
       render json: { error: "tax_only_for_expense_debits", next_token: next_token }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::DiscountsOnlyForExpenseDebits
+      render json: { error: "discounts_only_for_expense_debits", next_token: next_token }, status: :unprocessable_content
 
     rescue Journals::InsertJournalEntry::EarnedPointsMismatch
       render json: { error: "earned_points_mismatch", next_token: next_token }, status: :unprocessable_content

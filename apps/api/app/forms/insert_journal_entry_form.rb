@@ -33,9 +33,15 @@ class InsertJournalEntryForm
 
   attribute :date, :date
   attribute :store_name, :string
+  # お買い物登録で入れたレシート全体の値引き（M37）。小計から（税の前。円か %）と、合計から（税の後。円）。
+  # 修正・コピーで元の通りに開くための記録で、明細の amount は値引きのあと
+  attribute :subtotal_discount_value
+  attribute :subtotal_discount_unit
+  attribute :total_discount
 
   validates :date, presence: true
   validate :validate_nested_entries
+  validate :validate_discounts
 
   attr_reader :validated_data, :debits, :credits
 
@@ -77,6 +83,17 @@ class InsertJournalEntryForm
     raise ArgumentError, "Invalid JSON format"
   end
 
+  def validate_discounts
+    unless subtotal_discount_value.nil? && subtotal_discount_unit.nil?
+      message = DiscountValidation.error(subtotal_discount_value, subtotal_discount_unit)
+      errors.add(:subtotal_discount_value, message) if message
+    end
+
+    return if total_discount.nil? || (total_discount.is_a?(Integer) && total_discount >= 0)
+
+    errors.add(:total_discount, "must be a non-negative integer")
+  end
+
   # 子クラスたちのバリデーション結果を集約する
   def validate_nested_entries
     errors.add(:debits, "can't be blank") if debits.empty?
@@ -97,6 +114,9 @@ class InsertJournalEntryForm
     {
       date: date,
       store_name: store_name,
+      subtotal_discount_value: subtotal_discount_value,
+      subtotal_discount_unit: subtotal_discount_unit,
+      total_discount: total_discount,
       # 子オブジェクトから、型変換済みの値をハッシュとして取り出す
       debits: debits.map { |d| d.attributes.symbolize_keys },
       credits: credits.map { |c| c.attributes.symbolize_keys }
