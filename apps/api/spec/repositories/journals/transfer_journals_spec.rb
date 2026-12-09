@@ -80,7 +80,8 @@ RSpec.describe Journals::TransferJournals do
 
       it "shows up as a scheduled withdrawal in the bank account ledger" do
         rows = Reports::BankAccountLedger.new.list(
-          user_id: user.id, asset_account_id: bank.id, from: Date.new(2026, 11, 1), to: Date.new(2026, 11, 30)
+          user_id: user.id, asset_account_id: bank.id, from: Date.new(2026, 11, 1), to: Date.new(2026, 11, 30),
+          today: Date.new(2026, 11, 1)
         )
 
         expect(rows.last.to_h.slice(:row_type, :entry_date, :description, :withdrawal))

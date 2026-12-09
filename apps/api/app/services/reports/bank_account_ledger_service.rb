@@ -10,7 +10,7 @@ module Reports
     end
 
     # @param from [Date, nil] 省略すると先月の初め
-    # @param to [Date, nil] 省略すると、口座の最後の予定日（今月末より前なら今月末）
+    # @param to [Date, nil] 省略すると、口座の最後の予定日（来月末より前なら来月末。決まった収支の予定が来月末まで入る）
     def call(user:, asset_account_id:, from:, to:)
       account = user.asset_accounts.deposit.find_by(id: asset_account_id)
       raise AssetAccountNotFound unless account
@@ -19,7 +19,7 @@ module Reports
       from ||= today.prev_month.beginning_of_month
       to ||= default_to(user, account, today)
 
-      rows = @repository.list(user_id: user.id, asset_account_id: account.id, from: from, to: to)
+      rows = @repository.list(user_id: user.id, asset_account_id: account.id, from: from, to: to, today: today)
       purchases = original_purchases(user, rows)
 
       {
@@ -36,7 +36,7 @@ module Reports
     private
 
     def default_to(user, account, today)
-      [ today.end_of_month, @repository.last_entry_date(user_id: user.id, asset_account_id: account.id) ].compact.max
+      [ today.next_month.end_of_month, @repository.last_entry_date(user_id: user.id, asset_account_id: account.id) ].compact.max
     end
 
     def present(row, today, purchases)
@@ -47,8 +47,10 @@ module Reports
         deposit: row.deposit,
         withdrawal: row.withdrawal,
         balance: row.balance,
-        # 今日より後の行は、まだ引き落とされていない予定
-        scheduled: row.row_type != "carried_over" && row.entry_date > today,
+        # 今日より後の行は、まだ引き落とされていない予定。決まった収支の予定の行は、今日の分も予定
+        scheduled: row.row_type == "recurring" || (row.row_type != "carried_over" && row.entry_date > today),
+        # 決まった収支の予定の行の、決まった収支の ID（M40）。それ以外は nil
+        recurring_entry_id: row.recurring_entry_id,
         # カードの行は、まとめたカードと、元のお買い物の内訳
         card_account_id: row.card_account_id,
         journal_ids: row.journal_ids,

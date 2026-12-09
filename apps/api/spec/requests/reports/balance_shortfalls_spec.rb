@@ -100,6 +100,33 @@ RSpec.describe 'GET /balance-shortfalls', type: :request do
     expect(shortfalls_on(Time.zone.local(2026, 11, 5, 12))['shortfalls']).to eq([])
   end
 
+  context 'with recurring entries not registered yet (M40)' do
+    let!(:salary_account) { create(:revenue_account, :salary, :common) }
+    let!(:rent_account) { create(:expense_account, :common, name: '家賃') }
+
+    it 'counts a salary before the debit, so it does not warn' do
+      create(:recurring_entry, user: user, name: '給料', kind: 2, amount: 250_000, day_of_month: 25,
+                               debit_account_id: bank.id, credit_element_type: 4, credit_account_id: salary_account.id,
+                               start_date: Date.new(2026, 10, 1))
+      buy_with_card(date: '2026-10-05', amount: 12_000)
+
+      expect(shortfalls_on(Time.zone.local(2026, 10, 20, 12))['shortfalls']).to eq([])
+    end
+
+    it 'warns when a rent runs the balance short, with its name in the withdrawals' do
+      create(:recurring_entry, user: user, name: '家賃', amount: 85_000, day_of_month: 27,
+                               debit_account_id: rent_account.id, credit_account_id: bank.id,
+                               start_date: Date.new(2026, 10, 1))
+
+      body = shortfalls_on(Time.zone.local(2026, 10, 20, 12))
+
+      expect(body['shortfalls'].sole).to include(
+        'date' => '2026-10-27', 'balance' => -75_000, 'shortfall' => 75_000,
+        'withdrawals' => [ { 'row_type' => 'recurring', 'description' => '家賃', 'amount' => 85_000, 'card_account_id' => nil } ]
+      )
+    end
+  end
+
   it 'does not include the accounts of other users' do
     hanako = create(:user, name: 'hanako')
     hanako_bank = create(:asset_account, :mufg_yoga, user: hanako)

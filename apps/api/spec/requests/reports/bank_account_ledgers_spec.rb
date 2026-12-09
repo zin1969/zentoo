@@ -81,12 +81,13 @@ RSpec.describe 'GET /bank-account-ledgers/:id', type: :request do
     expect(body['entries'].last).to include('date' => '2026-12-28', 'scheduled' => true)
   end
 
-  it 'defaults to the end of this month when there is nothing scheduled after it' do
+  it 'defaults to the end of next month when there is nothing scheduled after it' do
     travel_to Time.zone.local(2026, 10, 20, 12) do
       get "/bank-account-ledgers/#{bank.id}", headers: headers
     end
 
-    expect(body).to include('from' => '2026-09-01', 'to' => '2026-10-31')
+    # 決まった収支の予定（M40）が来月末まで入るように、来月末まで
+    expect(body).to include('from' => '2026-09-01', 'to' => '2026-11-30')
   end
 
   it "returns 404 for a cash account or another user's account" do

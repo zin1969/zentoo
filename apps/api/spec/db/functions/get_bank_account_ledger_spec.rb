@@ -51,9 +51,10 @@ RSpec.describe "get_bank_account_ledger" do
   end
 
   # DB 関数の RAISE でテスト全体のトランザクションが中断されないよう、savepoint の中で呼ぶ
-  def ledger(from:, to:, account: bank, owner: user)
+  # today は決まった収支の予定（M40）の起点。決まった収支の無いテストでは結果に影響しない
+  def ledger(from:, to:, account: bank, owner: user, today: from)
     ActiveRecord::Base.transaction(requires_new: true) do
-      repository.list(user_id: owner.id, asset_account_id: account.id, from: from, to: to)
+      repository.list(user_id: owner.id, asset_account_id: account.id, from: from, to: to, today: today)
     end
   end
 

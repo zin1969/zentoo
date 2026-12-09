@@ -161,6 +161,7 @@ bank-account-ledger:
     summary: 預金口座の通帳
     description: |
       認証済みユーザーの預金口座の、期間内の出入金を、銀行の通帳のように日付順で返す。未来の引き落とし予定も含む。
+      決まった収支でまだ登録していない今日以降の回も、予定の行（`row_type` = `recurring`）として入れる（M40）。
       1 行目は繰越（期間の初日の前日までの残高）で、各行の残高は繰越から積み上げる。
       カードの引き落としは、同じ日・同じカードの分を 1 行にまとめ、元のお買い物の内訳（`items`）を付ける。
       内部で PostgreSQL 関数 `get_bank_account_ledger` を呼び出す。
@@ -184,7 +185,7 @@ bank-account-ledger:
           format: date
       - name: to
         in: query
-        description: 期間の終了日（この日を含む）。省略すると、口座の最後の予定日（今月末より前なら今月末）。`from` より前は指定できない
+        description: 期間の終了日（この日を含む）。省略すると、口座の最後の予定日（来月末より前なら来月末）。`from` より前は指定できない
         schema:
           type: string
           format: date
@@ -219,10 +220,10 @@ balance-shortfalls:
     tags: [reports]
     summary: 預金口座の残高不足
     description: |
-      認証済みユーザーの預金口座ごとに、今日（日本時間）から口座の最後の予定日までで、
+      認証済みユーザーの預金口座ごとに、今日（日本時間）から「口座の最後の予定日」と「来月末」の遅いほうまでで、
       1 日の終わりの残高が最初にマイナスになる日を返す（M38）。昨日までの残高がすでにマイナスなら今日。
-      残高は通帳と同じく、PostgreSQL 関数 `get_bank_account_ledger` で登録してある仕訳から積み上げる
-      （決まった収支でまだ登録していない予定は入らない）。足りなくなる口座が無ければ `shortfalls` は空配列。
+      残高は通帳と同じく、PostgreSQL 関数 `get_bank_account_ledger` で、登録してある仕訳と、
+      決まった収支でまだ登録していない今日以降の予定（M40）から積み上げる。足りなくなる口座が無ければ `shortfalls` は空配列。
       参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
     operationId: getBalanceShortfalls
     security:

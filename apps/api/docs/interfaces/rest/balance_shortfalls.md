@@ -25,10 +25,10 @@ GET /balance-shortfalls
 パラメータは無い。
 
 ## 計算のしかた
-- 預金口座ごとに、[通帳](bank_account_ledgers.md)と同じ DB 関数 `get_bank_account_ledger` で、今日（日本時間）から口座の最後の予定日までの残高を積み上げる
+- 預金口座ごとに、[通帳](bank_account_ledgers.md)と同じ DB 関数 `get_bank_account_ledger` で、今日（日本時間）から「口座の最後の予定日」と「来月末」の遅いほうまでの残高を積み上げる
 - 1 日の終わりの残高が最初にマイナスになる日を、その口座の不足として返す。同じ日の入金で足りれば不足にしない
 - 昨日までの残高がすでにマイナスなら、今日として返す。今日より前に足りなくなって、もう戻っている不足は返さない
-- 登録してある仕訳だけで計算する。[決まった収支](recurring_entries.md)でまだ登録していない予定（給料・家賃など）は入らない
+- 登録してある仕訳と、[決まった収支](recurring_entries.md)でまだ登録していない今日以降の予定（給料・家賃など。M40）で計算する。予定の金額は決まった収支の目安の額
 - 足りなくなる口座が無ければ、`shortfalls` は空配列
 - `shortfalls` は日付の早い順（同じ日は口座の ID 順）
 
@@ -60,7 +60,7 @@ GET /balance-shortfalls
 | `date` | 1 日の終わりの残高が最初にマイナスになる日 |
 | `balance` | その日の終わりの残高（マイナス） |
 | `shortfall` | 足りない額（`-balance`） |
-| `withdrawals` | その日の出金。`row_type` は通帳と同じ（`card_payment` は同じカードの引き落としのまとめ、`journal` は 1 つの仕訳）。`description` は摘要（カードの名前か、明細の項目名・店舗名）。`card_account_id` はカードの行のカード（負債科目）の ID、それ以外は `null`。昨日までにマイナスになっていて、今日の出金が無いときは空 |
+| `withdrawals` | その日の出金。`row_type` は通帳と同じ（`card_payment` は同じカードの引き落としのまとめ、`journal` は 1 つの仕訳、`recurring` は決まった収支の予定）。`description` は摘要（カードの名前か、明細の項目名・店舗名）。`card_account_id` はカードの行のカード（負債科目）の ID、それ以外は `null`。昨日までにマイナスになっていて、今日の出金が無いときは空 |
 
 ### Authorization Error (401 Unauthorized)
 

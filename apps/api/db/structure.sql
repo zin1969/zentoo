@@ -1216,10 +1216,10 @@ $$;
 
 
 --
--- Name: get_bank_account_ledger(integer, integer, date, date); Type: FUNCTION; Schema: public; Owner: -
+-- Name: get_bank_account_ledger(integer, integer, date, date, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.get_bank_account_ledger(user_id integer, asset_account_id integer, from_date date, to_date date) RETURNS TABLE(row_type text, entry_date date, card_account_id bigint, description text, deposit bigint, withdrawal bigint, balance bigint, journal_ids bigint[])
+CREATE FUNCTION public.get_bank_account_ledger(user_id integer, asset_account_id integer, from_date date, to_date date, today date) RETURNS TABLE(row_type text, entry_date date, card_account_id bigint, description text, deposit bigint, withdrawal bigint, balance bigint, journal_ids bigint[], recurring_entry_id bigint)
     LANGUAGE plpgsql
     AS $$
 DECLARE
@@ -1230,6 +1230,7 @@ DECLARE
   ROW_CARRIED_OVER CONSTANT TEXT := 'carried_over';
   ROW_JOURNAL CONSTANT TEXT := 'journal';
   ROW_CARD_PAYMENT CONSTANT TEXT := 'card_payment';
+  ROW_RECURRING CONSTANT TEXT := 'recurring';
 BEGIN
   -- 通帳を見られるのは本人の預金口座だけ。他ユーザーの口座、預金ではない口座は区別しない
   IF NOT EXISTS (
@@ -1261,6 +1262,14 @@ BEGIN
          AND j.journal_dt < from_date
          AND c.element_type = ELEMENT_ASSETS
          AND c.account_id = get_bank_account_ledger.asset_account_id
+      UNION ALL
+      -- 決まった収支の予定（M40）のうち、期間の初日より前の分（期間を今日より先から見るとき）
+      SELECT r.deposit, r.withdrawal
+        FROM get_recurring_account_movements(
+          get_bank_account_ledger.user_id, get_bank_account_ledger.asset_account_id,
+          get_bank_account_ledger.today, to_date
+        ) r
+       WHERE r.movement_date < from_date
     ) mv;
 
   RETURN QUERY
@@ -1306,27 +1315,49 @@ BEGIN
            SUM(t.mv_withdrawal)::BIGINT AS g_withdrawal,
            MIN(t.mv_journal_id) AS g_first_id,
            -- カードの行は元のお買い物の仕訳、それ以外はその仕訳
-           ARRAY_AGG(COALESCE(t.mv_original_id, t.mv_journal_id)::BIGINT ORDER BY t.mv_journal_id) AS g_journal_ids
+           ARRAY_AGG(COALESCE(t.mv_original_id, t.mv_journal_id)::BIGINT ORDER BY t.mv_journal_id) AS g_journal_ids,
+           NULL::BIGINT AS g_recurring_entry_id,
+           0 AS g_kind
       FROM tagged t
       LEFT JOIN liability_accounts la ON la.id = t.mv_card_id
      GROUP BY t.mv_date, t.mv_card_id, CASE WHEN t.mv_card_id IS NULL THEN t.mv_journal_id END
+    UNION ALL
+    -- 決まった収支の予定（M40）。まだ登録していない今日以降の回を、1 回 1 行で入れる（同じ日は登録済みの行の後）。
+    -- カード払いの予定は、カードの名前を添える
+    SELECT ROW_RECURRING,
+           r.movement_date,
+           r.card_account_id,
+           CASE WHEN la.name IS NULL THEN r.description ELSE r.description || '（' || la.name || '）' END,
+           r.deposit,
+           r.withdrawal,
+           r.recurring_entry_id,
+           ARRAY[]::BIGINT[],
+           r.recurring_entry_id,
+           1
+      FROM get_recurring_account_movements(
+        get_bank_account_ledger.user_id, get_bank_account_ledger.asset_account_id,
+        get_bank_account_ledger.today, to_date
+      ) r
+      LEFT JOIN liability_accounts la ON la.id = r.card_account_id
+     WHERE r.movement_date >= from_date
   )
   -- 1 行目は繰越。続けて日付順（同じ日は仕訳の登録順）に、残高を積み上げる
   SELECT r.r_row_type, r.r_date, r.r_card_id, r.r_description, r.r_deposit, r.r_withdrawal, r.r_balance,
-         r.r_journal_ids
+         r.r_journal_ids, r.r_recurring_entry_id
     FROM (
       SELECT ROW_CARRIED_OVER AS r_row_type, from_date - 1 AS r_date, NULL::BIGINT AS r_card_id,
              '繰越'::TEXT AS r_description, 0::BIGINT AS r_deposit, 0::BIGINT AS r_withdrawal,
-             v_carried_over AS r_balance, ARRAY[]::BIGINT[] AS r_journal_ids,
-             0 AS r_order, 0::BIGINT AS r_first_id
+             v_carried_over AS r_balance, ARRAY[]::BIGINT[] AS r_journal_ids, NULL::BIGINT AS r_recurring_entry_id,
+             0 AS r_order, 0 AS r_kind, 0::BIGINT AS r_first_id
       UNION ALL
       SELECT g.g_row_type, g.g_date, g.g_card_id, g.g_description, g.g_deposit, g.g_withdrawal,
-             (v_carried_over + SUM(g.g_deposit - g.g_withdrawal) OVER (ORDER BY g.g_date, g.g_first_id))::BIGINT,
-             g.g_journal_ids,
-             1, g.g_first_id::BIGINT
+             (v_carried_over + SUM(g.g_deposit - g.g_withdrawal)
+               OVER (ORDER BY g.g_date, g.g_kind, g.g_first_id))::BIGINT,
+             g.g_journal_ids, g.g_recurring_entry_id,
+             1, g.g_kind, g.g_first_id::BIGINT
         FROM grouped g
     ) r
-   ORDER BY r.r_order, r.r_date, r.r_first_id;
+   ORDER BY r.r_order, r.r_date, r.r_kind, r.r_first_id;
 END;
 $$;
 
@@ -1783,6 +1814,68 @@ BEGIN
           AND o.scheduled_date = d.d_date
      )
    ORDER BY d.d_date, re.id;
+END;
+$$;
+
+
+--
+-- Name: get_recurring_account_movements(integer, integer, date, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_recurring_account_movements(user_id integer, asset_account_id integer, today date, to_date date) RETURNS TABLE(movement_date date, recurring_entry_id bigint, card_account_id bigint, description text, deposit bigint, withdrawal bigint)
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  ELEMENT_ASSETS CONSTANT INT := 1;
+  ELEMENT_LIABILITIES CONSTANT INT := 2;
+  KIND_INCOME CONSTANT INT := 2;
+  KIND_TRANSFER CONSTANT INT := 3;
+BEGIN
+  -- 決まった収支（M13・M17）で、まだ登録も飛ばしもしていない今日以降の回が、口座をどう動かすか（M40）。
+  -- 通帳と残高不足の警告で、予定として残高に入れるために使う。今日より前の取り残しは入れない。
+  -- 支出・振替の貸方がこの口座なら出金、収入・振替の借方がこの口座なら入金。
+  -- 貸方がクレジットカードなら、カードの締日・支払日から引き落とし日を出し、カードの引き落とし口座の出金にする
+  -- （登録したときに作られる引き落とし仕訳と同じ日）
+  RETURN QUERY
+  WITH pending AS (
+    SELECT re.*, d.d_date AS scheduled_date
+      FROM recurring_entries re
+     CROSS JOIN LATERAL get_recurring_dates(
+       re.interval_unit, re.interval_count, re.day_of_month, re.weekday,
+       re.start_date, re.end_date, get_recurring_account_movements.today, get_recurring_account_movements.to_date
+     ) AS d(d_date)
+     WHERE re.user_id = get_recurring_account_movements.user_id
+       AND NOT EXISTS (
+         SELECT 1
+           FROM recurring_entry_occurrences o
+          WHERE o.recurring_entry_id = re.id
+            AND o.scheduled_date = d.d_date
+       )
+  )
+  -- 口座から出る（支出・振替の貸方がこの口座）
+  SELECT p.scheduled_date, p.id, NULL::BIGINT, p.name, 0::BIGINT, p.amount::BIGINT
+    FROM pending p
+   WHERE p.credit_element_type = ELEMENT_ASSETS
+     AND p.credit_account_id = get_recurring_account_movements.asset_account_id
+  UNION ALL
+  -- 口座に入る（収入・振替の借方がこの口座）。支出の借方は費用科目なので見ない
+  SELECT p.scheduled_date, p.id, NULL::BIGINT, p.name, p.amount::BIGINT, 0::BIGINT
+    FROM pending p
+   WHERE p.kind IN (KIND_INCOME, KIND_TRANSFER)
+     AND p.debit_account_id = get_recurring_account_movements.asset_account_id
+  UNION ALL
+  -- カード払い: 引き落とし日に、カードの引き落とし口座から出る
+  SELECT pay.payment_date, p.id, p.credit_account_id::BIGINT, p.name, 0::BIGINT, p.amount::BIGINT
+    FROM pending p
+    JOIN credit_cards cc
+      ON cc.liability_account_id = p.credit_account_id
+     AND cc.user_id = p.user_id
+   CROSS JOIN LATERAL (
+     SELECT get_payment_date(cc.cutoff_day, cc.payment_day, p.scheduled_date) AS payment_date
+   ) pay
+   WHERE p.credit_element_type = ELEMENT_LIABILITIES
+     AND cc.bank_account_id = get_recurring_account_movements.asset_account_id
+     AND pay.payment_date <= get_recurring_account_movements.to_date;
 END;
 $$;
 
@@ -4581,6 +4674,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261209140000'),
 ('20261209130000'),
 ('20261209120000'),
 ('20261208130000'),

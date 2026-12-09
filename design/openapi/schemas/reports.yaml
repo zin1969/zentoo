@@ -212,12 +212,13 @@ LedgerEntry:
     - scheduled
     - card_account_id
     - journal_ids
+    - recurring_entry_id
     - items
   properties:
     row_type:
       type: string
-      enum: [carried_over, journal, card_payment]
-      description: carried_over = 繰越（1 行目）、journal = 1 つの仕訳、card_payment = 同じ日・同じカードの引き落としのまとめ
+      enum: [carried_over, journal, card_payment, recurring]
+      description: carried_over = 繰越（1 行目）、journal = 1 つの仕訳、card_payment = 同じ日・同じカードの引き落としのまとめ、recurring = 決まった収支でまだ登録していない今日以降の予定（M40）
     date:
       type: string
       format: date
@@ -236,15 +237,18 @@ LedgerEntry:
       description: この行のあとの残高。マイナスは残高の不足
     scheduled:
       type: boolean
-      description: 今日（日本時間）より後の、まだ引き落とされていない予定
+      description: 今日（日本時間）より後の、まだ引き落とされていない予定。決まった収支の予定の行は今日の分も true
     card_account_id:
       type: [integer, 'null']
-      description: カードの行の、カード（負債科目）の ID。それ以外は null
+      description: カードの行と、カード払いの決まった収支の予定の行の、カード（負債科目）の ID。それ以外は null
+    recurring_entry_id:
+      type: [integer, 'null']
+      description: 決まった収支の予定の行の、決まった収支の ID。それ以外は null
     journal_ids:
       type: array
       items:
         type: integer
-      description: カードの行は元のお買い物の仕訳の ID、仕訳の行はその仕訳の ID、繰越は空
+      description: カードの行は元のお買い物の仕訳の ID、仕訳の行はその仕訳の ID、繰越と予定の行は空
     items:
       type: array
       items:
@@ -320,8 +324,8 @@ BalanceShortfalls:
               properties:
                 row_type:
                   type: string
-                  enum: [journal, card_payment]
-                  description: card_payment は同じ日・同じカードの引き落としのまとめ
+                  enum: [journal, card_payment, recurring]
+                  description: card_payment は同じ日・同じカードの引き落としのまとめ、recurring は決まった収支の予定（M40）
                 description:
                   type: [string, 'null']
                   description: 摘要（カードの名前か、明細の項目名・店舗名）

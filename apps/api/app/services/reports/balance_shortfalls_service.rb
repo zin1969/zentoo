@@ -2,9 +2,8 @@
 
 module Reports
   # 預金口座の残高が、引き落とし（などの予定）で足りなくなる日（M38）。
-  # 通帳（get_bank_account_ledger）と同じく、登録してある仕訳の日付順に残高を積み上げて、
-  # 今日から口座の最後の予定日までで、1 日の終わりの残高が最初にマイナスになる日を口座ごとに探す。
-  # 定期の収支・振替でまだ登録していない予定（給料など）は入らない
+  # 通帳（get_bank_account_ledger）と同じく、登録してある仕訳と決まった収支の予定（M40）の日付順に残高を積み上げて、
+  # 今日から「口座の最後の予定日」と「来月末」の遅いほうまでで、1 日の終わりの残高が最初にマイナスになる日を口座ごとに探す
   class BalanceShortfallsService
     def initialize(repository: BankAccountLedger.new)
       @repository = repository
@@ -22,8 +21,8 @@ module Reports
     # 口座の不足。足りていれば nil
     def shortfall_of(user, account, today)
       last_date = @repository.last_entry_date(user_id: user.id, asset_account_id: account.id)
-      to = [ today, last_date ].compact.max
-      rows = @repository.list(user_id: user.id, asset_account_id: account.id, from: today, to: to)
+      to = [ today.next_month.end_of_month, last_date ].compact.max
+      rows = @repository.list(user_id: user.id, asset_account_id: account.id, from: today, to: to, today: today)
 
       date, balance = first_negative_day(rows, today)
       return nil unless date
@@ -51,6 +50,7 @@ module Reports
 
     def present_withdrawal(row)
       {
+        # journal・card_payment・recurring（決まった収支の予定。M40）
         row_type: row.row_type,
         description: row.description,
         amount: row.withdrawal,
