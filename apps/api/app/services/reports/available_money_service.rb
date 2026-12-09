@@ -3,7 +3,8 @@
 module Reports
   # 次の給料日まで、本当に使えるお金（M41）。
   # 使えるお金 = すぐ使えるお金（現金・預金・電子マネー）− 未払いのカード − 期間の終わりまでの決まった支払い。
-  # 期間は今日から次の給料日の前日まで（給料日が分からなければ月末まで）
+  # 期間は今日から次の給料日の前日まで（給料日が分からなければ月末まで）。
+  # 前の給料日から昨日までの使うペースと、そのペースで使えるお金が無くなる日も返す（M42）
   class AvailableMoneyService
     ELEMENT_ASSETS = 1
     ELEMENT_LIABILITIES = 2
@@ -11,10 +12,15 @@ module Reports
     KIND_INCOME = 2
     # すぐ払いに使える口座の種別。証券・投資・立替金・ポイントは入れない
     SPENDABLE_TYPES = %w[cash deposit e_money].freeze
+    # ペースは、前の給料日から昨日までがこの日数に満たないと出さない（少ない日数だと外れやすい）
+    PACE_MIN_DAYS = 3
 
-    def initialize(balances: AccountBalances.new, occurrences: PendingRecurringOccurrences.new)
+    def initialize(
+      balances: AccountBalances.new, occurrences: PendingRecurringOccurrences.new, spending: SpendingPace.new
+    )
       @balances = balances
       @occurrences = occurrences
+      @spending = spending
     end
 
     def call(user:, today: Date.current)
@@ -50,11 +56,49 @@ module Reports
         per_day: available.negative? ? nil : available / days,
         spendable: { total: spendable_total, accounts: spendable_rows },
         cards: { total: cards_total, accounts: card_rows },
-        recurring: { total: recurring_total, items: recurring_rows }
+        recurring: { total: recurring_total, items: recurring_rows },
+        pace: pace(user, entries, spendable, today, end_date, available)
       }
     end
 
     private
+
+    # 前の給料日から昨日までの、1 日あたりの支出と、そのペースで使えるお金が無くなる日（M42）。
+    # 日数が足りないか、支出が無ければ nil
+    def pace(user, entries, spendable, today, end_date, available)
+      start_date = previous_payday(entries, spendable, today) || today.beginning_of_month
+      days = (today - start_date).to_i
+      return nil if days < PACE_MIN_DAYS
+
+      spent = @spending.expenses_total(user_id: user.id, from: start_date, to: today - 1)
+      return nil unless spent.positive?
+
+      per_day = spent / days
+      {
+        start_date: start_date,
+        days: days,
+        spent: spent,
+        per_day: per_day,
+        # このペースで使うと、使えるお金が無くなる日。期間の終わりまで持つか、すでに足りなければ nil
+        run_out_date: run_out_date(available, per_day, today, end_date)
+      }
+    end
+
+    def run_out_date(available, per_day, today, end_date)
+      return nil if available.negative? || per_day.zero?
+
+      date = today + (available / per_day)
+      date <= end_date ? date : nil
+    end
+
+    # 前の給料日: 決まった収支の「収入」で、すぐ使えるお金に入るものの、今日以前の最後の予定日。
+    # 登録したかどうかは問わない。2 ヶ月前までに無ければ nil
+    def previous_payday(entries, spendable, today)
+      spendable_ids = spendable.map(&:id)
+      income_ids = entries.values.select { |e| e.kind == KIND_INCOME && spendable_ids.include?(e.debit_account_id) }.map(&:id)
+
+      @spending.last_scheduled_date(recurring_entry_ids: income_ids, from: today << 2, to: today)
+    end
 
     def balance_of(balances, element_type, account_id)
       balances[[ element_type, account_id ]]&.balance.to_i

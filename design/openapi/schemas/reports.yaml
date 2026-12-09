@@ -337,7 +337,7 @@ BalanceShortfalls:
 
 AvailableMoney:
   type: object
-  required: [today, payday, end_date, days, available, per_day, spendable, cards, recurring]
+  required: [today, payday, end_date, days, available, per_day, spendable, cards, recurring, pace]
   properties:
     today:
       type: string
@@ -433,3 +433,25 @@ AvailableMoney:
               card:
                 type: boolean
                 description: カード払いの回
+    pace:
+      type: [object, 'null']
+      required: [start_date, days, spent, per_day, run_out_date]
+      description: 使うペース（M42）。前の給料日（無ければ今月の 1 日）から昨日までが 3 日未満か、支出が無ければ null
+      properties:
+        start_date:
+          type: string
+          format: date
+          description: 期間の初め（前の給料日か今月の 1 日）
+        days:
+          type: integer
+          description: 期間の初めから昨日までの日数
+        spent:
+          type: integer
+          description: その間の支出（決まった収支から登録した仕訳は入れない）
+        per_day:
+          type: integer
+          description: 1 日あたりの支出（円未満は切り捨て）
+        run_out_date:
+          type: [string, 'null']
+          format: date
+          description: このペースで使えるお金が無くなる日。給料日まで持つか、すでに足りなければ null

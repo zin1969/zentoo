@@ -139,6 +139,73 @@ RSpec.describe 'GET /available-money', type: :request do
     expect(body).to include('available' => -21_000, 'per_day' => nil)
   end
 
+  # 使うペース（M42）
+  context 'with the spending pace' do
+    # 9 月から毎月 25 日の給料。10/20 の前の給料日は 9/25、次は 10/25
+    before do
+      recurring(name: '給料', amount: 250_000, day: 25, kind: 2, debit_account_id: bank.id,
+                credit_element_type: 4, credit_account_id: salary_account.id).update!(start_date: Date.new(2026, 9, 1))
+
+      # 決まった収支から登録した家賃はペースに入れない
+      rent_entry = rent
+      journal_id = pay_from_bank(date: '2026-10-10', account: rent_account, amount: 30_000)
+      RecurringEntryOccurrence.create!(recurring_entry: rent_entry, scheduled_date: Date.new(2026, 9, 27), journal_id: journal_id)
+    end
+
+    def pay_from_bank(date:, amount:, account: food)
+      Journals::InsertJournalEntry.new.insert_journal_entry!(
+        journal_data: {
+          date: date, user_id: user.id, store_name: 'お店',
+          debits: [ { element_type: 5, account_id: account.id, item_name: '支払い', amount: amount } ],
+          credits: [ { element_type: 1, payment_method_type: 2, account_id: bank.id, amount: amount } ]
+        }
+      )
+    end
+
+    it 'returns the pace since the last payday, and the day the money runs out' do
+      pay_from_bank(date: '2026-10-19', amount: 62_000)
+      # 今日の分は、ペースに入れない
+      pay_from_bank(date: '2026-10-20', amount: 1_000)
+
+      body = available_on(Time.zone.local(2026, 10, 20, 12))
+
+      # 使えるお金: 5,000 + (100,000 − 30,000 − 62,000 − 1,000) + 2,000 − カード 8,000 = 6,000
+      # ペース: (カード 8,000 + 62,000) ÷ 9/25〜10/19 の 25 日 = 2,800。6,000 ÷ 2,800 = 2 日で、10/22 に無くなる
+      expect(body).to include('available' => 6_000, 'end_date' => '2026-10-24')
+      expect(body['pace']).to eq(
+        'start_date' => '2026-09-25', 'days' => 25, 'spent' => 70_000, 'per_day' => 2_800, 'run_out_date' => '2026-10-22'
+      )
+    end
+
+    it 'returns no run-out date when the money lasts until the payday' do
+      body = available_on(Time.zone.local(2026, 10, 20, 12))
+
+      expect(body['pace']).to include('spent' => 8_000, 'per_day' => 320, 'run_out_date' => nil)
+    end
+
+    it 'returns no pace for the first days after the payday' do
+      expect(available_on(Time.zone.local(2026, 9, 27, 12))['pace']).to be_nil
+    end
+
+    it 'returns no run-out date when the money is already short' do
+      pay_from_bank(date: '2026-10-19', amount: 90_000)
+
+      body = available_on(Time.zone.local(2026, 10, 20, 12))
+
+      expect(body['available']).to be_negative
+      expect(body['pace']).to include('run_out_date' => nil)
+    end
+  end
+
+  it 'counts the pace from the first day of the month without a salary' do
+    body = available_on(Time.zone.local(2026, 10, 20, 12))
+
+    # 10/1〜10/19 の 19 日でカード 8,000
+    expect(body['pace']).to eq(
+      'start_date' => '2026-10-01', 'days' => 19, 'spent' => 8_000, 'per_day' => 421, 'run_out_date' => nil
+    )
+  end
+
   it 'does not include the accounts of other users' do
     hanako = create(:user, name: 'hanako')
     create(:asset_account, :mizuho_tamagawa, user: hanako)

@@ -1,6 +1,6 @@
 # 使えるお金 API
 
-認証済みユーザーが、次の給料日まで本当に使えるお金を取得する REST API（M41）。ホームと残高の画面に使う
+認証済みユーザーが、次の給料日まで本当に使えるお金と、使うペース（M42）を取得する REST API（M41）。ホームと残高の画面に使う
 
 ---
 
@@ -38,6 +38,14 @@ GET /available-money
   - 金額は決まった収支の目安の額
 - 1 日あたり = 使えるお金 ÷ 期間の日数（今日を含む）。円未満は切り捨て。使えるお金がマイナスなら `null`
 
+### 使うペース（M42）
+- 期間の初め: 前の給料日（決まった収支の収入で、借方がすぐ使えるお金の口座のものの、今日以前の最後の予定日。登録したかどうかは問わない。2 ヶ月前まで見る）。無ければ今月の 1 日
+- ペース = 期間の初めから昨日までの支出 ÷ その日数。円未満は切り捨て。今日は途中なので入れない
+  - 支出: 本人の費用の明細（借方が費用科目）の合計。カード払いも使った日で数える
+  - 決まった収支から登録した仕訳（`recurring_entry_occurrences` に `journal_id` があるもの）は入れない（決まった支払いは使えるお金ですでに引いている）
+- 無くなる日 = 今日 + (使えるお金 ÷ ペース の切り捨て)。期間の終わりより後なら `null`（給料日まで持つ）。使えるお金がすでにマイナスなら `null`
+- 期間の初めから昨日までが 3 日未満か、支出が無ければ、`pace` は `null`
+
 ## Response
 
 ### Success (200 OK)
@@ -68,6 +76,13 @@ GET /available-money
       { "recurring_entry_id": 5, "name": "Netflix", "date": "2026-10-22", "deposit": 0, "withdrawal": 1500, "card": true },
       { "recurring_entry_id": 6, "name": "積立", "date": "2026-10-23", "deposit": 0, "withdrawal": 10000, "card": false }
     ]
+  },
+  "pace": {
+    "start_date": "2026-09-25",
+    "days": 25,
+    "spent": 70000,
+    "per_day": 2800,
+    "run_out_date": null
   }
 }
 ```
@@ -83,6 +98,7 @@ GET /available-money
 | `spendable` | すぐ使えるお金。`accounts` は口座ごとの期間の終わりの残高（ID 順）。`asset_type` は `cash`・`deposit`・`e_money` |
 | `cards` | 未払いのカード。`accounts` はカード（負債科目）ごとの期間の終わりの残高 |
 | `recurring` | 決まった支払い。`total` は出金 − 入金。`items` は予定日の順で、`card` はカード払いの回 |
+| `pace` | 使うペース（M42）。`start_date` は期間の初め（前の給料日か今月の 1 日）、`days` は期間の初めから昨日までの日数、`spent` はその支出、`per_day` は 1 日あたり、`run_out_date` はこのペースで使えるお金が無くなる日（給料日まで持つか、すでに足りなければ `null`）。出せないときは `null` |
 
 ### Authorization Error (401 Unauthorized)
 
