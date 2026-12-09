@@ -2,7 +2,7 @@ import Link from "next/link";
 import AppShell from "./components/AppShell";
 import AvailableMoneyCard from "./components/AvailableMoneyCard";
 import BalanceShortfallWarning from "./components/BalanceShortfallWarning";
-import { MENU } from "./components/menu";
+import { MENU_SECTIONS } from "./components/menu";
 
 export default function Home() {
   return (
@@ -11,20 +11,25 @@ export default function Home() {
       <BalanceShortfallWarning />
       {/* 次の給料日まで、本当に使えるお金（M41） */}
       <AvailableMoneyCard />
-      <nav>
-        <ul className="grid gap-3 lg:grid-cols-2">
-          {MENU.map((item) => (
-            <li key={item.href}>
-              <Link
-                href={item.href}
-                className="flex h-full flex-col gap-0.5 rounded-xl border border-black/10 bg-white px-4 py-3 shadow-sm transition-colors hover:border-blue-500 dark:border-white/10 dark:bg-black/20"
-              >
-                <span className="text-base font-medium text-foreground">{item.title}</span>
-                <span className="text-sm text-black/60 dark:text-white/60">{item.description}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      <nav className="flex flex-col gap-6">
+        {MENU_SECTIONS.map((section) => (
+          <section key={section.title} className="flex flex-col gap-3">
+            <h2 className="text-sm font-semibold text-black/60 dark:text-white/60">{section.title}</h2>
+            <ul className="grid gap-3 lg:grid-cols-2">
+              {section.items.map((item) => (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    className="flex h-full flex-col gap-0.5 rounded-xl border border-black/10 bg-white px-4 py-3 shadow-sm transition-colors hover:border-blue-500 dark:border-white/10 dark:bg-black/20"
+                  >
+                    <span className="text-base font-medium text-foreground">{item.title}</span>
+                    <span className="text-sm text-black/60 dark:text-white/60">{item.description}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </nav>
     </AppShell>
   );

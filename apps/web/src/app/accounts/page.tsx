@@ -1,33 +1,19 @@
-import AppShell from "../components/AppShell";
-import AccountsTabs, { isAccountTab } from "./components/AccountsTabs";
-import AssetAccountsSection from "./components/AssetAccountsSection";
-import CreditCardsSection from "./components/CreditCardsSection";
-import TagsSection from "./components/TagsSection";
-import TwoLevelAccountsSection from "./components/TwoLevelAccountsSection";
+import { redirect } from "next/navigation";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-// スマホ: 上のタブ（?tab=asset・card・expense・revenue・tag）で 1 つの欄だけを出す（M43）。無いか不正なら口座。
-// PC: 左に口座・カード・タグ、右に費用科目・収益科目を並べる（M32。縦に長くならないように）
-export default async function Page({ searchParams }: { searchParams: SearchParams }) {
-  const params = await searchParams;
-  const tab = typeof params.tab === "string" && isAccountTab(params.tab) ? params.tab : "asset";
+// 古い /accounts?tab=（M43）の転送先。無いか不正なら口座
+const REDIRECTS = new Map<string, string>([
+  ["card", "/accounts/cards"],
+  ["expense", "/accounts/categories"],
+  ["revenue", "/accounts/categories?tab=revenue"],
+  ["tag", "/accounts/tags"]
+]);
 
-  return (
-    <AppShell width="wide">
-      <h1 className="text-xl font-semibold text-foreground">口座・カード・科目・タグの管理</h1>
-      {/* key: 別のタブの URL（リンク）で開き直したときに、選んだタブを替える */}
-      <AccountsTabs
-        key={tab}
-        initialTab={tab}
-        sections={{
-          asset: <AssetAccountsSection />,
-          card: <CreditCardsSection />,
-          expense: <TwoLevelAccountsSection kind="expense" />,
-          revenue: <TwoLevelAccountsSection kind="revenue" />,
-          tag: <TagsSection />
-        }}
-      />
-    </AppShell>
-  );
+// 管理画面は、口座・カード・科目・タグの 4 つの画面に分けた（M45）。
+// 古い /accounts のブックマーク・リンクは、それぞれの画面へ転送する
+export default async function Page({ searchParams }: { searchParams: SearchParams }) {
+  const { tab } = await searchParams;
+
+  redirect((typeof tab === "string" && REDIRECTS.get(tab)) || "/accounts/assets");
 }
