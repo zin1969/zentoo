@@ -1,5 +1,6 @@
 import Link from "next/link";
 import AppShell from "./components/AppShell";
+import AvailableMoneyCard from "./components/AvailableMoneyCard";
 import BalanceShortfallWarning from "./components/BalanceShortfallWarning";
 import { MENU } from "./components/menu";
 
@@ -8,6 +9,8 @@ export default function Home() {
     <AppShell headerLeft={<h1 className="text-xl font-semibold text-foreground">Zentoo</h1>}>
       {/* 引き落としで預金口座の残高が足りなくなるときだけ出る（M38） */}
       <BalanceShortfallWarning />
+      {/* 次の給料日まで、本当に使えるお金（M41） */}
+      <AvailableMoneyCard />
       <nav>
         <ul className="grid gap-3 lg:grid-cols-2">
           {MENU.map((item) => (

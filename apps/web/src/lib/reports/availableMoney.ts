@@ -1,0 +1,31 @@
+import { apiFetch } from "@/lib/api/apiFetch";
+
+export type AvailableMoney = {
+  today: string;
+  // 次の給料日。分からなければ null（期間は月末まで）
+  payday: string | null;
+  // 期間の終わり（給料日の前日か、今月末）と、今日を含む日数
+  end_date: string;
+  days: number;
+  // 使えるお金。マイナスは足りない額
+  available: number;
+  // 1 日あたり（円未満は切り捨て）。足りないときは null
+  per_day: number | null;
+  // すぐ使えるお金（現金・預金・電子マネー）の、期間の終わりの残高
+  spendable: {
+    total: number;
+    accounts: { id: number; name: string; asset_type: "cash" | "deposit" | "e_money"; balance: number }[];
+  };
+  // 未払いのカード
+  cards: { total: number; accounts: { id: number; name: string; balance: number }[] };
+  // まだ登録していない決まった収支のうち、すぐ使えるお金を動かすもの。total は出金 − 入金
+  recurring: {
+    total: number;
+    items: { recurring_entry_id: number; name: string; date: string; deposit: number; withdrawal: number; card: boolean }[];
+  };
+};
+
+// 次の給料日まで、本当に使えるお金（M41）
+export async function getAvailableMoney() {
+  return apiFetch<AvailableMoney>("/available-money");
+}
