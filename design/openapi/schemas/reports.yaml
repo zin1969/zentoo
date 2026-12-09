@@ -277,3 +277,56 @@ BankAccountLedger:
       type: array
       items:
         $ref: '#/LedgerEntry'
+
+BalanceShortfalls:
+  type: object
+  required: [today, shortfalls]
+  properties:
+    today:
+      type: string
+      format: date
+      description: 今日（日本時間）
+    shortfalls:
+      type: array
+      description: 足りなくなる預金口座（日付の早い順、同じ日は口座の ID 順）。無ければ空配列
+      items:
+        type: object
+        required: [account, date, balance, shortfall, withdrawals]
+        properties:
+          account:
+            type: object
+            required: [id, name]
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+          date:
+            type: string
+            format: date
+            description: 1 日の終わりの残高が最初にマイナスになる日
+          balance:
+            type: integer
+            description: その日の終わりの残高（マイナス）
+          shortfall:
+            type: integer
+            description: 足りない額（-balance）
+          withdrawals:
+            type: array
+            description: その日の出金。昨日までにマイナスになっていて、今日の出金が無いときは空
+            items:
+              type: object
+              required: [row_type, description, amount, card_account_id]
+              properties:
+                row_type:
+                  type: string
+                  enum: [journal, card_payment]
+                  description: card_payment は同じ日・同じカードの引き落としのまとめ
+                description:
+                  type: [string, 'null']
+                  description: 摘要（カードの名前か、明細の項目名・店舗名）
+                amount:
+                  type: integer
+                card_account_id:
+                  type: [integer, 'null']
+                  description: カードの行のカード（負債科目）の ID。それ以外は null

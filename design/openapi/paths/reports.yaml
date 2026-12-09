@@ -214,6 +214,33 @@ bank-account-ledger:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
 
+balance-shortfalls:
+  get:
+    tags: [reports]
+    summary: 預金口座の残高不足
+    description: |
+      認証済みユーザーの預金口座ごとに、今日（日本時間）から口座の最後の予定日までで、
+      1 日の終わりの残高が最初にマイナスになる日を返す（M38）。昨日までの残高がすでにマイナスなら今日。
+      残高は通帳と同じく、PostgreSQL 関数 `get_bank_account_ledger` で登録してある仕訳から積み上げる
+      （決まった収支でまだ登録していない予定は入らない）。足りなくなる口座が無ければ `shortfalls` は空配列。
+      参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: getBalanceShortfalls
+    security:
+      - bearerAuth: []
+    responses:
+      '200':
+        description: 残高不足（日付の早い順）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/reports.yaml#/BalanceShortfalls'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
 tag-report:
   get:
     tags: [reports]

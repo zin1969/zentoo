@@ -98,6 +98,8 @@ paths:
     $ref: './paths/reports.yaml#/monthly-expenses'
   /bank-account-ledgers/{id}:
     $ref: './paths/reports.yaml#/bank-account-ledger'
+  /balance-shortfalls:
+    $ref: './paths/reports.yaml#/balance-shortfalls'
   /tag-reports/{id}:
     $ref: './paths/reports.yaml#/tag-report'
   /tag-reports/{id}/items:
@@ -206,6 +208,8 @@ components:
       $ref: './schemas/reports.yaml#/LedgerEntry'
     BankAccountLedger:
       $ref: './schemas/reports.yaml#/BankAccountLedger'
+    BalanceShortfalls:
+      $ref: './schemas/reports.yaml#/BalanceShortfalls'
     Tag:
       $ref: './schemas/tags.yaml#/Tag'
     TagRef:
