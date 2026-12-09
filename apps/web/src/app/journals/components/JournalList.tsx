@@ -127,13 +127,37 @@ type JournalRowProps = {
 
 const mutedXs = "text-xs text-black/50 dark:text-white/50";
 
+// お買い物登録で入れた値引き（M37）。"percent" は %、それ以外は円
+function discountLabel(value: number, unit: string | null) {
+  return unit === "percent" ? `${value}%` : formatYen(value);
+}
+
+// レシート全体の値引き（小計から・合計から）。無ければ null
+function receiptDiscountText(journal: Journal) {
+  const parts = [
+    journal.subtotal_discount_value !== null &&
+      `小計から −${discountLabel(journal.subtotal_discount_value, journal.subtotal_discount_unit)}`,
+    journal.total_discount !== null && `合計から −${formatYen(journal.total_discount)}`
+  ].filter((part): part is string => typeof part === "string");
+
+  return parts.length > 0 ? `レシートの値引き: ${parts.join("・")}` : null;
+}
+
 function DebitLines({ journal }: { journal: Journal }) {
+  const receiptDiscount = receiptDiscountText(journal);
+
   return (
     <>
       {journal.debits.map((debit, i) => (
         <div key={i} className="flex flex-col">
           <span>{debit.account_name ?? "(不明な科目)"}</span>
           {debit.item_name && <span className={mutedXs}>{debit.item_name}</span>}
+          {debit.discount_value !== null && (
+            <span className={mutedXs}>
+              値引き −{discountLabel(debit.discount_value, debit.discount_unit)}
+              {debit.entered_amount !== null && `（${formatYen(debit.entered_amount)} から）`}
+            </span>
+          )}
           {debit.shares !== null && <span className={mutedXs}>+{debit.shares.toLocaleString("ja-JP")} 株</span>}
           {debit.tags.length > 0 && (
             <span className="flex flex-wrap gap-1">
@@ -150,6 +174,7 @@ function DebitLines({ journal }: { journal: Journal }) {
           <span className="text-right tabular-nums">{formatYen(debit.amount)}</span>
         </div>
       ))}
+      {receiptDiscount && <span className={mutedXs}>{receiptDiscount}</span>}
     </>
   );
 }

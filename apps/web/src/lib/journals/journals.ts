@@ -11,6 +11,11 @@ export type JournalDebit = {
   // 外税のレシートで登録した明細の税率（%）と税抜の金額。内税の明細は null。消費税は amount - tax_excluded_amount
   tax_rate: number | null;
   tax_excluded_amount: number | null;
+  // お買い物登録で入れた明細ごとの値引き（M37）。"yen" か "percent"。無ければ null。amount は値引きのあと
+  discount_value: number | null;
+  discount_unit: string | null;
+  // 値引きのある仕訳で、明細に入れた金額（値引きの前。外税のときは税抜）。無ければ null
+  entered_amount: number | null;
   // 株の銘柄の株数（開始残高・買い）。それ以外の明細は null
   shares: number | null;
   // 明細に付いているタグ（お買い物の費用の明細だけ）
@@ -31,6 +36,10 @@ export type Journal = {
   id: number;
   journal_date: string;
   store_name: string | null;
+  // お買い物登録で入れたレシート全体の値引き（M37）。小計から（税の前。円か %）と、合計から（税の後。円）。無ければ null
+  subtotal_discount_value: number | null;
+  subtotal_discount_unit: string | null;
+  total_discount: number | null;
   debits: JournalDebit[];
   credits: JournalCredit[];
   // この仕訳が引き落とし仕訳の場合、元のカード払い仕訳の ID

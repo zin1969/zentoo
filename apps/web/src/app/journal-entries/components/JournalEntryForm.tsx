@@ -18,8 +18,8 @@ import { getLiabilityAccounts } from "@/lib/masters/liabilityAccounts";
 import { ApiError, type ApiErrorBody } from "@/lib/api/apiFetch";
 import type { Journal } from "@/lib/journals/journals";
 import { createTag, getTags, type Tag } from "@/lib/masters/tags";
-import { calculateTax, defaultTax } from "@/lib/journals/consumptionTax";
-import { discountAmount, subtractShares, type DiscountUnit } from "@/lib/journals/receiptDiscounts";
+import { defaultTax } from "@/lib/journals/consumptionTax";
+import { computeReceipt, type DiscountUnit } from "@/lib/journals/receiptDiscounts";
 import { localToday } from "@/lib/dates/localToday";
 
 type Status = "idle" | "submitting" | "success" | "error";
@@ -47,7 +47,8 @@ type DebitLine = {
   // 税抜（外税）のときの税率。「10」「8」か「other」（customRate に数値を入れる）
   rateChoice: string;
   customRate: string;
-  // 明細ごとの値引き（M35。割引 20% など）。金額（円）か %。外税のときは税抜の金額から引く。保存はしない
+  // 明細ごとの値引き（M35。割引 20% など）。金額（円）か %。外税のときは税抜の金額から引く。
+  // 入れた値と値引きの前の金額（amount）を保存し、修正・コピーで元の通りに開く（M37）
   discount: string;
   discountUnit: DiscountUnit;
   // 値引きの欄を開いたか（値引きの無い明細では、欄を閉じておく）
@@ -148,7 +149,7 @@ function debitLinesFrom(journal: Journal): DebitLine[] {
       amount: String(debit.tax_excluded_amount ?? debit.amount),
       rateChoice: rate === null ? TAX_RATE_CHOICES[0] : isChoice ? rate : "other",
       customRate: rate !== null && !isChoice ? rate : "",
-      // 値引きは保存していないので、修正・コピーでは値引きのあとの金額で開く
+      // 値引きを保存していない仕訳（M37 より前・値引きの無い仕訳）は、値引きのあとの金額で開く
       discount: "",
       discountUnit: "yen" as const,
       discountOpen: false
@@ -210,6 +211,108 @@ function lineTaxRate(line: DebitLine): number | null {
   return rate <= MAX_TAX_RATE ? rate : null;
 }
 
+// 手で直した消費税（キーは税率）のうち、数値になっているもの
+function taxOverrideMap(overrides: Record<string, string>): Map<number, number> {
+  return new Map(
+    Object.entries(overrides).flatMap(([rate, value]) =>
+      /^\d+$/.test(value.trim()) ? [[Number(rate), Number(value)] as [number, number]] : []
+    )
+  );
+}
+
+// 明細の金額を、値引き・消費税を入れて計算する
+function receiptOf(
+  lines: DebitLine[],
+  excluded: boolean,
+  receipt: { subtotalDiscount: string; subtotalDiscountUnit: DiscountUnit; totalDiscount: string },
+  overrides: Record<string, string>
+) {
+  return computeReceipt({
+    lines: lines.map((line) => ({
+      key: line.key,
+      price: Number(line.amount) || 0,
+      discount: line.discount,
+      discountUnit: line.discountUnit,
+      taxRate: lineTaxRate(line)
+    })),
+    excluded,
+    subtotalDiscount: receipt.subtotalDiscount,
+    subtotalDiscountUnit: receipt.subtotalDiscountUnit,
+    totalDiscount: receipt.totalDiscount,
+    taxOverrides: taxOverrideMap(overrides)
+  });
+}
+
+function discountUnitOf(unit: string | null, fallback: DiscountUnit): DiscountUnit {
+  return unit === "yen" || unit === "percent" ? unit : fallback;
+}
+
+type DiscountedForm = {
+  debitLines: DebitLine[];
+  subtotalDiscount: string;
+  subtotalDiscountUnit: DiscountUnit;
+  totalDiscount: string;
+  taxOverrides: Record<string, string>;
+};
+
+// 値引きを保存した仕訳（M37）を、入れたときの金額・値引きで開く。保存した値から計算し直して、
+// 登録した金額（と外税の税抜の金額）と同じにならなければ null（今までどおり値引きのあとの金額で開く）
+function discountedFormFrom(journal: Journal): DiscountedForm | null {
+  const expenses = journal.debits.filter((debit) => debit.element_type === EXPENSE_ELEMENT_TYPE);
+  const hasDiscount =
+    journal.subtotal_discount_value !== null ||
+    journal.total_discount !== null ||
+    expenses.some((debit) => debit.discount_value !== null);
+  if (!hasDiscount || expenses.some((debit) => debit.entered_amount === null)) return null;
+
+  const excluded = isExcludedJournal(journal);
+  const debitLines = debitLinesFrom(journal).map((line, index) => {
+    const debit = expenses[index];
+    return {
+      ...line,
+      amount: String(debit.entered_amount),
+      discount: debit.discount_value === null ? "" : String(debit.discount_value),
+      discountUnit: discountUnitOf(debit.discount_unit, "yen"),
+      discountOpen: debit.discount_value !== null
+    };
+  });
+  const receipt = {
+    subtotalDiscount: journal.subtotal_discount_value === null ? "" : String(journal.subtotal_discount_value),
+    subtotalDiscountUnit: discountUnitOf(journal.subtotal_discount_unit, "percent"),
+    totalDiscount: journal.total_discount === null ? "" : String(journal.total_discount)
+  };
+
+  // 手で直した消費税。合計からの値引きが無ければ、明細の税込と税抜の差から分かる。
+  // 合計からの値引きがあるときは、自動の計算か、税率が 1 つなら値引きを戻した差を試す
+  const candidates: Record<string, string>[] = [];
+  if (journal.total_discount === null) {
+    candidates.push(taxOverridesFrom(journal));
+  } else {
+    candidates.push({});
+    const rates = [...new Set(expenses.map((debit) => debit.tax_rate))];
+    if (excluded && rates.length === 1 && rates[0] !== null) {
+      const sum = (pick: (debit: (typeof expenses)[number]) => number) =>
+        expenses.reduce((total, debit) => total + pick(debit), 0);
+      const tax = sum((debit) => debit.amount) + journal.total_discount - sum((debit) => debit.tax_excluded_amount ?? 0);
+      candidates.push({ [String(rates[0])]: String(tax) });
+    }
+  }
+
+  const taxOverrides = candidates.find((overrides) => {
+    const result = receiptOf(debitLines, excluded, receipt, overrides);
+    return debitLines.every((line, index) => {
+      const debit = expenses[index];
+      return (
+        result.finalAmounts.get(line.key) === debit.amount &&
+        (!excluded || result.baseAmounts.get(line.key) === debit.tax_excluded_amount)
+      );
+    });
+  });
+  if (taxOverrides === undefined) return null;
+
+  return { debitLines, ...receipt, taxOverrides };
+}
+
 // 支払い方法（もらったポイントの収益の貸方は除く）
 function creditLinesFrom(journal: Journal): CreditLine[] {
   return journal.credits.filter((credit) => credit.element_type !== REVENUE_ELEMENT_TYPE).map((credit) => ({
@@ -263,6 +366,10 @@ function extractErrorMessage(error: unknown, isEdit: boolean): string {
       return "税率は費用の明細にだけ付けられます。";
     }
 
+    if (data?.error === "discounts_only_for_expense_debits") {
+      return "値引きは費用の明細にだけ付けられます。";
+    }
+
     if (data?.error === "credit_card_setting_not_found") {
       return "クレジットカードの引き落とし設定が見つかりません。";
     }
@@ -298,22 +405,26 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
   const [date, setDate] = useState(copy ? localToday() : (journal?.journal_date ?? ""));
   const [storeName, setStoreName] = useState(journal?.store_name ?? "");
   const [taxMode, setTaxMode] = useState<TaxMode>(isExcludedJournal(journal) ? "excluded" : "included");
+  // 値引きを保存した仕訳（M37）は、入れたときの金額・値引きで開く。そうでなければ null
+  const [discounted] = useState(() => (journal ? discountedFormFrom(journal) : null));
   // 税率ごとに手で直した消費税（キーは税率）。空の税率は自動の計算を使う
   // コピーのときは、手で直した消費税は引き継がない（今の金額で計算し直す）
   const [taxOverrides, setTaxOverrides] = useState<Record<string, string>>(() =>
-    copy ? {} : taxOverridesFrom(journal)
+    copy ? {} : (discounted?.taxOverrides ?? taxOverridesFrom(journal))
   );
   const [debitLines, setDebitLines] = useState<DebitLine[]>(() =>
-    journal ? debitLinesFrom(journal) : [emptyDebitLine()]
+    discounted ? discounted.debitLines : journal ? debitLinesFrom(journal) : [emptyDebitLine()]
   );
   const [creditLines, setCreditLines] = useState<CreditLine[]>(() =>
     journal ? creditLinesFrom(journal) : [emptyCreditLine()]
   );
   const [advanceLines, setAdvanceLines] = useState<AdvanceLine[]>(() => (journal ? advanceLinesFrom(journal) : []));
   // レシート全体の値引き（M35）。小計からの値引きは税の前（外税）、合計からの値引きは税の後（外税のときだけ）
-  const [subtotalDiscount, setSubtotalDiscount] = useState("");
-  const [subtotalDiscountUnit, setSubtotalDiscountUnit] = useState<DiscountUnit>("percent");
-  const [totalDiscount, setTotalDiscount] = useState("");
+  const [subtotalDiscount, setSubtotalDiscount] = useState(discounted?.subtotalDiscount ?? "");
+  const [subtotalDiscountUnit, setSubtotalDiscountUnit] = useState<DiscountUnit>(
+    discounted?.subtotalDiscountUnit ?? "percent"
+  );
+  const [totalDiscount, setTotalDiscount] = useState(discounted?.totalDiscount ?? "");
   const [receiptDiscountOpen, setReceiptDiscountOpen] = useState(false);
   const [receivableAccounts, setReceivableAccounts] = useState<AssetAccount[]>([]);
   const [earnedPointLines, setEarnedPointLines] = useState<EarnedPointLine[]>(() =>
@@ -387,30 +498,18 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
   const isExcluded = taxMode === "excluded";
 
-  // 明細の金額は、次の順に計算する（M35）:
-  // 1. 明細ごとの値引きを引く  2. 小計からの値引きを明細の比で割り振って引く（ここまでが外税なら税抜の金額）
-  // 3. 外税なら税率ごとに消費税を足す  4. 合計からの値引き（外税のときだけ）を明細の比で割り振って引く
-  const lineDiscountOf = (line: DebitLine) => discountAmount(Number(line.amount) || 0, line.discount, line.discountUnit);
-  const netLines = debitLines.map((line) => {
-    const price = Number(line.amount) || 0;
-    return { key: line.key, amount: Math.max(price - (lineDiscountOf(line) ?? 0), 0) };
-  });
-  const netTotal = netLines.reduce((sum, line) => sum + line.amount, 0);
-  const subtotalDiscountValue = discountAmount(netTotal, subtotalDiscount, subtotalDiscountUnit);
-  const baseAmounts = subtractShares(netLines, Math.min(subtotalDiscountValue ?? 0, netTotal));
-
-  // 税抜（外税）のとき: 税率ごとに消費税を計算して、明細を税込の金額にする
-  const taxResult = calculateTax(
-    debitLines.flatMap((line) => {
-      const rate = lineTaxRate(line);
-      return rate === null ? [] : [{ key: line.key, taxExcludedAmount: baseAmounts.get(line.key) ?? 0, taxRate: rate }];
-    }),
-    new Map(
-      Object.entries(taxOverrides).flatMap(([rate, value]) =>
-        /^\d+$/.test(value.trim()) ? [[Number(rate), Number(value)] as [number, number]] : []
-      )
-    )
-  );
+  // 明細の金額は、値引き・消費税を入れて計算する（順番は computeReceipt）
+  const {
+    lineDiscounts,
+    netTotal,
+    subtotalDiscountValue,
+    baseAmounts,
+    taxResult,
+    taxedTotal,
+    totalDiscountValue,
+    finalAmounts
+  } = receiptOf(debitLines, isExcluded, { subtotalDiscount, subtotalDiscountUnit, totalDiscount }, taxOverrides);
+  const lineDiscountOf = (line: DebitLine) => lineDiscounts.get(line.key) ?? null;
   // 税率がすべて数値で、手で直した消費税も数値になっていること（空のままでは登録しない）
   const ratesValid =
     !isExcluded ||
@@ -420,12 +519,6 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
         return value === undefined || /^\d+$/.test(value.trim());
       }));
 
-  const taxedAmounts = isExcluded ? taxResult.amounts : baseAmounts;
-  const taxedLines = debitLines.map((line) => ({ key: line.key, amount: taxedAmounts.get(line.key) ?? 0 }));
-  const taxedTotal = taxedLines.reduce((sum, line) => sum + line.amount, 0);
-  const totalDiscountValue = isExcluded ? discountAmount(taxedTotal, totalDiscount, "yen") : 0;
-  // 登録する明細の金額（税込・値引きのあと）
-  const finalAmounts = subtractShares(taxedLines, Math.min(totalDiscountValue ?? 0, taxedTotal));
   const expenseTotal = [...finalAmounts.values()].reduce((sum, amount) => sum + amount, 0);
 
   const hasDiscount =
@@ -594,9 +687,16 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
       const keepTax =
         isExcluded &&
         debitLines.every((line) => (finalAmounts.get(line.key) ?? 0) >= (baseAmounts.get(line.key) ?? 0));
+      // 入れた値引きと値引きの前の金額は、修正・コピーで元の通りに開くために送る（M37）。
+      // 外税を税込の明細として登録するときは、元の計算に戻せないので送らない
+      const saveDiscounts = hasDiscount && (!isExcluded || keepTax);
       const body = {
         date,
         store_name: storeName,
+        ...(saveDiscounts && subtotalDiscount.trim() !== ""
+          ? { subtotal_discount_value: Number(subtotalDiscount), subtotal_discount_unit: subtotalDiscountUnit }
+          : {}),
+        ...(saveDiscounts && isExcluded && totalDiscount.trim() !== "" ? { total_discount: Number(totalDiscount) } : {}),
         debits: [
           ...debitLines.map((line) => ({
             element_type: EXPENSE_ELEMENT_TYPE,
@@ -605,7 +705,11 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
             amount: finalAmounts.get(line.key),
             item_name: line.itemName,
             tag_ids: line.tagName.trim() ? [tagIds.get(line.tagName.trim())] : [],
-            ...(keepTax ? { tax_rate: lineTaxRate(line), tax_excluded_amount: baseAmounts.get(line.key) } : {})
+            ...(keepTax ? { tax_rate: lineTaxRate(line), tax_excluded_amount: baseAmounts.get(line.key) } : {}),
+            ...(saveDiscounts ? { entered_amount: Number(line.amount) || 0 } : {}),
+            ...(saveDiscounts && line.discount.trim() !== ""
+              ? { discount_value: Number(line.discount), discount_unit: line.discountUnit }
+              : {})
           })),
           // 立て替えた分は立替金の口座の明細（資産）。支出には入らない
           ...advanceLines.map((line) => ({
