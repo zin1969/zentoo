@@ -1,37 +1,33 @@
 import AppShell from "../components/AppShell";
+import AccountsTabs, { isAccountTab } from "./components/AccountsTabs";
 import AssetAccountsSection from "./components/AssetAccountsSection";
 import CreditCardsSection from "./components/CreditCardsSection";
 import TagsSection from "./components/TagsSection";
 import TwoLevelAccountsSection from "./components/TwoLevelAccountsSection";
 
-// スマホ: 口座 → カード → 費用科目 → 収益科目 → タグ の順に縦に並べる（今までと同じ）。
-// PC: 左に口座・カード・タグ、右に費用科目・収益科目を並べる（M32。縦に長くならないように）。
-// 左右の入れ物はスマホでは display: contents にして、order で今までの順に並べる
-export default function Page() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+// スマホ: 上のタブ（?tab=asset・card・expense・revenue・tag）で 1 つの欄だけを出す（M43）。無いか不正なら口座。
+// PC: 左に口座・カード・タグ、右に費用科目・収益科目を並べる（M32。縦に長くならないように）
+export default async function Page({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
+  const tab = typeof params.tab === "string" && isAccountTab(params.tab) ? params.tab : "asset";
+
   return (
     <AppShell width="wide">
       <h1 className="text-xl font-semibold text-foreground">口座・カード・科目・タグの管理</h1>
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
-        <div className="contents lg:flex lg:flex-col lg:gap-6">
-          <div className="order-1 lg:order-none">
-            <AssetAccountsSection />
-          </div>
-          <div className="order-2 lg:order-none">
-            <CreditCardsSection />
-          </div>
-          <div className="order-5 lg:order-none">
-            <TagsSection />
-          </div>
-        </div>
-        <div className="contents lg:flex lg:flex-col lg:gap-6">
-          <div className="order-3 lg:order-none">
-            <TwoLevelAccountsSection kind="expense" />
-          </div>
-          <div className="order-4 lg:order-none">
-            <TwoLevelAccountsSection kind="revenue" />
-          </div>
-        </div>
-      </div>
+      {/* key: 別のタブの URL（リンク）で開き直したときに、選んだタブを替える */}
+      <AccountsTabs
+        key={tab}
+        initialTab={tab}
+        sections={{
+          asset: <AssetAccountsSection />,
+          card: <CreditCardsSection />,
+          expense: <TwoLevelAccountsSection kind="expense" />,
+          revenue: <TwoLevelAccountsSection kind="revenue" />,
+          tag: <TagsSection />
+        }}
+      />
     </AppShell>
   );
 }
