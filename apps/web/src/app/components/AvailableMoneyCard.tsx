@@ -27,6 +27,7 @@ function BreakdownRow({ label, amount, sign }: { label: string; amount: number; 
 
 // 次の給料日まで、本当に使えるお金（M41）。
 // すぐ使えるお金（現金・預金・電子マネー）から、未払いのカードと、給料日までの決まった支払いを引いた額と、1 日あたり。
+// 前の給料日からの使うペースと、そのペースで無くなる日も出す（M42）。
 // 取得に失敗したときは、ほかの画面の邪魔をしないよう何も出さない
 export default function AvailableMoneyCard() {
   const [data, setData] = useState<AvailableMoney | null>(null);
@@ -52,13 +53,19 @@ export default function AvailableMoneyCard() {
   const short = data.available < 0;
   const period = data.payday ? `次の給料日（${formatDate(data.payday)}）まで` : `月末（${formatDate(data.end_date)}）まで`;
   const recurringItems = data.recurring.items;
+  const pace = data.pace;
+  const runOut = pace?.run_out_date ?? null;
+  // ペースが、使える 1 日あたりより多い
+  const overPace = pace !== null && data.per_day !== null && pace.per_day > data.per_day;
 
   return (
     <section
       className={`flex flex-col gap-2 rounded-xl border px-4 py-3 ${
         short
           ? "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
-          : "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100"
+          : runOut
+            ? "border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+            : "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100"
       }`}
     >
       <h2 className="text-sm">
@@ -70,6 +77,23 @@ export default function AvailableMoneyCard() {
         <p className="flex flex-wrap items-baseline gap-x-3">
           <span className="text-2xl font-semibold tabular-nums">{formatYen(data.available)}</span>
           {data.per_day !== null && <span className="text-sm tabular-nums">1 日あたり {formatYen(data.per_day)}</span>}
+        </p>
+      )}
+
+      {/* 使うペース（M42） */}
+      {pace && (
+        <p className="text-sm">
+          {formatDate(pace.start_date)} から 1 日あたり{" "}
+          <span className={`tabular-nums ${overPace ? "font-semibold" : ""}`}>{formatYen(pace.per_day)}</span> 使っています
+          {data.per_day !== null && (
+            <span className="text-xs opacity-80">（使えるのは 1 日 {formatYen(data.per_day)}）</span>
+          )}
+        </p>
+      )}
+      {runOut && (
+        <p role="alert" className="text-sm font-semibold">
+          このペースだと {formatDate(runOut)} に使えるお金が無くなります
+          {data.payday ? `（給料日は ${formatDate(data.payday)}）` : `（月末は ${formatDate(data.end_date)}）`}
         </p>
       )}
 
@@ -110,6 +134,8 @@ export default function AvailableMoneyCard() {
         </ul>
         <p className="mt-2 text-xs opacity-70">
           残高は {formatDate(data.end_date)} の時点（先の日付で登録してある分を含む）です。カードは引き落とし日に関わらず全額を引いています。決まった支払いの金額は目安です。
+          {pace &&
+            ` 使うペースは ${formatDate(pace.start_date)} から昨日まで（${pace.days} 日、${formatYen(pace.spent)}）の支出で、決まった収支から登録した分は入れていません。`}
         </p>
       </details>
     </section>

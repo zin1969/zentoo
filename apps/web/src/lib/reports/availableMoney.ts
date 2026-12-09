@@ -23,6 +23,16 @@ export type AvailableMoney = {
     total: number;
     items: { recurring_entry_id: number; name: string; date: string; deposit: number; withdrawal: number; card: boolean }[];
   };
+  // 使うペース（M42）。前の給料日（無ければ今月の 1 日）から昨日までが 3 日未満か、支出が無ければ null
+  pace: {
+    start_date: string;
+    days: number;
+    // その間の支出（決まった収支から登録した仕訳は入れない）と、1 日あたり
+    spent: number;
+    per_day: number;
+    // このペースで使えるお金が無くなる日。給料日まで持つか、すでに足りなければ null
+    run_out_date: string | null;
+  } | null;
 };
 
 // 次の給料日まで、本当に使えるお金（M41）
