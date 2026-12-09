@@ -68,12 +68,25 @@ export default function BalanceShortfallWarning() {
                 <span className="font-medium tabular-nums">{formatYen(shortfall.shortfall)}</span> 必要）
               </span>
               {withdrawals && <span className="text-xs opacity-80">{withdrawals}</span>}
-              <Link
-                href={`/bank-account-ledgers?account=${shortfall.account.id}`}
-                className="self-start text-xs font-medium underline underline-offset-2"
-              >
-                通帳を見る
-              </Link>
+              <span className="flex gap-4">
+                {/* 足りない額を入れた状態で、通帳の「入れる」の欄を開く（M39） */}
+                <Link
+                  href={`/bank-account-ledgers?${new URLSearchParams({
+                    account: String(shortfall.account.id),
+                    deposit: String(shortfall.shortfall),
+                    by: shortfall.date
+                  })}`}
+                  className="text-xs font-medium underline underline-offset-2"
+                >
+                  この口座に入れる
+                </Link>
+                <Link
+                  href={`/bank-account-ledgers?account=${shortfall.account.id}`}
+                  className="text-xs font-medium underline underline-offset-2"
+                >
+                  通帳を見る
+                </Link>
+              </span>
             </li>
           );
         })}

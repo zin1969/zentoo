@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/apiFetch";
 import { getAssetAccounts, type AssetAccount } from "@/lib/masters/assetAccounts";
 import { getBankAccountLedger, type BankAccountLedger, type LedgerEntry } from "@/lib/reports/bankAccountLedger";
+import LedgerEntryPanel, { type LedgerEntryMode } from "./LedgerEntryPanel";
 
 const DEPOSIT_ASSET_TYPE = 2;
 
@@ -170,10 +171,31 @@ function EntryTableRows({ entry, open, onToggle }: EntryRowProps) {
 }
 
 // 預金口座の通帳。繰越から残高を積み上げ、未来の引き落とし予定と残高の不足も出す
-// initialAccountId: はじめに開く口座（残高不足の警告から）。預金口座に無ければ、最初の口座を開く
-export default function BankAccountLedgerView({ initialAccountId = null }: { initialAccountId?: number | null }) {
+type Panel = {
+  mode: LedgerEntryMode;
+  // 残高不足の警告から開いたときの、足りない額と足りなくなる日
+  amount?: number;
+  deadline?: string;
+};
+
+type Props = {
+  // はじめに開く口座（残高不足の警告から）。預金口座に無ければ、最初の口座を開く
+  initialAccountId?: number | null;
+  // 残高不足の警告の「入れる」から開いたとき、「入れる」の欄を足りない額で開く
+  initialDeposit?: { amount: number; deadline?: string } | null;
+};
+
+export default function BankAccountLedgerView({ initialAccountId = null, initialDeposit = null }: Props) {
   const router = useRouter();
   const [accounts, setAccounts] = useState<AssetAccount[] | null>(null);
+  // 本人の資産の口座すべて（通帳から登録するときの、振替の相手の候補）
+  const [assetAccounts, setAssetAccounts] = useState<AssetAccount[]>([]);
+  const [panel, setPanel] = useState<Panel | null>(() =>
+    initialDeposit ? { mode: "in", amount: initialDeposit.amount, deadline: initialDeposit.deadline } : null
+  );
+  // 登録したら通帳を読み直す（増やすと key が変わる）
+  const [reloadSeq, setReloadSeq] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
   const [accountId, setAccountId] = useState<number | null>(null);
   // 空の日付は、Rails の既定の期間（先月の初め〜最後の予定日）を使う
   const [period, setPeriod] = useState<Period>({});
@@ -190,6 +212,7 @@ export default function BankAccountLedgerView({ initialAccountId = null }: { ini
 
         const deposits = data.filter((account) => account.payment_method_type === DEPOSIT_ASSET_TYPE);
         setAccounts(deposits);
+        setAssetAccounts(data);
         const initial = deposits.find((account) => account.id === initialAccountId)?.id;
         setAccountId((current) => current ?? initial ?? deposits[0]?.id ?? null);
       })
@@ -209,7 +232,7 @@ export default function BankAccountLedgerView({ initialAccountId = null }: { ini
     };
   }, [router, initialAccountId]);
 
-  const key = `${accountId}|${period.from ?? ""}|${period.to ?? ""}`;
+  const key = `${accountId}|${period.from ?? ""}|${period.to ?? ""}|${reloadSeq}`;
 
   useEffect(() => {
     if (accountId === null) return;
@@ -237,6 +260,7 @@ export default function BankAccountLedgerView({ initialAccountId = null }: { ini
   }, [key, accountId, period, router]);
 
   const current = loaded?.key === key ? loaded : null;
+  const selectedAccount = accounts?.find((account) => account.id === accountId) ?? null;
   const data = current?.data;
   const shortEntry = data?.entries.find((entry) => entry.balance < 0);
 
@@ -280,6 +304,8 @@ export default function BankAccountLedgerView({ initialAccountId = null }: { ini
           onChange={(e) => {
             setAccountId(Number(e.target.value));
             setOpenKeys(new Set());
+            setPanel(null);
+            setNotice(null);
           }}
           className={inputClass}
         >
@@ -308,6 +334,61 @@ export default function BankAccountLedgerView({ initialAccountId = null }: { ini
           />
         </div>
       </div>
+
+      {/* 通帳から、この口座への預け入れ・引き出し・支払いを登録する（M39） */}
+      {selectedAccount && !panel && (
+        <div className="flex gap-2 lg:max-w-md">
+          {(
+            [
+              ["in", "入れる"],
+              ["out", "出す"],
+              ["pay", "払う"]
+            ] as const
+          ).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => {
+                setPanel({ mode });
+                setNotice(null);
+              }}
+              className="flex-1 rounded-md border border-black/15 px-3 py-2 text-sm font-medium text-foreground hover:border-blue-500 dark:border-white/15"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {selectedAccount && panel && (
+        <LedgerEntryPanel
+          key={`${selectedAccount.id}-${panel.mode}`}
+          account={selectedAccount}
+          assetAccounts={assetAccounts}
+          mode={panel.mode}
+          initialAmount={panel.amount}
+          deadline={panel.deadline}
+          onCancel={() => setPanel(null)}
+          onDone={(date) => {
+            setPanel(null);
+            setReloadSeq((n) => n + 1);
+            // 警告から開いたときの「入れる額」を URL から外す（読み直しでまた開かないように）
+            window.history.replaceState(null, "", `/bank-account-ledgers?account=${selectedAccount.id}`);
+            const outside = data && (date < data.from || date > data.to);
+            setNotice(
+              outside
+                ? `登録しました。${formatDate(date)} は表示している期間の外なので、期間を変えると見られます。`
+                : "登録しました。"
+            );
+          }}
+        />
+      )}
+
+      {notice && (
+        <p className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800 dark:bg-green-900/30 dark:text-green-300">
+          {notice}
+        </p>
+      )}
 
       {current?.error && (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">
