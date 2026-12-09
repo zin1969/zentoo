@@ -5,7 +5,6 @@ require 'rails_helper'
 # 預金口座の残高が、引き落とし（などの予定）で足りなくなる日（M38）
 RSpec.describe 'GET /balance-shortfalls', type: :request do
   let(:user) { create(:user, :masa) }
-  let(:headers) { { 'Authorization' => "Bearer #{TokenManager.new.issue_next_token(user)}" } }
 
   let!(:food) { create(:expense_account, :food, :common) }
   let!(:cash) { create(:asset_account, :cash, user: user) }
@@ -45,8 +44,12 @@ RSpec.describe 'GET /balance-shortfalls', type: :request do
                  credits: [ { element_type: 1, payment_method_type: 1, account_id: cash.id, amount: amount } ])
   end
 
+  # トークンには期限があるので、呼ぶたびにその時刻で作る
   def shortfalls_on(time)
-    travel_to(time) { get '/balance-shortfalls', headers: headers }
+    travel_to(time) do
+      get '/balance-shortfalls', headers: { 'Authorization' => "Bearer #{TokenManager.new.issue_next_token(user)}" }
+    end
+    expect(response).to have_http_status(:ok)
     JSON.parse(response.body)
   end
 
@@ -56,7 +59,6 @@ RSpec.describe 'GET /balance-shortfalls', type: :request do
 
     body = shortfalls_on(Time.zone.local(2026, 10, 20, 12))
 
-    expect(response).to have_http_status(:ok)
     expect(response.headers['X-Next-Token']).to be_present
     expect(body['today']).to eq('2026-10-20')
     expect(body['shortfalls']).to eq([
