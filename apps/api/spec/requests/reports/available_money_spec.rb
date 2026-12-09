@@ -1,0 +1,156 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+# 次の給料日まで、本当に使えるお金（M41）
+RSpec.describe 'GET /available-money', type: :request do
+  let(:user) { create(:user, :masa) }
+
+  let!(:food) { create(:expense_account, :food, :common) }
+  let!(:rent_account) { create(:expense_account, :common, name: '家賃') }
+  let!(:subscription_account) { create(:expense_account, :common, name: 'サブスク') }
+  let!(:salary_account) { create(:revenue_account, :salary, :common) }
+  let!(:cash) { create(:asset_account, :cash, user: user) }
+  let!(:bank) { create(:asset_account, :mufg_yoga, user: user) }
+  let!(:suica) { create(:asset_account, :suica, user: user) }
+  let!(:securities) { create(:asset_account, :securities, user: user) }
+  let!(:nisa) { create(:asset_account, :nisa, user: user) }
+  let!(:tcard) { create(:liability_account, :tcard, user: user) }
+
+  before do
+    create(:equity_account, :original_deposit, :common)
+    # 10 日締め・27 日払い
+    create(:credit_card, :tcard, user: user, liability_account: tcard, bank_account: bank)
+
+    open_balance(cash, 5_000)
+    open_balance(bank, 100_000)
+    open_balance(suica, 2_000)
+    # 証券口座はすぐ使えるお金に入れない
+    open_balance(securities, 50_000)
+    buy_with_card(date: '2026-10-05', amount: 8_000)
+  end
+
+  def open_balance(account, amount)
+    Journals::CreateOpeningAsset.new.create_opening_asset_balance!(
+      journal_date: Date.new(2026, 10, 1), asset_type: ElementType.new(ElementType::ASSETS),
+      asset_account_id: account.id, amount: Amount.new(amount), user_id: user.id
+    )
+  end
+
+  def buy_with_card(date:, amount:)
+    Journals::InsertJournalEntry.new.insert_journal_entry!(
+      journal_data: {
+        date: date, user_id: user.id, store_name: 'スーパー',
+        debits: [ { element_type: 5, account_id: food.id, item_name: '食材', amount: amount } ],
+        credits: [ { element_type: 2, payment_method_type: 3, account_id: tcard.id, amount: amount } ]
+      }
+    )
+  end
+
+  def recurring(name:, amount:, day:, **attrs)
+    create(:recurring_entry, user: user, name: name, amount: amount, day_of_month: day,
+                             start_date: Date.new(2026, 10, 1), **attrs)
+  end
+
+  def salary
+    recurring(name: '給料', amount: 250_000, day: 25, kind: 2, debit_account_id: bank.id,
+              credit_element_type: 4, credit_account_id: salary_account.id)
+  end
+
+  def rent
+    recurring(name: '家賃', amount: 85_000, day: 27, debit_account_id: rent_account.id, credit_account_id: bank.id)
+  end
+
+  # トークンには期限があるので、呼ぶたびにその時刻で作る
+  def available_on(time)
+    travel_to(time) do
+      get '/available-money', headers: { 'Authorization' => "Bearer #{TokenManager.new.issue_next_token(user)}" }
+    end
+    expect(response).to have_http_status(:ok)
+    JSON.parse(response.body)
+  end
+
+  context 'with a salary' do
+    before do
+      salary
+      rent
+      # カード払いのサブスク、電子マネーへのチャージ（すぐ使えるお金どうし）、NISA への積立
+      recurring(name: 'Netflix', amount: 1_500, day: 22, debit_account_id: subscription_account.id,
+                credit_element_type: 2, credit_account_id: tcard.id)
+      recurring(name: 'チャージ', amount: 3_000, day: 21, kind: 3, debit_account_id: suica.id, credit_account_id: bank.id)
+      recurring(name: '積立', amount: 10_000, day: 23, kind: 3, debit_account_id: nisa.id, credit_account_id: bank.id)
+    end
+
+    it 'counts until the day before the next payday' do
+      body = available_on(Time.zone.local(2026, 10, 20, 12))
+
+      expect(response.headers['X-Next-Token']).to be_present
+      # 107,000 − カード 8,000 − (Netflix 1,500 + 積立 10,000)。家賃（27 日）は給料日の後
+      expect(body).to include(
+        'today' => '2026-10-20', 'payday' => '2026-10-25', 'end_date' => '2026-10-24', 'days' => 5,
+        'available' => 87_500, 'per_day' => 17_500
+      )
+      expect(body['spendable']).to eq(
+        'total' => 107_000,
+        'accounts' => [
+          { 'id' => cash.id, 'name' => cash.name, 'asset_type' => 'cash', 'balance' => 5_000 },
+          { 'id' => bank.id, 'name' => bank.name, 'asset_type' => 'deposit', 'balance' => 100_000 },
+          { 'id' => suica.id, 'name' => 'Suica', 'asset_type' => 'e_money', 'balance' => 2_000 }
+        ]
+      )
+      expect(body['cards']).to eq('total' => 8_000, 'accounts' => [ { 'id' => tcard.id, 'name' => 'tcard', 'balance' => 8_000 } ])
+      expect(body['recurring']).to eq(
+        'total' => 11_500,
+        'items' => [
+          { 'recurring_entry_id' => RecurringEntry.find_by!(name: 'Netflix').id, 'name' => 'Netflix', 'date' => '2026-10-22',
+            'deposit' => 0, 'withdrawal' => 1_500, 'card' => true },
+          { 'recurring_entry_id' => RecurringEntry.find_by!(name: '積立').id, 'name' => '積立', 'date' => '2026-10-23',
+            'deposit' => 0, 'withdrawal' => 10_000, 'card' => false }
+        ]
+      )
+    end
+
+    it 'leaves out the occurrences already skipped, and moves to the next payday after it' do
+      RecurringEntryOccurrence.create!(recurring_entry: RecurringEntry.find_by!(name: 'Netflix'),
+                                       scheduled_date: Date.new(2026, 10, 22), skipped: true)
+
+      expect(available_on(Time.zone.local(2026, 10, 20, 12))['recurring']['total']).to eq(10_000)
+      # 10/25 の給料が未登録のままでも、今日が 10/25 なら次は 11/25。今日の給料は入金として入る
+      body = available_on(Time.zone.local(2026, 10, 25, 12))
+      expect(body).to include('payday' => '2026-11-25', 'end_date' => '2026-11-24', 'days' => 31)
+      expect(body['recurring']['items'].first).to include('name' => '給料', 'date' => '2026-10-25', 'deposit' => 250_000)
+    end
+  end
+
+  it 'counts until the end of the month without a salary' do
+    rent
+
+    body = available_on(Time.zone.local(2026, 10, 20, 12))
+
+    # 107,000 − 8,000 − 家賃 85,000
+    expect(body).to include('payday' => nil, 'end_date' => '2026-10-31', 'days' => 12, 'available' => 14_000, 'per_day' => 1_166)
+  end
+
+  it 'returns no per-day amount when it runs short' do
+    buy_with_card(date: '2026-10-06', amount: 120_000)
+
+    body = available_on(Time.zone.local(2026, 10, 20, 12))
+
+    expect(body).to include('available' => -21_000, 'per_day' => nil)
+  end
+
+  it 'does not include the accounts of other users' do
+    hanako = create(:user, name: 'hanako')
+    create(:asset_account, :mizuho_tamagawa, user: hanako)
+
+    body = available_on(Time.zone.local(2026, 10, 20, 12))
+
+    expect(body['spendable']['accounts'].map { |a| a['id'] }).to eq([ cash.id, bank.id, suica.id ])
+  end
+
+  it 'returns 401 without a token' do
+    get '/available-money'
+
+    expect(response).to have_http_status(:unauthorized)
+  end
+end

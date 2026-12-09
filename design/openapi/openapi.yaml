@@ -100,6 +100,8 @@ paths:
     $ref: './paths/reports.yaml#/bank-account-ledger'
   /balance-shortfalls:
     $ref: './paths/reports.yaml#/balance-shortfalls'
+  /available-money:
+    $ref: './paths/reports.yaml#/available-money'
   /tag-reports/{id}:
     $ref: './paths/reports.yaml#/tag-report'
   /tag-reports/{id}/items:
@@ -210,6 +212,8 @@ components:
       $ref: './schemas/reports.yaml#/BankAccountLedger'
     BalanceShortfalls:
       $ref: './schemas/reports.yaml#/BalanceShortfalls'
+    AvailableMoney:
+      $ref: './schemas/reports.yaml#/AvailableMoney'
     Tag:
       $ref: './schemas/tags.yaml#/Tag'
     TagRef:

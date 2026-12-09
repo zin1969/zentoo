@@ -1,0 +1,102 @@
+# frozen_string_literal: true
+
+module Reports
+  # 次の給料日まで、本当に使えるお金（M41）。
+  # 使えるお金 = すぐ使えるお金（現金・預金・電子マネー）− 未払いのカード − 期間の終わりまでの決まった支払い。
+  # 期間は今日から次の給料日の前日まで（給料日が分からなければ月末まで）
+  class AvailableMoneyService
+    ELEMENT_ASSETS = 1
+    ELEMENT_LIABILITIES = 2
+    KIND_EXPENSE = 1
+    KIND_INCOME = 2
+    # すぐ払いに使える口座の種別。証券・投資・立替金・ポイントは入れない
+    SPENDABLE_TYPES = %w[cash deposit e_money].freeze
+
+    def initialize(balances: AccountBalances.new, occurrences: PendingRecurringOccurrences.new)
+      @balances = balances
+      @occurrences = occurrences
+    end
+
+    def call(user:, today: Date.current)
+      spendable = user.asset_accounts.where(asset_type: SPENDABLE_TYPES).order(:id).to_a
+      cards = user.credit_cards.includes(:liability_account).order(:id).map(&:liability_account).uniq
+      entries = user.recurring_entries.to_a.index_by(&:id)
+
+      payday = next_payday(user, entries, spendable, today)
+      end_date = payday ? payday - 1 : today.end_of_month
+      days = (end_date - today).to_i + 1
+
+      # 先の日付で登録してある仕訳も入るよう、期間の終わりの日の時点で見る。
+      # カードの引き落とし仕訳は預金と未払いのカードの両方を減らすので、二重には引かれない
+      balances = @balances.list(user_id: user.id, as_of: end_date).index_by { |b| [ b.element_type, b.account_id ] }
+      spendable_rows = spendable.map do |a|
+        { id: a.id, name: a.name, asset_type: a.asset_type, balance: balance_of(balances, ELEMENT_ASSETS, a.id) }
+      end
+      card_rows = cards.map { |a| { id: a.id, name: a.name, balance: balance_of(balances, ELEMENT_LIABILITIES, a.id) } }
+      recurring_rows = recurring_movements(user, entries, spendable, cards, today, end_date)
+
+      spendable_total = spendable_rows.sum { |r| r[:balance] }
+      cards_total = card_rows.sum { |r| r[:balance] }
+      recurring_total = recurring_rows.sum { |r| r[:withdrawal] - r[:deposit] }
+      available = spendable_total - cards_total - recurring_total
+
+      {
+        today: today,
+        payday: payday,
+        end_date: end_date,
+        days: days,
+        available: available,
+        # 1 日あたり（円未満は切り捨て）。足りないときは nil
+        per_day: available.negative? ? nil : available / days,
+        spendable: { total: spendable_total, accounts: spendable_rows },
+        cards: { total: cards_total, accounts: card_rows },
+        recurring: { total: recurring_total, items: recurring_rows }
+      }
+    end
+
+    private
+
+    def balance_of(balances, element_type, account_id)
+      balances[[ element_type, account_id ]]&.balance.to_i
+    end
+
+    # 次の給料日: 決まった収支の「収入」で、すぐ使えるお金に入るもののうち、今日より後でまだ登録していない最初の回の日。
+    # 決まった収支は毎月・毎週なので、来月末までに無ければ収入の設定が無いとみなす
+    def next_payday(user, entries, spendable, today)
+      spendable_ids = spendable.map(&:id)
+      @occurrences.list(user_id: user.id, from: today + 1, to: today.next_month.end_of_month)
+                  .find do |o|
+                    entry = entries[o.recurring_entry_id]
+                    entry.kind == KIND_INCOME && spendable_ids.include?(entry.debit_account_id)
+                  end&.scheduled_date
+    end
+
+    # 今日から期間の終わりまでの、まだ登録していない決まった収支のうち、すぐ使えるお金を動かすもの。
+    # 借方がすぐ使えるお金なら入金、貸方がすぐ使えるお金かカードなら出金。
+    # すぐ使えるお金どうしの振替（預金 → 電子マネーのチャージなど）は差し引きゼロなので入れない
+    def recurring_movements(user, entries, spendable, cards, today, end_date)
+      spendable_ids = spendable.map(&:id)
+      card_ids = cards.map(&:id)
+
+      @occurrences.list(user_id: user.id, from: today, to: end_date).filter_map do |o|
+        entry = entries[o.recurring_entry_id]
+        deposit = entry.kind != KIND_EXPENSE && spendable_ids.include?(entry.debit_account_id) ? entry.amount : 0
+        withdrawal = paid_from_spendable?(entry, spendable_ids, card_ids) ? entry.amount : 0
+        next if deposit == withdrawal
+
+        {
+          recurring_entry_id: entry.id, name: entry.name, date: o.scheduled_date,
+          deposit: deposit, withdrawal: withdrawal, card: entry.credit_element_type == ELEMENT_LIABILITIES
+        }
+      end
+    end
+
+    def paid_from_spendable?(entry, spendable_ids, card_ids)
+      case entry.credit_element_type
+      when ELEMENT_ASSETS then spendable_ids.include?(entry.credit_account_id)
+      when ELEMENT_LIABILITIES then card_ids.include?(entry.credit_account_id)
+      else false
+      end
+    end
+  end
+end

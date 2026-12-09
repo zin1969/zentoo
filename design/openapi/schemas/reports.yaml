@@ -334,3 +334,102 @@ BalanceShortfalls:
                 card_account_id:
                   type: [integer, 'null']
                   description: カードの行のカード（負債科目）の ID。それ以外は null
+
+AvailableMoney:
+  type: object
+  required: [today, payday, end_date, days, available, per_day, spendable, cards, recurring]
+  properties:
+    today:
+      type: string
+      format: date
+      description: 今日（日本時間）
+    payday:
+      type: [string, 'null']
+      format: date
+      description: 次の給料日。分からなければ null
+    end_date:
+      type: string
+      format: date
+      description: 期間の終わり（給料日の前日か、今月末）
+    days:
+      type: integer
+      description: 期間の日数（今日を含む）
+    available:
+      type: integer
+      description: 使えるお金。マイナスは足りない額
+    per_day:
+      type: [integer, 'null']
+      description: 1 日あたり（円未満は切り捨て）。available がマイナスなら null
+    spendable:
+      type: object
+      required: [total, accounts]
+      description: すぐ使えるお金（現金・預金・電子マネー）
+      properties:
+        total:
+          type: integer
+        accounts:
+          type: array
+          items:
+            type: object
+            required: [id, name, asset_type, balance]
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+              asset_type:
+                type: string
+                enum: [cash, deposit, e_money]
+              balance:
+                type: integer
+                description: 期間の終わりの日の残高
+    cards:
+      type: object
+      required: [total, accounts]
+      description: 未払いのカード
+      properties:
+        total:
+          type: integer
+        accounts:
+          type: array
+          items:
+            type: object
+            required: [id, name, balance]
+            properties:
+              id:
+                type: integer
+                description: カード（負債科目）の ID
+              name:
+                type: string
+              balance:
+                type: integer
+                description: 期間の終わりの日の未払いの額
+    recurring:
+      type: object
+      required: [total, items]
+      description: 期間の終わりまでの、まだ登録していない決まった収支のうち、すぐ使えるお金を動かすもの
+      properties:
+        total:
+          type: integer
+          description: 出金 − 入金
+        items:
+          type: array
+          items:
+            type: object
+            required: [recurring_entry_id, name, date, deposit, withdrawal, card]
+            properties:
+              recurring_entry_id:
+                type: integer
+              name:
+                type: string
+              date:
+                type: string
+                format: date
+                description: 予定日
+              deposit:
+                type: integer
+              withdrawal:
+                type: integer
+              card:
+                type: boolean
+                description: カード払いの回
