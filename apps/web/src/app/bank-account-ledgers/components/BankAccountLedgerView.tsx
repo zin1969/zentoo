@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/apiFetch";
 import { getAssetAccounts, type AssetAccount } from "@/lib/masters/assetAccounts";
@@ -40,8 +41,20 @@ function errorMessage(error: unknown) {
   return "通帳の取得に失敗しました。時間をおいて再度お試しください。";
 }
 
+// 決まった収支でまだ登録していない予定（M40）の印。押すと、決まった収支の画面（登録・今回はなし）へ
+function RecurringBadge() {
+  return (
+    <Link
+      href="/recurring-entries"
+      className="shrink-0 rounded bg-violet-100 px-1.5 py-0.5 text-xs text-violet-800 dark:bg-violet-900/30 dark:text-violet-300"
+    >
+      決まった収支
+    </Link>
+  );
+}
+
 function entryKey(entry: LedgerEntry, index: number) {
-  return `${entry.row_type}-${entry.date}-${entry.card_account_id ?? ""}-${entry.journal_ids[0] ?? index}`;
+  return `${entry.row_type}-${entry.date}-${entry.card_account_id ?? ""}-${entry.journal_ids[0] ?? entry.recurring_entry_id ?? index}`;
 }
 
 type EntryRowProps = {
@@ -64,6 +77,7 @@ function EntryRow({ entry, open, onToggle }: EntryRowProps) {
           {entry.description ?? "(摘要なし)"}
           {isCard && ` (${entry.items.length} 件)`}
         </span>
+        {entry.row_type === "recurring" && <RecurringBadge />}
         {entry.scheduled && (
           <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
             予定
@@ -136,6 +150,7 @@ function EntryTableRows({ entry, open, onToggle }: EntryRowProps) {
             ) : (
               <span>{description}</span>
             )}
+            {entry.row_type === "recurring" && <RecurringBadge />}
             {entry.scheduled && (
               <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
                 予定
@@ -436,6 +451,7 @@ export default function BankAccountLedgerView({ initialAccountId = null, initial
 
           <p className="text-xs text-black/50 dark:text-white/50">
             今日（{formatDate(data.today)}）より後の行は予定です。カードの引き落としは、同じ日・同じカードの分を 1 行にまとめています（タップ・クリックで内訳）。
+            「決まった収支」の行は、まだ登録していない決まった収支の予定です（金額は目安。押すと決まった収支の画面へ）。
           </p>
         </>
       )}

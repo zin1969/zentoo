@@ -21,7 +21,9 @@ function withdrawalText(shortfall: BalanceShortfall) {
     .map((w) =>
       w.row_type === "card_payment"
         ? `${w.description ?? "カード"}の引き落とし ${formatYen(w.amount)}`
-        : `${w.description ?? "出金"} ${formatYen(w.amount)}`
+        : w.row_type === "recurring"
+          ? `${w.description ?? "決まった収支"}（予定） ${formatYen(w.amount)}`
+          : `${w.description ?? "出金"} ${formatYen(w.amount)}`
     )
     .join("、");
 }
@@ -92,7 +94,7 @@ export default function BalanceShortfallWarning() {
         })}
       </ul>
       <p className="text-xs opacity-70">
-        登録してある仕訳だけで計算しています（まだ登録していない給料などの予定は入りません）。
+        登録してある仕訳と、まだ登録していない決まった収支（給料・家賃など）の予定で計算しています。予定の金額は目安です。
       </p>
     </section>
   );

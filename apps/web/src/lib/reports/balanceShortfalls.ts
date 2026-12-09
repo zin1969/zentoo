@@ -1,8 +1,8 @@
 import { apiFetch } from "@/lib/api/apiFetch";
 
 export type ShortfallWithdrawal = {
-  // card_payment: 同じ日・同じカードの引き落としのまとめ、journal: 1 つの仕訳
-  row_type: "journal" | "card_payment";
+  // card_payment: 同じ日・同じカードの引き落としのまとめ、journal: 1 つの仕訳、recurring: 決まった収支の予定（M40）
+  row_type: "journal" | "card_payment" | "recurring";
   // カードの名前か、明細の項目名・店舗名
   description: string | null;
   amount: number;

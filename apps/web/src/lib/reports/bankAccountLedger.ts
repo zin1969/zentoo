@@ -9,8 +9,9 @@ export type LedgerItem = {
 };
 
 export type LedgerEntry = {
-  // carried_over: 繰越（1 行目）、journal: 1 つの仕訳、card_payment: 同じ日・同じカードの引き落としのまとめ
-  row_type: "carried_over" | "journal" | "card_payment";
+  // carried_over: 繰越（1 行目）、journal: 1 つの仕訳、card_payment: 同じ日・同じカードの引き落としのまとめ、
+  // recurring: 決まった収支でまだ登録していない今日以降の予定（M40。金額は目安）
+  row_type: "carried_over" | "journal" | "card_payment" | "recurring";
   date: string;
   description: string | null;
   deposit: number;
@@ -20,6 +21,8 @@ export type LedgerEntry = {
   scheduled: boolean;
   card_account_id: number | null;
   journal_ids: number[];
+  // 決まった収支の予定の行の、決まった収支の ID。それ以外は null
+  recurring_entry_id: number | null;
   // カードの行の、元のお買い物の内訳
   items: LedgerItem[];
 };
@@ -32,7 +35,7 @@ export type BankAccountLedger = {
   entries: LedgerEntry[];
 };
 
-// from・to を省略すると、Rails が既定の期間（先月の初め〜最後の予定日）で返す
+// from・to を省略すると、Rails が既定の期間（先月の初め〜「最後の予定日」と「来月末」の遅いほう）で返す
 export async function getBankAccountLedger(accountId: number, { from, to }: { from?: string; to?: string } = {}) {
   const params = new URLSearchParams();
 
