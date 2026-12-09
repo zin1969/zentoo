@@ -5,7 +5,7 @@
 
 export type DiscountUnit = "yen" | "percent";
 
-// 値引きの額。空なら 0。数値でない・% が 100 を超えるときは null。% は端数を切り捨てる（値引きを多くしない）
+// 値引きの額。空なら 0。数値でない・% が 100 を超えるときは null。% は端数を切り上げる（家族のお店のレシートに合わせる）
 export function discountAmount(base: number, value: string, unit: DiscountUnit): number | null {
   const raw = value.trim();
   if (raw === "") return 0;
@@ -15,7 +15,7 @@ export function discountAmount(base: number, value: string, unit: DiscountUnit):
   if (unit === "yen") return number;
   if (number > 100) return null;
 
-  return Math.floor((base * number) / 100);
+  return Math.ceil((base * number) / 100);
 }
 
 export type ShareLine = {
