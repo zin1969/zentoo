@@ -77,7 +77,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-09�
 - 家族に M33・M35 を試してもらった（2026-12-09）。ポイントは問題なし。% の値引きは、お店のレシートが切り上げだったので合わせた。
 - 値引きを保存して、修正・コピーで元の通りに開ける（M37、2026-12-09 完了）。お買い物登録で値引きがあるとき、明細に `discount_value`・`discount_unit`（`yen` / `percent`）・`entered_amount`（値引きの前の金額。外税は税抜）、仕訳に `subtotal_discount_value`・`subtotal_discount_unit`・`total_discount` を保存する（マイグレーション `20261209120000`・`20261209130000`。費用以外は 422 `discounts_only_for_expense_debits`）。金額は今までどおり `amount`（値引きのあと）で、値引きは記録だけ。Web は `computeReceipt`（`receiptDiscounts.ts`）で計算し直し、登録した金額と合うときだけ値引きつきで開く（それより前の仕訳・合わない仕訳は値引きのあとの金額で開く）。合計からの値引きで税込として登録する仕訳は値引きを送らない。仕訳一覧の明細の下に値引きを出す。
 - `websocket-driver` を 0.9.2 に上げた（2026-12-09、bundler-audit の CVE-2026-144293・144294。Action Cable 経由の依存）。
-- **次は** `docs/milestones.md` の「このあとの候補」の 6（管理画面をスマホで使いやすく）か、家族の感想。家族の感想が出たら、それを優先する。
+- **次は** M38（引き落とし日の残高不足を、先に知らせる。API・DB から）。その後は「目指すこと」の候補の 1（本当に使えるお金）か、`docs/milestones.md` の「このあとの候補」の 6（管理画面をスマホで使いやすく）。家族の感想が出たら、それを優先する。
 - PayPay は、カード（負債）と電子マネー（資産）の 2 つを本番で別々に登録する（ユーザーの運用）。
 - イメージは VPS の上でビルドする（`builder.remote`）。Vagrant は arm64 で、QEMU では Next.js のビルドが落ちるため。Kamal 2.12.0 は VPS でビルドするとき ghcr.io にログインしないので、Vagrant で `kamal registry login` してログイン情報を `~/.zentoo-kamal-docker` に残している。
 - push 済みかどうかは `git status` で確認する。
