@@ -86,7 +86,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-09�
 - 管理画面の口座を種別ごとにまとめ、絞り込みと今日の残高を出す（M44、2026-12-10 完了）。Web だけ。`AssetAccountsSection.tsx` が `GET /account-balances` の資産を使う。
 - メニューを「登録する」「確かめる」「設定」で区切り、管理画面を `/accounts/assets`・`cards`・`categories`（費用・収益のタブ）・`tags` に分けた（M45、2026-12-10 完了）。メニューは `menu.ts` の `MENU_SECTIONS`。古い `/accounts?tab=` は転送する。
 - 日ごとの支出（M46、2026-12-11 完了。家族の感想）。`GET /daily-expenses?month=` が月の日ごとのふだんの支出と決まった支払い（`Reports::DailyExpenses`。M42 と同じ数え方）を返し、Web は `/daily-expenses` のカレンダー。`GET /available-money` の `today_spent` で、ホームに今日使った額と今日あといくら使えるかを出す。DB は変えていない。
-- **次は**「目指すこと」の候補の 4（リボ・分割・後払い。使っているかを確かめてから範囲を決める）。家族の感想が出たら、それを優先する。
+- **次は M47**（口座ごとの取り置き額を、使えるお金から除く。`docs/milestones.md` に方針あり。2026-12-11、ユーザーと決めた）。そのあとは「目指すこと」の候補の 4（リボ・分割・後払い。使っているかを確かめてから範囲を決める）。家族の感想が出たら、それを優先する。
 - PayPay は、カード（負債）と電子マネー（資産）の 2 つを本番で別々に登録する（ユーザーの運用）。
 - イメージは VPS の上でビルドする（`builder.remote`）。Vagrant は arm64 で、QEMU では Next.js のビルドが落ちるため。Kamal 2.12.0 は VPS でビルドするとき ghcr.io にログインしないので、Vagrant で `kamal registry login` してログイン情報を `~/.zentoo-kamal-docker` に残している。
 - push 済みかどうかは `git status` で確認する。
