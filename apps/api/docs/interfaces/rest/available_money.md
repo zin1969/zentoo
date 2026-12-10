@@ -77,6 +77,7 @@ GET /available-money
       { "recurring_entry_id": 6, "name": "積立", "date": "2026-10-23", "deposit": 0, "withdrawal": 10000, "card": false }
     ]
   },
+  "today_spent": 1000,
   "pace": {
     "start_date": "2026-09-25",
     "days": 25,
@@ -98,6 +99,7 @@ GET /available-money
 | `spendable` | すぐ使えるお金。`accounts` は口座ごとの期間の終わりの残高（ID 順）。`asset_type` は `cash`・`deposit`・`e_money` |
 | `cards` | 未払いのカード。`accounts` はカード（負債科目）ごとの期間の終わりの残高 |
 | `recurring` | 決まった支払い。`total` は出金 − 入金。`items` は予定日の順で、`card` はカード払いの回 |
+| `today_spent` | 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46） |
 | `pace` | 使うペース（M42）。`start_date` は期間の初め（前の給料日か今月の 1 日）、`days` は期間の初めから昨日までの日数、`spent` はその支出、`per_day` は 1 日あたり、`run_out_date` はこのペースで使えるお金が無くなる日（給料日まで持つか、すでに足りなければ `null`）。出せないときは `null` |
 
 ### Authorization Error (401 Unauthorized)

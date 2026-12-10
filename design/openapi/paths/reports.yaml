@@ -155,6 +155,46 @@ monthly-expenses:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
 
+daily-expenses:
+  get:
+    tags: [reports]
+    summary: 月の日ごとの支出
+    description: |
+      認証済みユーザーの費用の明細を、仕訳日ごとに合計して、月のすべての日を返す（M46）。カード払いも使った日で数える。
+      ふだんの支出（`spent`）と、決まった収支から登録した仕訳（`recurring`）を分ける。
+      参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: getDailyExpenses
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: month
+        in: query
+        description: 対象月（`YYYY-MM`）。省略すると今月（日本時間）。
+        schema:
+          type: string
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+          examples:
+            - '2026-10'
+    responses:
+      '200':
+        description: 日ごとの支出と月の合計
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/reports.yaml#/DailyExpenses'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: 対象月の指定が不正（`errors`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
 bank-account-ledger:
   get:
     tags: [reports]

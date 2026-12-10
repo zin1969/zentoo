@@ -96,6 +96,8 @@ paths:
     $ref: './paths/reports.yaml#/card-usages'
   /monthly-expenses:
     $ref: './paths/reports.yaml#/monthly-expenses'
+  /daily-expenses:
+    $ref: './paths/reports.yaml#/daily-expenses'
   /bank-account-ledgers/{id}:
     $ref: './paths/reports.yaml#/bank-account-ledger'
   /balance-shortfalls:
@@ -202,6 +204,8 @@ components:
       $ref: './schemas/reports.yaml#/StockHoldings'
     MonthlyExpense:
       $ref: './schemas/reports.yaml#/MonthlyExpense'
+    DailyExpenses:
+      $ref: './schemas/reports.yaml#/DailyExpenses'
     MonthlyExpenses:
       $ref: './schemas/reports.yaml#/MonthlyExpenses'
     LedgerItem:

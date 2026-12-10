@@ -14,6 +14,7 @@ Rails.application.routes.draw do
   delete "/journals/:id", to: "journals/journals#destroy", constraints: { id: /\d+/ }
   get "/account-balances", to: "reports/account_balances#index"
   get "/monthly-expenses", to: "reports/monthly_expenses#index"
+  get "/daily-expenses", to: "reports/daily_expenses#index"
   get "/bank-account-ledgers/:id", to: "reports/bank_account_ledgers#show", constraints: { id: /\d+/ }
   get "/balance-shortfalls", to: "reports/balance_shortfalls#index"
   get "/available-money", to: "reports/available_money#show"

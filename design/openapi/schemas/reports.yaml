@@ -337,7 +337,7 @@ BalanceShortfalls:
 
 AvailableMoney:
   type: object
-  required: [today, payday, end_date, days, available, per_day, spendable, cards, recurring, pace]
+  required: [today, payday, end_date, days, available, per_day, spendable, cards, recurring, today_spent, pace]
   properties:
     today:
       type: string
@@ -433,6 +433,9 @@ AvailableMoney:
               card:
                 type: boolean
                 description: カード払いの回
+    today_spent:
+      type: integer
+      description: 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46）
     pace:
       type: [object, 'null']
       required: [start_date, days, spent, per_day, run_out_date]
@@ -455,3 +458,40 @@ AvailableMoney:
           type: [string, 'null']
           format: date
           description: このペースで使えるお金が無くなる日。給料日まで持つか、すでに足りなければ null
+
+DailyExpenses:
+  type: object
+  required: [month, today, total_spent, total_recurring, average_spent, days]
+  properties:
+    month:
+      type: string
+      description: 対象月（YYYY-MM）
+    today:
+      type: string
+      format: date
+      description: 今日（日本時間）
+    total_spent:
+      type: integer
+      description: 月のふだんの支出の合計
+    total_recurring:
+      type: integer
+      description: 月の決まった支払い（決まった収支から登録した仕訳）の合計
+    average_spent:
+      type: [integer, 'null']
+      description: ふだんの支出の 1 日の平均（円未満は切り捨て）。今月は今日までの日数、過ぎた月はその月の日数で割る。先の月は null
+    days:
+      type: array
+      description: 月のすべての日（支出の無い日は 0）
+      items:
+        type: object
+        required: [date, spent, recurring]
+        properties:
+          date:
+            type: string
+            format: date
+          spent:
+            type: integer
+            description: ふだんの支出
+          recurring:
+            type: integer
+            description: 決まった支払い

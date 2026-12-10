@@ -175,6 +175,8 @@ RSpec.describe 'GET /available-money', type: :request do
       expect(body['pace']).to eq(
         'start_date' => '2026-09-25', 'days' => 25, 'spent' => 70_000, 'per_day' => 2_800, 'run_out_date' => '2026-10-22'
       )
+      # 今日のふだんの支出（M46）
+      expect(body['today_spent']).to eq(1_000)
     end
 
     it 'returns no run-out date when the money lasts until the payday' do

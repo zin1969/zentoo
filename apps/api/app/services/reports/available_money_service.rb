@@ -57,6 +57,8 @@ module Reports
         spendable: { total: spendable_total, accounts: spendable_rows },
         cards: { total: cards_total, accounts: card_rows },
         recurring: { total: recurring_total, items: recurring_rows },
+        # 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46）
+        today_spent: @spending.expenses_total(user_id: user.id, from: today, to: today),
         pace: pace(user, entries, spendable, today, end_date, available)
       }
     end
