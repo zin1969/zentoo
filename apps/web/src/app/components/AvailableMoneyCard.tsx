@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { getAvailableMoney, type AvailableMoney } from "@/lib/reports/availableMoney";
 
 function formatYen(amount: number) {
@@ -79,6 +80,19 @@ export default function AvailableMoneyCard() {
           {data.per_day !== null && <span className="text-sm tabular-nums">1 日あたり {formatYen(data.per_day)}</span>}
         </p>
       )}
+
+      {/* 今日使った額と、今日あといくら使えるか（M46）。押すと日ごとの支出のカレンダーへ */}
+      <p className="text-sm">
+        <Link href="/daily-expenses" className="underline decoration-dotted underline-offset-2">
+          今日 <span className="tabular-nums">{formatYen(data.today_spent)}</span> 使いました
+        </Link>
+        {data.per_day !== null &&
+          (data.today_spent <= data.per_day ? (
+            <span className="text-xs opacity-80">（今日はあと {formatYen(data.per_day - data.today_spent)}）</span>
+          ) : (
+            <span className="text-xs font-semibold">（1 日あたりを {formatYen(data.today_spent - data.per_day)} 超えています）</span>
+          ))}
+      </p>
 
       {/* 使うペース（M42） */}
       {pace && (

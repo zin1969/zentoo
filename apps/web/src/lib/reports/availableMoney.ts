@@ -23,6 +23,8 @@ export type AvailableMoney = {
     total: number;
     items: { recurring_entry_id: number; name: string; date: string; deposit: number; withdrawal: number; card: boolean }[];
   };
+  // 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46）
+  today_spent: number;
   // 使うペース（M42）。前の給料日（無ければ今月の 1 日）から昨日までが 3 日未満か、支出が無ければ null
   pace: {
     start_date: string;
