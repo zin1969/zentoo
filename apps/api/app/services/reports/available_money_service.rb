@@ -3,6 +3,7 @@
 module Reports
   # 次の給料日まで、本当に使えるお金（M41）。
   # 使えるお金 = すぐ使えるお金（現金・預金・電子マネー）− 未払いのカード − 期間の終わりまでの決まった支払い。
+  # すぐ使えるお金は、口座ごとに「残高 − 取り置き額（M47）」。残高が取り置き額を下回ったら、マイナスのまま引く。
   # 期間は今日から次の給料日の前日まで（給料日が分からなければ月末まで）。
   # 前の給料日から昨日までの使うペースと、そのペースで使えるお金が無くなる日も返す（M42）
   class AvailableMoneyService
@@ -36,12 +37,17 @@ module Reports
       # カードの引き落とし仕訳は預金と未払いのカードの両方を減らすので、二重には引かれない
       balances = @balances.list(user_id: user.id, as_of: end_date).index_by { |b| [ b.element_type, b.account_id ] }
       spendable_rows = spendable.map do |a|
-        { id: a.id, name: a.name, asset_type: a.asset_type, balance: balance_of(balances, ELEMENT_ASSETS, a.id) }
+        balance = balance_of(balances, ELEMENT_ASSETS, a.id)
+        # available: 取り置きを除いた使える額（M47）。マイナスは取り置きに手を付けている
+        {
+          id: a.id, name: a.name, asset_type: a.asset_type,
+          balance: balance, reserved: a.reserved_amount, available: balance - a.reserved_amount
+        }
       end
       card_rows = cards.map { |a| { id: a.id, name: a.name, balance: balance_of(balances, ELEMENT_LIABILITIES, a.id) } }
       recurring_rows = recurring_movements(user, entries, spendable, cards, today, end_date)
 
-      spendable_total = spendable_rows.sum { |r| r[:balance] }
+      spendable_total = spendable_rows.sum { |r| r[:available] }
       cards_total = card_rows.sum { |r| r[:balance] }
       recurring_total = recurring_rows.sum { |r| r[:withdrawal] - r[:deposit] }
       available = spendable_total - cards_total - recurring_total
@@ -54,7 +60,16 @@ module Reports
         available: available,
         # 1 日あたり（円未満は切り捨て）。足りないときは nil
         per_day: available.negative? ? nil : available / days,
-        spendable: { total: spendable_total, accounts: spendable_rows },
+        # total は取り置きを除いた額（使えるお金の計算に使う）。balance_total・reserved_total は残高と取り置き額の合計（M47）
+        spendable: {
+          total: spendable_total,
+          balance_total: spendable_rows.sum { |r| r[:balance] },
+          reserved_total: spendable_rows.sum { |r| r[:reserved] },
+          accounts: spendable_rows
+        },
+        # 取り置きに手を付けている口座と、その額（M47）
+        reserve_shortfalls: spendable_rows.select { |r| r[:available].negative? }
+                                          .map { |r| { id: r[:id], name: r[:name], amount: -r[:available] } },
         cards: { total: cards_total, accounts: card_rows },
         recurring: { total: recurring_total, items: recurring_rows },
         # 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46）

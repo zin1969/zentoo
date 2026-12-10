@@ -1072,6 +1072,7 @@
 - M42 のペース・無くなる日、M46 の「今日はあと …」は、取り置きを除いた使えるお金で計算する（自然にそうなる）。
 - DB: `asset_accounts` に `reserved_amount`（整数、既定 0、0 以上の制約）を足す。マイグレーションがあるので、デプロイの前に手動でバックアップを取る。
 - API: 口座の追加・変更（`/accounts/asset-accounts`）で `reserved_amount` を受け取り・返す。使えるお金に入らない種別では 0 にする。`GET /available-money` の `spendable` に取り置き額と使える額を足す。
+- 実装で決めたこと（2026-12-11）: マイグレーション `20261211120000`（`asset_account_reserved_amount` の制約で、現金・預金・電子マネー以外は 0）。変更で `reserved_amount` を省略したら今の額のまま。`spendable.total` は取り置きを除いた額にし、`balance_total`・`reserved_total` と、口座ごとの `reserved`・`available`、手を付けている口座の `reserve_shortfalls` を足した。
 
 - [ ] DB・API: 取り置き額の列、口座の追加・変更、使えるお金の計算、スペック、仕様書（OpenAPI / `apps/api/docs/interfaces/rest`）
 - [ ] Web: 口座の画面で取り置き額、使えるお金の内訳と、手を付けたときの知らせ

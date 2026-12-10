@@ -2850,8 +2850,10 @@ CREATE TABLE public.asset_accounts (
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     investment_kind integer,
+    reserved_amount integer DEFAULT 0 NOT NULL,
     CONSTRAINT asset_account_asset_type CHECK ((asset_type = ANY (ARRAY[1, 2, 3, 4, 5, 6, 7]))),
-    CONSTRAINT asset_account_investment_kind CHECK ((((asset_type = 5) AND (investment_kind = ANY (ARRAY[1, 2]))) OR ((asset_type <> 5) AND (investment_kind IS NULL))))
+    CONSTRAINT asset_account_investment_kind CHECK ((((asset_type = 5) AND (investment_kind = ANY (ARRAY[1, 2]))) OR ((asset_type <> 5) AND (investment_kind IS NULL)))),
+    CONSTRAINT asset_account_reserved_amount CHECK (((reserved_amount >= 0) AND ((asset_type = ANY (ARRAY[1, 2, 3])) OR (reserved_amount = 0))))
 );
 
 
@@ -4674,6 +4676,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261211120000'),
 ('20261209140000'),
 ('20261209130000'),
 ('20261209120000'),

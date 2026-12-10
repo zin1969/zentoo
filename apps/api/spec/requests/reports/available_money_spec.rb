@@ -91,13 +91,17 @@ RSpec.describe 'GET /available-money', type: :request do
         'available' => 87_500, 'per_day' => 17_500
       )
       expect(body['spendable']).to eq(
-        'total' => 107_000,
+        'total' => 107_000, 'balance_total' => 107_000, 'reserved_total' => 0,
         'accounts' => [
-          { 'id' => cash.id, 'name' => cash.name, 'asset_type' => 'cash', 'balance' => 5_000 },
-          { 'id' => bank.id, 'name' => bank.name, 'asset_type' => 'deposit', 'balance' => 100_000 },
-          { 'id' => suica.id, 'name' => 'Suica', 'asset_type' => 'e_money', 'balance' => 2_000 }
+          { 'id' => cash.id, 'name' => cash.name, 'asset_type' => 'cash', 'balance' => 5_000, 'reserved' => 0,
+            'available' => 5_000 },
+          { 'id' => bank.id, 'name' => bank.name, 'asset_type' => 'deposit', 'balance' => 100_000, 'reserved' => 0,
+            'available' => 100_000 },
+          { 'id' => suica.id, 'name' => 'Suica', 'asset_type' => 'e_money', 'balance' => 2_000, 'reserved' => 0,
+            'available' => 2_000 }
         ]
       )
+      expect(body['reserve_shortfalls']).to eq([])
       expect(body['cards']).to eq('total' => 8_000, 'accounts' => [ { 'id' => tcard.id, 'name' => 'tcard', 'balance' => 8_000 } ])
       expect(body['recurring']).to eq(
         'total' => 11_500,
@@ -129,6 +133,21 @@ RSpec.describe 'GET /available-money', type: :request do
 
     # 107,000 − 8,000 − 家賃 85,000
     expect(body).to include('payday' => nil, 'end_date' => '2026-10-31', 'days' => 12, 'available' => 14_000, 'per_day' => 1_166)
+  end
+
+  # 取り置き額（M47）
+  it 'leaves out the reserved amounts, and tells which reserves are being used' do
+    bank.update!(reserved_amount: 90_000)
+    cash.update!(reserved_amount: 6_000)
+
+    body = available_on(Time.zone.local(2026, 10, 20, 12))
+
+    # 給料が無いので月末（10/31）の時点。カード 8,000 は 10/27 に銀行から引き落とされている。
+    # (5,000 − 6,000) + (92,000 − 90,000) + 2,000 − カード 0 = 3,000
+    expect(body['available']).to eq(3_000)
+    expect(body['spendable']).to include('total' => 3_000, 'balance_total' => 99_000, 'reserved_total' => 96_000)
+    expect(body['spendable']['accounts'].first).to include('balance' => 5_000, 'reserved' => 6_000, 'available' => -1_000)
+    expect(body['reserve_shortfalls']).to eq([ { 'id' => cash.id, 'name' => cash.name, 'amount' => 1_000 } ])
   end
 
   it 'returns no per-day amount when it runs short' do

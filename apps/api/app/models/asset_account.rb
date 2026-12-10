@@ -13,6 +13,9 @@ class AssetAccount < ApplicationRecord
   # 種別「投資」以外の口座は nil
   enum :investment_kind, { stock: 1, fund: 2 }, prefix: true
 
+  # 取り置き額（M47）を持てる種別。次の給料日まで使えるお金（M41）に入る種別と同じ
+  RESERVABLE_TYPES = %w[cash deposit e_money].freeze
+
   has_many :credit_cards
   belongs_to :user
 end

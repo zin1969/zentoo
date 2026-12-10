@@ -34,12 +34,13 @@ GET /revenue-accounts
 
 ```json
 [
-  { "id": 1, "name": "現金", "element_type": 1, "payment_method_type": 1, "investment_kind": null, "in_use": true }
+  { "id": 1, "name": "現金", "element_type": 1, "payment_method_type": 1, "investment_kind": null, "reserved_amount": 0, "in_use": true }
 ]
 ```
 
 - `payment_method_type`: 1 = 現金, 2 = 預貯金, 3 = 電子マネー, 4 = 証券口座（預り金）, 5 = 投資（iDeCo・積立 NISA・株式など）, 6 = 立替金（立て替えた相手ごと）, 7 = ポイント（お店・サービスのポイント。1 ポイント = 1 円）
 - `investment_kind`: 種別「投資」の区分。1 = 株式（銘柄ごとに株数で管理する。株の売買・保有株）、2 = 投資信託・年金（ファンドごとに購入金額だけで管理する。積立）。種別「投資」以外は null
+- `reserved_amount`: 取り置き額（M47。使わずにとっておきたい額で、[使えるお金](available_money.md)の計算から除く）。現金・預金・電子マネー以外は 0
 - `in_use`: 仕訳か決まった支払いで使われているか、カードの引き落とし口座になっている。true の口座は名前だけ変えられる
 
 `GET /liability-accounts`

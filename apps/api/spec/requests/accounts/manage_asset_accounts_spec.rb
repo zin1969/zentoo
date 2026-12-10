@@ -134,6 +134,27 @@ RSpec.describe 'Managing asset accounts', type: :request do
       expect(stock.reload.investment_kind).to eq('stock')
     end
 
+    # 取り置き額（M47）
+    it 'creates an account with a reserved amount, and ignores it for a type that cannot reserve' do
+      post_account(name: 'みずほ銀行 玉川支店', asset_type: 2, reserved_amount: 450_000)
+      bank_id = body['id']
+      post_account(name: '証券口座', asset_type: 4, reserved_amount: 1_000)
+      securities_id = body['id']
+
+      expect(listed[bank_id]).to include('reserved_amount' => 450_000)
+      expect(listed[securities_id]).to include('reserved_amount' => 0)
+      expect(listed[cash.id]).to include('reserved_amount' => 0)
+    end
+
+    it 'returns 422 for a negative or non-integer reserved amount' do
+      post_account(name: 'みずほ銀行 玉川支店', asset_type: 2, reserved_amount: -1)
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body['errors']).to eq([ 'Reserved amount must be an integer between 0 and 2000000000' ])
+
+      post_account(name: 'みずほ銀行 玉川支店', asset_type: 2, reserved_amount: '1000')
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
     it 'returns 422 for a second cash account' do
       post_account(name: 'へそくり', asset_type: 1)
 
@@ -163,6 +184,19 @@ RSpec.describe 'Managing asset accounts', type: :request do
       expect(body).to include('id' => cash.id)
       expect(body['next_token']).to be_present
       expect(cash.reload.name).to eq('お財布')
+    end
+
+    it 'sets the reserved amount, keeps it when omitted, and clears it for a type that cannot reserve' do
+      put_account(cash, name: '現金', asset_type: 1, reserved_amount: 300_000)
+      expect(response).to have_http_status(:ok)
+      expect(cash.reload.reserved_amount).to eq(300_000)
+
+      put_account(cash, name: 'お財布', asset_type: 1)
+      expect(cash.reload.reserved_amount).to eq(300_000)
+
+      suica = create(:asset_account, :suica, user: user, reserved_amount: 5_000)
+      put_account(suica, name: 'Suica', asset_type: 4)
+      expect(suica.reload.reserved_amount).to eq(0)
     end
 
     it 'changes the type of an unused account' do

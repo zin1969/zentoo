@@ -36,6 +36,8 @@ module Accounts
           payment_method_type: AssetAccount.asset_types.fetch(account.asset_type),
           # 種別「投資」の区分（1: 株式、2: 投資信託・年金）。それ以外の種別は null
           investment_kind: account.investment_kind && AssetAccount.investment_kinds.fetch(account.investment_kind),
+          # 取り置き額（M47）。現金・預金・電子マネー以外は 0
+          reserved_amount: account.reserved_amount,
           # 仕訳で使われているか、カードの引き落とし口座になっている。削除と種別の変更ができない
           in_use: in_use
         }
@@ -45,23 +47,24 @@ module Accounts
     end
 
     def create
-      form = AssetAccountForm.new(params.permit(:name, :asset_type, :investment_kind).to_h)
+      form = AssetAccountForm.new(params.permit(:name, :asset_type, :investment_kind, :reserved_amount).to_h)
       return render_invalid(form) unless form.valid?
 
       account = Accounts::AssetAccountsService.new.create!(
-        user: current_user, name: form.name, asset_type: form.asset_type_key, investment_kind: form.investment_kind_key
+        user: current_user, name: form.name, asset_type: form.asset_type_key, investment_kind: form.investment_kind_key,
+        reserved_amount: form.reserved_amount_value
       )
 
       render json: { id: account.id, next_token: next_token }, status: :created
     end
 
     def update
-      form = AssetAccountForm.new(params.permit(:name, :asset_type, :investment_kind).to_h)
+      form = AssetAccountForm.new(params.permit(:name, :asset_type, :investment_kind, :reserved_amount).to_h)
       return render_invalid(form) unless form.valid?
 
       account = Accounts::AssetAccountsService.new.update!(
         user: current_user, id: params[:id], name: form.name, asset_type: form.asset_type_key,
-        investment_kind: form.investment_kind_key
+        investment_kind: form.investment_kind_key, reserved_amount: form.reserved_amount_value
       )
 
       render json: { id: account.id, next_token: next_token }, status: :ok

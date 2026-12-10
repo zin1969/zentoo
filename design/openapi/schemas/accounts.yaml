@@ -6,6 +6,7 @@ AssetAccount:
     - element_type
     - payment_method_type
     - investment_kind
+    - reserved_amount
     - in_use
   properties:
     id:
@@ -26,6 +27,10 @@ AssetAccount:
       type: [integer, 'null']
       enum: [1, 2, null]
       description: 種別「投資」の区分。1 = 株式（銘柄ごとに株数で管理する。株の売買・保有株）、2 = 投資信託・年金（ファンドごとに購入金額だけで管理する。積立）。種別「投資」以外は null
+    reserved_amount:
+      type: integer
+      minimum: 0
+      description: 取り置き額（M47）。使えるお金の計算で残高から除く。現金・預金・電子マネー以外は 0
     in_use:
       type: boolean
       description: 仕訳か決まった支払いで使われているか、カードの引き落とし口座になっている。true の口座は名前だけ変えられる（削除と種別の変更ができない）
@@ -100,6 +105,11 @@ AssetAccountRequest:
       type: [integer, 'null']
       enum: [1, 2, null]
       description: 種別「投資」のときに必須。1 = 株式、2 = 投資信託・年金。株数を持つ明細がある口座は 2 にできない（`asset_account_has_shares`）。ほかの種別では無視する
+    reserved_amount:
+      type: integer
+      minimum: 0
+      maximum: 2000000000
+      description: 取り置き額（M47）。現金・預金・電子マネーだけが持ち、ほかの種別では 0 にする。省略すると、追加では 0、変更では今の額のまま
 
 CreditCard:
   type: object

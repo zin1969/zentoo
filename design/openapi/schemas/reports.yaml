@@ -337,7 +337,7 @@ BalanceShortfalls:
 
 AvailableMoney:
   type: object
-  required: [today, payday, end_date, days, available, per_day, spendable, cards, recurring, today_spent, pace]
+  required: [today, payday, end_date, days, available, per_day, spendable, cards, recurring, reserve_shortfalls, today_spent, pace]
   properties:
     today:
       type: string
@@ -362,16 +362,23 @@ AvailableMoney:
       description: 1 日あたり（円未満は切り捨て）。available がマイナスなら null
     spendable:
       type: object
-      required: [total, accounts]
-      description: すぐ使えるお金（現金・預金・電子マネー）
+      required: [total, balance_total, reserved_total, accounts]
+      description: すぐ使えるお金（現金・預金・電子マネー）。口座ごとに残高から取り置き額（M47）を除く
       properties:
         total:
           type: integer
+          description: 取り置きを除いた額の合計（使えるお金の計算に使う）
+        balance_total:
+          type: integer
+          description: 残高の合計
+        reserved_total:
+          type: integer
+          description: 取り置き額の合計
         accounts:
           type: array
           items:
             type: object
-            required: [id, name, asset_type, balance]
+            required: [id, name, asset_type, balance, reserved, available]
             properties:
               id:
                 type: integer
@@ -383,6 +390,12 @@ AvailableMoney:
               balance:
                 type: integer
                 description: 期間の終わりの日の残高
+              reserved:
+                type: integer
+                description: 取り置き額
+              available:
+                type: integer
+                description: 使える額（balance − reserved）。マイナスは取り置きに手を付けている
     cards:
       type: object
       required: [total, accounts]
@@ -433,6 +446,20 @@ AvailableMoney:
               card:
                 type: boolean
                 description: カード払いの回
+    reserve_shortfalls:
+      type: array
+      description: 取り置きに手を付けている口座（M47）。無ければ空配列
+      items:
+        type: object
+        required: [id, name, amount]
+        properties:
+          id:
+            type: integer
+          name:
+            type: string
+          amount:
+            type: integer
+            description: 手を付けた額（取り置き額 − 残高）
     today_spent:
       type: integer
       description: 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46）

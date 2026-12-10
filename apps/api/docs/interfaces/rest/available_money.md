@@ -29,7 +29,8 @@ GET /available-money
 - 期間: 今日（日本時間）から、次の給料日の前日まで
   - 次の給料日: [決まった収支](recurring_entries.md)の収入で、借方がすぐ使えるお金の口座のもののうち、今日より後で、まだ登録も「今回はなし」もしていない最初の回の日（来月末まで見る）
   - 見つからなければ、今月末まで（`payday` は `null`）
-- すぐ使えるお金: 現金・預金・電子マネーの口座の残高の合計。証券・投資・立替金・ポイントは入れない
+- すぐ使えるお金: 現金・預金・電子マネーの口座ごとの「残高 − 取り置き額（M47）」の合計。証券・投資・立替金・ポイントは入れない
+  - 残高が取り置き額を下回ったら、マイナスのまま引く（取り置きに手を付けた分だけ、使えるお金が減る）。その口座は `reserve_shortfalls` に入る
 - 未払いのカード: クレジットカード（カードとして登録してある負債科目）の残高の合計。引き落としがいつでも、全額引く
 - 残高は期間の終わりの日の時点（DB 関数 `get_account_balances`）。先の日付で登録してある仕訳も入る。カードの引き落とし仕訳は預金と未払いのカードの両方を減らすので、二重には引かれない
 - 決まった支払い: 決まった収支で、今日から期間の終わりまでのまだ登録も「今回はなし」もしていない回（DB 関数 `get_pending_recurring_dates`）のうち、すぐ使えるお金を動かすもの
@@ -60,10 +61,12 @@ GET /available-money
   "per_day": 17500,
   "spendable": {
     "total": 107000,
+    "balance_total": 107000,
+    "reserved_total": 0,
     "accounts": [
-      { "id": 1, "name": "現金", "asset_type": "cash", "balance": 5000 },
-      { "id": 2, "name": "三菱UFJ銀行 用賀出張所", "asset_type": "deposit", "balance": 100000 },
-      { "id": 3, "name": "Suica", "asset_type": "e_money", "balance": 2000 }
+      { "id": 1, "name": "現金", "asset_type": "cash", "balance": 5000, "reserved": 0, "available": 5000 },
+      { "id": 2, "name": "三菱UFJ銀行 用賀出張所", "asset_type": "deposit", "balance": 100000, "reserved": 0, "available": 100000 },
+      { "id": 3, "name": "Suica", "asset_type": "e_money", "balance": 2000, "reserved": 0, "available": 2000 }
     ]
   },
   "cards": {
@@ -77,6 +80,7 @@ GET /available-money
       { "recurring_entry_id": 6, "name": "積立", "date": "2026-10-23", "deposit": 0, "withdrawal": 10000, "card": false }
     ]
   },
+  "reserve_shortfalls": [],
   "today_spent": 1000,
   "pace": {
     "start_date": "2026-09-25",
@@ -96,7 +100,8 @@ GET /available-money
 | `days` | 期間の日数（今日を含む） |
 | `available` | 使えるお金。マイナスは足りない額 |
 | `per_day` | 1 日あたり（円未満は切り捨て）。`available` がマイナスなら `null` |
-| `spendable` | すぐ使えるお金。`accounts` は口座ごとの期間の終わりの残高（ID 順）。`asset_type` は `cash`・`deposit`・`e_money` |
+| `spendable` | すぐ使えるお金。`total` は取り置きを除いた額（計算に使う）、`balance_total`・`reserved_total` は残高と取り置き額の合計。`accounts` は口座ごと（ID 順）の期間の終わりの残高 `balance`、取り置き額 `reserved`、使える額 `available`（`balance − reserved`。マイナスは取り置きに手を付けている）。`asset_type` は `cash`・`deposit`・`e_money` |
+| `reserve_shortfalls` | 取り置きに手を付けている口座（M47）。`amount` は手を付けた額（`reserved − balance`）。無ければ空配列 |
 | `cards` | 未払いのカード。`accounts` はカード（負債科目）ごとの期間の終わりの残高 |
 | `recurring` | 決まった支払い。`total` は出金 − 入金。`items` は予定日の順で、`card` はカード払いの回 |
 | `today_spent` | 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46） |

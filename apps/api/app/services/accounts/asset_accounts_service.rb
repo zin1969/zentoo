@@ -19,18 +19,22 @@ module Accounts
 
     # @param asset_type [String] AssetAccount.asset_types のキー
     # @param investment_kind [String, nil] AssetAccount.investment_kinds のキー（種別「投資」だけ）
-    def create!(user:, name:, asset_type:, investment_kind: nil)
+    # reserved_amount: 取り置き額（M47）。nil は 0
+    def create!(user:, name:, asset_type:, investment_kind: nil, reserved_amount: nil)
       AssetAccount.transaction do
         check_name!(user, name)
         check_single_cash!(user, asset_type)
 
-        user.asset_accounts.create!(name: name, asset_type: asset_type, investment_kind: investment_kind)
+        user.asset_accounts.create!(
+          name: name, asset_type: asset_type, investment_kind: investment_kind, reserved_amount: reserved_amount || 0
+        )
       end
     end
 
     # 名前はいつでも変えられる。種別は、使われていない口座だけ変えられる。
     # 投資の区分は変えられるが、株数を持つ明細がある口座は投資信託・年金にできない（株数の管理が崩れるため）
-    def update!(user:, id:, name:, asset_type:, investment_kind: nil)
+    # reserved_amount: 取り置き額（M47）。nil は今の額のまま（取り置きを持てない種別へ変えたときは 0）
+    def update!(user:, id:, name:, asset_type:, investment_kind: nil, reserved_amount: nil)
       AssetAccount.transaction do
         account = find!(user, id)
         check_name!(user, name, except: account)
@@ -43,7 +47,9 @@ module Accounts
 
         raise HasShares if investment_kind == "fund" && !account.investment_kind_fund? && shares?(account)
 
-        account.update!(name: name, asset_type: asset_type, investment_kind: investment_kind)
+        reserved = reserved_amount
+        reserved ||= AssetAccount::RESERVABLE_TYPES.include?(asset_type) ? account.reserved_amount : 0
+        account.update!(name: name, asset_type: asset_type, investment_kind: investment_kind, reserved_amount: reserved)
         account
       end
     end
