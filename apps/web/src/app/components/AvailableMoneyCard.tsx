@@ -81,6 +81,13 @@ export default function AvailableMoneyCard() {
         </p>
       )}
 
+      {/* 取り置きに手を付けている口座（M47） */}
+      {data.reserve_shortfalls.map((r) => (
+        <p key={r.id} role="alert" className="text-sm font-semibold">
+          {r.name}の取り置きに {formatYen(r.amount)} 手を付けています
+        </p>
+      ))}
+
       {/* 今日使った額と、今日あといくら使えるか（M46）。押すと日ごとの支出のカレンダーへ */}
       <p className="text-sm">
         <Link href="/daily-expenses" className="underline decoration-dotted underline-offset-2">
@@ -114,11 +121,25 @@ export default function AvailableMoneyCard() {
       <details className="text-sm">
         <summary className="cursor-pointer text-xs underline underline-offset-2">内訳</summary>
         <ul className="mt-2 flex flex-col gap-1 rounded-md bg-white/60 px-3 py-2 dark:bg-black/20">
-          <BreakdownRow label="すぐ使えるお金（現金・預金・電子マネー）" amount={data.spendable.total} />
+          <BreakdownRow
+            label={data.spendable.reserved_total > 0 ? "すぐ使えるお金（取り置きを除く）" : "すぐ使えるお金（現金・預金・電子マネー）"}
+            amount={data.spendable.total}
+          />
           {data.spendable.accounts.map((a) => (
             <li key={`s-${a.id}`} className="flex items-baseline justify-between gap-2 pl-3 text-xs opacity-80">
-              <span className="min-w-0 truncate">{a.name}</span>
-              <span className="shrink-0 tabular-nums">{formatYen(a.balance)}</span>
+              <span className="min-w-0 truncate">
+                {a.name}
+                {/* 取り置き（M47）がある口座は「残高 − 取り置き」も出す */}
+                {a.reserved > 0 && (
+                  <span className="tabular-nums">
+                    {" "}
+                    （{formatYen(a.balance)} − 取り置き {formatYen(a.reserved)}）
+                  </span>
+                )}
+              </span>
+              <span className={`shrink-0 tabular-nums ${a.available < 0 ? "font-semibold" : ""}`}>
+                {a.available < 0 ? `−${formatYen(-a.available)}` : formatYen(a.available)}
+              </span>
             </li>
           ))}
           <BreakdownRow label="未払いのカード" amount={data.cards.total} sign="−" />
@@ -147,7 +168,7 @@ export default function AvailableMoneyCard() {
           ))}
         </ul>
         <p className="mt-2 text-xs opacity-70">
-          残高は {formatDate(data.end_date)} の時点（先の日付で登録してある分を含む）です。カードは引き落とし日に関わらず全額を引いています。決まった支払いの金額は目安です。
+          残高は {formatDate(data.end_date)} の時点（先の日付で登録してある分を含む）です。取り置き額（「口座」の画面で設定）は除いています。カードは引き落とし日に関わらず全額を引いています。決まった支払いの金額は目安です。
           {pace &&
             ` 使うペースは ${formatDate(pace.start_date)} から昨日まで（${pace.days} 日、${formatYen(pace.spent)}）の支出で、決まった収支から登録した分は入れていません。`}
         </p>

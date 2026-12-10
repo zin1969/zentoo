@@ -8,6 +8,8 @@ export type AssetAccount = {
   payment_method_type: number;
   // 種別「投資」の区分（1: 株式、2: 投資信託・年金）。それ以外の種別は null
   investment_kind: number | null;
+  // 取り置き額（M47）。使えるお金の計算で残高から除く。現金・預金・電子マネー以外は 0
+  reserved_amount: number;
   // 仕訳で使われているか、カードの引き落とし口座になっている。削除と種別の変更ができない
   in_use: boolean;
 };
@@ -54,11 +56,18 @@ export const NON_RECEIVABLE_ASSET_TYPES = ASSET_TYPES.filter((type) => type.valu
 // 決まった支払いの支払い方法に使える口座の種別（現金・預金・電子マネー）。証券口座・投資は振替と収入でだけ使う
 export const PAYMENT_ASSET_TYPES = ASSET_TYPES.filter((type) => type.value <= 3);
 
+// 取り置き額（M47）を持てる種別（現金・預金・電子マネー）。使えるお金に入る種別と同じ
+export function isReservableType(assetType: number) {
+  return assetType >= 1 && assetType <= 3;
+}
+
 export type AssetAccountInput = {
   name: string;
   asset_type: number;
   // 種別「投資」のときだけ使う（それ以外は無視される）
   investment_kind?: number | null;
+  // 取り置き額（M47）。現金・預金・電子マネーのときだけ使う（それ以外は 0 になる）
+  reserved_amount?: number;
 };
 
 export async function getAssetAccounts() {

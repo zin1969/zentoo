@@ -11,11 +11,24 @@ export type AvailableMoney = {
   available: number;
   // 1 日あたり（円未満は切り捨て）。足りないときは null
   per_day: number | null;
-  // すぐ使えるお金（現金・預金・電子マネー）の、期間の終わりの残高
+  // すぐ使えるお金（現金・預金・電子マネー）。口座ごとに、期間の終わりの残高から取り置き額（M47）を除く。
+  // total は取り置きを除いた額、balance_total・reserved_total は残高と取り置き額の合計
   spendable: {
     total: number;
-    accounts: { id: number; name: string; asset_type: "cash" | "deposit" | "e_money"; balance: number }[];
+    balance_total: number;
+    reserved_total: number;
+    accounts: {
+      id: number;
+      name: string;
+      asset_type: "cash" | "deposit" | "e_money";
+      balance: number;
+      reserved: number;
+      // 使える額（balance − reserved）。マイナスは取り置きに手を付けている
+      available: number;
+    }[];
   };
+  // 取り置きに手を付けている口座と、手を付けた額（M47）
+  reserve_shortfalls: { id: number; name: string; amount: number }[];
   // 未払いのカード
   cards: { total: number; accounts: { id: number; name: string; balance: number }[] };
   // まだ登録していない決まった収支のうち、すぐ使えるお金を動かすもの。total は出金 − 入金

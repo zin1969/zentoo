@@ -10,6 +10,7 @@ import {
   INVESTMENT_KIND_FUND,
   POINT_ASSET_TYPE,
   createAssetAccount,
+  isReservableType,
   deleteAssetAccount,
   getAssetAccounts,
   updateAssetAccount,
@@ -84,13 +85,22 @@ function AccountForm({ initial, typeLocked = false, submitLabel, busy, onSubmit,
   // 投資の区分。新しく投資の口座を作るときは、投資信託・年金（ファンド）を初期値にする
   const [investmentKind, setInvestmentKind] = useState<number>(initial.investment_kind ?? INVESTMENT_KIND_FUND);
   const isInvestment = assetType === INVESTMENT_ASSET_TYPE;
+  // 取り置き額（M47）。空は 0
+  const [reserved, setReserved] = useState(initial.reserved_amount ? String(initial.reserved_amount) : "");
+  const reservable = isReservableType(assetType);
+  const reservedValid = !reservable || /^\d{0,9}$/.test(reserved);
 
   return (
     <form
       className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit({ name: name.trim(), asset_type: assetType, investment_kind: isInvestment ? investmentKind : null });
+        onSubmit({
+          name: name.trim(),
+          asset_type: assetType,
+          investment_kind: isInvestment ? investmentKind : null,
+          reserved_amount: reservable && reserved ? Number(reserved) : 0
+        });
       }}
     >
       <div className="flex items-center gap-2">
@@ -123,6 +133,26 @@ function AccountForm({ initial, typeLocked = false, submitLabel, busy, onSubmit,
           お店・サービスのポイントは、ポイントごとに口座を作ります（1 ポイント = 1 円）。もらったポイントはお買い物登録の「もらったポイント」で、ポイントで払った分は支払い方法で入れます。
         </span>
       )}
+      {reservable && (
+        <label className="flex flex-col gap-1">
+          <span className="flex items-center gap-2 text-sm text-foreground">
+            取り置き額
+            <input
+              type="text"
+              inputMode="numeric"
+              placeholder="0"
+              value={reserved}
+              onChange={(e) => setReserved(e.target.value.replace(/[,，\s]/g, ""))}
+              className={`${inputClass} w-36 text-right tabular-nums`}
+            />
+            円
+          </span>
+          <span className={noteClass}>
+            使わずにとっておきたい額です。ホームの「使えるお金」から除きます（通帳や残高はそのまま）。
+          </span>
+          {!reservedValid && <span className="text-xs text-red-700 dark:text-red-300">0 以上の数字（9 桁まで）で入れてください。</span>}
+        </label>
+      )}
       {isInvestment && (
         <div className="flex flex-col gap-1">
           <select
@@ -148,7 +178,7 @@ function AccountForm({ initial, typeLocked = false, submitLabel, busy, onSubmit,
             やめる
           </button>
         )}
-        <button type="submit" disabled={busy || !name.trim()} className={primaryButtonClass}>
+        <button type="submit" disabled={busy || !name.trim() || !reservedValid} className={primaryButtonClass}>
           {busy ? "保存中..." : submitLabel}
         </button>
       </div>
@@ -253,7 +283,8 @@ export default function AssetAccountsSection() {
           initial={{
             name: account.name,
             asset_type: account.payment_method_type,
-            investment_kind: account.investment_kind
+            investment_kind: account.investment_kind,
+            reserved_amount: account.reserved_amount
           }}
           typeLocked={account.in_use}
           submitLabel="保存"
@@ -277,6 +308,7 @@ export default function AssetAccountsSection() {
             <span className={noteClass}>
               {assetTypeLabel(account)}
               {account.in_use && "・使用中"}
+              {account.reserved_amount > 0 && `・取り置き ${formatYen(account.reserved_amount)}`}
             </span>
           </div>
           <button
