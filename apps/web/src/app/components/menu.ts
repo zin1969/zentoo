@@ -1,5 +1,5 @@
 // トップの画面と、PC の左のメニューに並べる画面（M30）。
-// 使う場面ごとに「登録する」「確かめる」「設定」の見出しで区切る（M45）
+// 使う場面ごとに「登録する」「確かめる」「設定」の見出しで区切る（M45）。最後に「ヘルプ」（M48）
 export type MenuItem = { href: string; title: string; description: string };
 export type MenuSection = { title: string; items: MenuItem[] };
 
@@ -40,6 +40,13 @@ export const MENU_SECTIONS: MenuSection[] = [
       { href: "/accounts/tags", title: "タグ", description: "明細に付けたタグ（目的）の名前を整理する" },
       { href: "/asset-opening-journals", title: "開始資産登録", description: "口座・現金の開始残高と、今持っている株（株数と平均取得単価）を登録する" },
       { href: "/liability-opening-journals", title: "開始負債登録", description: "未払いのカードの残高を登録する" }
+    ]
+  },
+  {
+    // 使い方はログインしなくても読める（M48）
+    title: "ヘルプ",
+    items: [
+      { href: "/help", title: "使い方", description: "最初にやること、毎日の登録、画面の見方を読む" }
     ]
   }
 ];
