@@ -87,7 +87,8 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-09�
 - メニューを「登録する」「確かめる」「設定」で区切り、管理画面を `/accounts/assets`・`cards`・`categories`（費用・収益のタブ）・`tags` に分けた（M45、2026-12-10 完了）。メニューは `menu.ts` の `MENU_SECTIONS`。古い `/accounts?tab=` は転送する。
 - 日ごとの支出（M46、2026-12-11 完了。家族の感想）。`GET /daily-expenses?month=` が月の日ごとのふだんの支出と決まった支払い（`Reports::DailyExpenses`。M42 と同じ数え方）を返し、Web は `/daily-expenses` のカレンダー。`GET /available-money` の `today_spent` で、ホームに今日使った額と今日あといくら使えるかを出す。DB は変えていない。
 - 口座ごとの取り置き額（M47、2026-12-11 完了）。`asset_accounts.reserved_amount`（マイグレーション `20261211120000`。現金・預金・電子マネーだけ、それ以外は 0）。使えるお金は口座ごとに「残高 − 取り置き」で、下回ったらマイナスのまま引き、`reserve_shortfalls` で知らせる。通帳・残高・残高不足の警告は本物の残高のまま。
-- **M48「使い方をサイトで読める」を実装中**（2026-12-11 に着手）。家族以外の知り合いにも使ってもらうため。`/help` はログインなしで読める（`src/proxy.ts` の `PUBLIC_PATHS`）、ビルド時に `apps/web/content/help.md` を `marked` で HTML にする（`src/lib/help/renderHelp.ts`、`dynamic = "force-static"`）。見出しの ID は番号と空白を除いた見出しの文字。**使い方の文章は今後 `apps/web/content/help.md` を直す**（`docs/family_guide.md` は案内だけにした）。残りは `marked` の追加・実機確認・デプロイ。
+- **M48「使い方をサイトで読める」を実装中**（2026-12-11 に着手）。家族以外の知り合いにも使ってもらうため。`/help` はログインなしで読める（`src/proxy.ts` の `PUBLIC_PATHS`）、ビルド時に `apps/web/content/help.md` を `marked` で HTML にする（`src/lib/help/renderHelp.ts`、`dynamic = "force-static"`）。見出しの ID は番号と空白を除いた見出しの文字。**使い方の文章は今後 `apps/web/content/help.md` を直す**（`docs/family_guide.md` は案内だけにした）。2026-12-12 に `marked` 16.4.2 を足し、開発環境で確かめた。残りは本番へのデプロイ（Next.js だけ）と確認。
+- `npm install` で npm audit が 9 件（moderate 8・critical 1）出ている（2026-12-12。`marked` ではなく前からある部品）。CI は npm audit を実行しないので止まらないが、M48 のあとで中身を見て対処する。
 - M48 のあとは「目指すこと」の候補の 4（リボ・分割・後払い。使っているかを確かめてから範囲を決める）。家族の感想が出たら、それを優先する。
 - PayPay は、カード（負債）と電子マネー（資産）の 2 つを本番で別々に登録する（ユーザーの運用）。
 - イメージは VPS の上でビルドする（`builder.remote`）。Vagrant は arm64 で、QEMU では Next.js のビルドが落ちるため。Kamal 2.12.0 は VPS でビルドするとき ghcr.io にログインしないので、Vagrant で `kamal registry login` してログイン情報を `~/.zentoo-kamal-docker` に残している。
