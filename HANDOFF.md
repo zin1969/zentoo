@@ -89,8 +89,8 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-09�
 - 口座ごとの取り置き額（M47、2026-12-11 完了）。`asset_accounts.reserved_amount`（マイグレーション `20261211120000`。現金・預金・電子マネーだけ、それ以外は 0）。使えるお金は口座ごとに「残高 − 取り置き」で、下回ったらマイナスのまま引き、`reserve_shortfalls` で知らせる。通帳・残高・残高不足の警告は本物の残高のまま。
 - 使い方をサイトで読める（M48、2026-12-12 完了）。家族以外の知り合いにも使ってもらうため。`/help` はログインなしで読める（`src/proxy.ts` の `PUBLIC_PATHS`）、ビルド時に `apps/web/content/help.md` を `marked` で HTML にする（`src/lib/help/renderHelp.ts`、`dynamic = "force-static"`）。見出しの ID は番号と空白を除いた見出しの文字。**使い方の文章は今後 `apps/web/content/help.md` を直す**（`docs/family_guide.md` は案内だけにした）。部品は `marked` 16.4.2。画面を変えたら、`content/help.md` も直す。
 - 2026-12-12 に、知り合い（家族以外）のユーザー `Moomon` を本番に作り、アカウントを渡した（`users:create`）。帳簿は空から始まる。使い方は `/help` を見てもらう。
-- `npm install` で npm audit が 9 件（moderate 8・critical 1）出ている（2026-12-12。`marked` ではなく前からある部品）。CI は npm audit を実行しないので止まらないが、M48 のあとで中身を見て対処する。
-- **次は**相談中（2026-12-12）。候補は npm audit の critical の確認、「目指すこと」の候補の 4（リボ・分割・後払い。使っているかを確かめてから範囲を決める）。家族の感想が出たら、それを優先する。
+- npm audit の 9 件（2026-12-12 に仕分けした。保守の作業で、マイルストーンにはしない）: critical の cross-spawn（Windows だけ）と moderate の minimatch（typescript-eslint の中）は開発用の部品で本番に入らない。`npm audit fix`（`--force` なし）で直す。本番に効くのは next 16.4.3 の moderate 7 件（キャッシュ・画像・Edge は使っていないが、自前で動かす BFF の応答の中継の指摘があるため）。`npm install next@16.5.1 eslint-config-next@16.5.1` で上げ、tsc・lint・`npm run build`・`npm audit` を確かめてからコミット、開発環境で確かめて Next.js だけデプロイする。**ユーザーがコマンドを実行する待ち**。
+- **次は**上の npm audit の対応。そのあと「目指すこと」の候補の 4（リボ・分割・後払い。使っているかを確かめてから範囲を決める）。知り合い（Moomon）・家族の感想が出たら、それを優先する。
 - PayPay は、カード（負債）と電子マネー（資産）の 2 つを本番で別々に登録する（ユーザーの運用）。
 - イメージは VPS の上でビルドする（`builder.remote`）。Vagrant は arm64 で、QEMU では Next.js のビルドが落ちるため。Kamal 2.12.0 は VPS でビルドするとき ghcr.io にログインしないので、Vagrant で `kamal registry login` してログイン情報を `~/.zentoo-kamal-docker` に残している。
 - push 済みかどうかは `git status` で確認する。
