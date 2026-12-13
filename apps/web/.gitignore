@@ -48,3 +48,6 @@ next-env.d.ts
 [._]s[a-rt-v][a-z]
 [._]ss[a-gi-z]
 [._]sw[a-p]
+
+# next dev が自動で作る AI 向けの説明（2026-12-13、コミットしないと決めた）
+/AGENTS.md
