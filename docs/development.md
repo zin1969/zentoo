@@ -57,3 +57,9 @@ Web（`apps/web`）の確認は `next` コンテナ内で行う。
 docker compose -f docker-compose/docker-compose.yaml run --rm --no-deps next npx tsc --noEmit
 docker compose -f docker-compose/docker-compose.yaml run --rm --no-deps next npm run lint
 ```
+
+本番と同じビルドが通るかを試すときは、`NODE_ENV=production` を付ける（`next` のコンテナは `NODE_ENV=development` なので、付けないと `next build` が止まる）。部品を上げたときに確かめる。
+
+```
+docker compose -f docker-compose/docker-compose.yaml run --rm --no-deps -e NODE_ENV=production next npm run build
+```
