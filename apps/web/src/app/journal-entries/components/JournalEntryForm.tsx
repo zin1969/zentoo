@@ -521,10 +521,11 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
   const expenseTotal = [...finalAmounts.values()].reduce((sum, amount) => sum + amount, 0);
 
-  const hasDiscount =
-    debitLines.some((line) => line.discount.trim() !== "") ||
-    subtotalDiscount.trim() !== "" ||
-    (isExcluded && totalDiscount.trim() !== "");
+  // レシート全体の値引きは、全部の明細に割り振る
+  const hasReceiptDiscount = subtotalDiscount.trim() !== "" || (isExcluded && totalDiscount.trim() !== "");
+  const hasDiscount = debitLines.some((line) => line.discount.trim() !== "") || hasReceiptDiscount;
+  // 明細の右下の「値引き後」は、値引きが掛かる明細だけに出す（ほかの明細の値引きは関係ない）
+  const isLineDiscounted = (line: DebitLine) => line.discount.trim() !== "" || hasReceiptDiscount;
   // 値引きが数値で、金額を超えず、値引きのあとも明細が 1 円以上残ること
   const discountsValid =
     !hasDiscount ||
@@ -1025,9 +1026,9 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                     + 値引き
                   </button>
                 )}
-                {(isExcluded || hasDiscount) && (
+                {(isExcluded || isLineDiscounted(line)) && (
                   <span className="ml-auto text-xs tabular-nums text-black/55 dark:text-white/55">
-                    {hasDiscount ? "値引き後" : "税込"} ¥{(finalAmounts.get(line.key) ?? 0).toLocaleString()}
+                    {isLineDiscounted(line) ? "値引き後" : "税込"} ¥{(finalAmounts.get(line.key) ?? 0).toLocaleString()}
                   </span>
                 )}
               </div>

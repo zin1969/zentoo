@@ -90,6 +90,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-09�
 - 使い方をサイトで読める（M48、2026-12-12 完了）。家族以外の知り合いにも使ってもらうため。`/help` はログインなしで読める（`src/proxy.ts` の `PUBLIC_PATHS`）、ビルド時に `apps/web/content/help.md` を `marked` で HTML にする（`src/lib/help/renderHelp.ts`、`dynamic = "force-static"`）。見出しの ID は番号と空白を除いた見出しの文字。**使い方の文章は今後 `apps/web/content/help.md` を直す**（`docs/family_guide.md` は案内だけにした）。部品は `marked` 16.4.2。画面を変えたら、`content/help.md` も直す。
 - 2026-12-12 に、知り合い（家族以外）のユーザー `Moomon` を本番に作り、アカウントを渡した（`users:create`）。帳簿は空から始まる。使い方は `/help` を見てもらう。
 - npm audit の対応（2026-12-13、保守の作業）: 開発用の cross-spawn（critical、Windows だけ）・minimatch は `npm audit fix` で、本番に効く next の moderate は 16.4.3 → 16.5.1（`eslint-config-next` も。版は今まで通り固定）で直し、`npm audit` は 0 件。tsc・lint・本番用のビルドを確かめた。**残りは開発環境での確認と、Next.js だけのデプロイ**。開発のコンテナで本番用のビルドを試すときは `-e NODE_ENV=production` を付ける（`docs/development.md`）。
+- 改善（2026-12-13、ユーザーの感想）: お買い物登録で、明細の右下の「値引き後 ¥…」を、値引きが掛かる明細（その明細の値引きか、レシート全体の値引き）だけに出す。前は 1 つの明細に値引きを入れると、全部の明細に出ていた（金額は正しかった）。`JournalEntryForm` の `isLineDiscounted`。
 - **次は**「目指すこと」の候補の 4（リボ・分割・後払い。使っているかを確かめてから範囲を決める）。知り合い（Moomon）・家族の感想が出たら、それを優先する。
 - PayPay は、カード（負債）と電子マネー（資産）の 2 つを本番で別々に登録する（ユーザーの運用）。
 - イメージは VPS の上でビルドする（`builder.remote`）。Vagrant は arm64 で、QEMU では Next.js のビルドが落ちるため。Kamal 2.12.0 は VPS でビルドするとき ghcr.io にログインしないので、Vagrant で `kamal registry login` してログイン情報を `~/.zentoo-kamal-docker` に残している。
