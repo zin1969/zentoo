@@ -995,8 +995,17 @@ DECLARE
   v_payment_date DATE;
   v_direct_debit_journal_id BIGINT;
   v_item_names TEXT;
+  v_count INT;
+  v_fee INT;
+  v_fee_account_id BIGINT;
+  v_number INT;
+  v_principal INT;
+  v_fee_amount INT;
   ELEMENT_ASSETS CONSTANT INT := 1;
   ELEMENT_LIABILITIES CONSTANT INT := 2;
+  ELEMENT_EXPENSES CONSTANT INT := 5;
+  FEE_EXPENSE_ACCOUNT_NAME CONSTANT TEXT := '手数料';
+  FEE_ITEM_NAME CONSTANT TEXT := '分割払いの手数料';
   PAYMENT_METHOD_CREDIT_CARD CONSTANT INT := 3;
   DIRECT_DEBIT_PAYMENT_DATE_SETTING CONSTANT TEXT := 'app.direct_debit_payment_date';
 BEGIN
@@ -1034,48 +1043,24 @@ BEGIN
    WHERE j.id = NEW.journal_id
   ;
 
-  -- 引き落とし日が呼び出し元（開始負債の登録）から指定されていれば、それを使う。
-  -- 指定がなければ、カードの締日・支払日と仕訳日から計算する
-  v_payment_date := NULLIF(current_setting(DIRECT_DEBIT_PAYMENT_DATE_SETTING, TRUE), '')::DATE;
+  -- 分割払い（M49）の回数と手数料の合計。1 回払いは回数 1・手数料 0
+  v_count := COALESCE(NEW.installment_count, 1);
+  v_fee := COALESCE(NEW.installment_fee, 0);
 
-  IF v_payment_date IS NULL THEN
-    v_payment_date := get_payment_date(
-      v_credit_card.cutoff_day,
-      v_credit_card.payment_day,
-      v_original_journal.journal_dt
-    );
+  -- 手数料は、引き落としの日の費用「手数料」（共通のトップレベルの科目）にする
+  IF v_fee > 0 THEN
+    SELECT ea.id
+      INTO v_fee_account_id
+      FROM expense_accounts ea
+     WHERE ea.user_id IS NULL
+       AND ea.parent_id IS NULL
+       AND ea.name = FEE_EXPENSE_ACCOUNT_NAME
+    ;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'installment fee expense account not found: %', FEE_EXPENSE_ACCOUNT_NAME;
+    END IF;
   END IF;
-
-  -- 引き落とし仕訳を作成する
-  INSERT INTO journals (
-    journal_dt, store_name, user_id
-  ) VALUES (
-    v_payment_date,
-    v_original_journal.store_name,
-    v_original_journal.user_id
-  )
-  RETURNING id INTO v_direct_debit_journal_id;
-
-  -- カード払いの仕訳と引き落とし仕訳を紐付ける
-  INSERT INTO direct_debit_journals (
-    original_id, direct_debit_id, user_id
-  ) VALUES (
-    v_original_journal.id,
-    v_direct_debit_journal_id,
-    v_original_journal.user_id
-  );
-
-  -- 貸方: 引き落とし口座
-  INSERT INTO credits (
-    journal_id, element_type, payment_method_type, account_id, amount, user_id
-  ) VALUES (
-    v_direct_debit_journal_id,
-    ELEMENT_ASSETS,
-    v_bank_asset_type,
-    v_credit_card.bank_account_id,
-    NEW.amount,
-    v_original_journal.user_id
-  );
 
   -- 元の仕訳の項目名を集約して、借方の項目名にする
   SELECT STRING_AGG(d.item_name, ',' ORDER BY d.id)
@@ -1084,17 +1069,87 @@ BEGIN
    WHERE d.journal_id = v_original_journal.id
   ;
 
-  -- 借方: カード（負債）の支払い
-  INSERT INTO debits (
-    journal_id, element_type, account_id, item_name, amount, user_id
-  ) VALUES (
-    v_direct_debit_journal_id,
-    ELEMENT_LIABILITIES,
-    NEW.account_id,
-    v_item_names,
-    NEW.amount,
-    v_original_journal.user_id
-  );
+  FOR v_number IN 1..v_count LOOP
+    -- 引き落とし日が呼び出し元（開始負債の登録・お買い物の修正）から指定されていれば、それを使う（1 回払いだけ）。
+    -- 指定がなければ、カードの締日・支払日と仕訳日から計算する
+    v_payment_date := NULL;
+
+    IF v_count = 1 THEN
+      v_payment_date := NULLIF(current_setting(DIRECT_DEBIT_PAYMENT_DATE_SETTING, TRUE), '')::DATE;
+    END IF;
+
+    IF v_payment_date IS NULL THEN
+      v_payment_date := get_installment_payment_date(
+        v_credit_card.cutoff_day,
+        v_credit_card.payment_day,
+        v_original_journal.journal_dt,
+        v_number
+      );
+    END IF;
+
+    -- 元金と手数料は回数で等分し、割り切れない端数は 1 回目に入れる
+    v_principal := NEW.amount / v_count + CASE WHEN v_number = 1 THEN NEW.amount % v_count ELSE 0 END;
+    v_fee_amount := v_fee / v_count + CASE WHEN v_number = 1 THEN v_fee % v_count ELSE 0 END;
+
+    -- 引き落とし仕訳を作成する
+    INSERT INTO journals (
+      journal_dt, store_name, user_id
+    ) VALUES (
+      v_payment_date,
+      v_original_journal.store_name,
+      v_original_journal.user_id
+    )
+    RETURNING id INTO v_direct_debit_journal_id;
+
+    -- カード払いの仕訳と引き落とし仕訳を紐付ける。分割払いのときは何回目か・何回払いかも持つ
+    INSERT INTO direct_debit_journals (
+      original_id, direct_debit_id, user_id, installment_number, installment_count
+    ) VALUES (
+      v_original_journal.id,
+      v_direct_debit_journal_id,
+      v_original_journal.user_id,
+      CASE WHEN v_count > 1 THEN v_number END,
+      CASE WHEN v_count > 1 THEN v_count END
+    );
+
+    -- 貸方: 引き落とし口座（元金 + 手数料）
+    INSERT INTO credits (
+      journal_id, element_type, payment_method_type, account_id, amount, user_id
+    ) VALUES (
+      v_direct_debit_journal_id,
+      ELEMENT_ASSETS,
+      v_bank_asset_type,
+      v_credit_card.bank_account_id,
+      v_principal + v_fee_amount,
+      v_original_journal.user_id
+    );
+
+    -- 借方: カード（負債）の支払い（元金）
+    INSERT INTO debits (
+      journal_id, element_type, account_id, item_name, amount, user_id
+    ) VALUES (
+      v_direct_debit_journal_id,
+      ELEMENT_LIABILITIES,
+      NEW.account_id,
+      v_item_names,
+      v_principal,
+      v_original_journal.user_id
+    );
+
+    -- 借方: 分割の手数料（この回の分が 0 なら作らない）
+    IF v_fee_amount > 0 THEN
+      INSERT INTO debits (
+        journal_id, element_type, account_id, item_name, amount, user_id
+      ) VALUES (
+        v_direct_debit_journal_id,
+        ELEMENT_EXPENSES,
+        v_fee_account_id,
+        FEE_ITEM_NAME,
+        v_fee_amount,
+        v_original_journal.user_id
+      );
+    END IF;
+  END LOOP;
 
   RETURN NEW;
 END;
@@ -1600,6 +1655,50 @@ BEGIN
    WHERE la.user_id = get_card_usage.user_id
      AND la.liability_type = LIABILITY_TYPE_CREDIT_CARD
    ORDER BY la.id;
+END;
+$$;
+
+
+--
+-- Name: get_installment_payment_date(integer, integer, date, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_installment_payment_date(cutoff_day integer, payment_day integer, journal_date date, installment_number integer) RETURNS date
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_first_date_of_month DATE;
+  v_cutoff_date DATE;
+  v_base_date DATE;
+BEGIN
+  -- 分割払い（M49）の i 回目の引き落とし日。1 回目は今までの引き落とし日（get_payment_date）で、
+  -- i 回目はその i−1 か月後の支払日（月に無い日は末日、休日は次の営業日）
+  IF installment_number <= 1 THEN
+    RETURN get_payment_date(cutoff_day, payment_day, journal_date);
+  END IF;
+
+  v_first_date_of_month := DATE_TRUNC('month', journal_date)::DATE;
+
+  v_cutoff_date := LEAST(
+    v_first_date_of_month + (cutoff_day - 1),
+    get_last_date_of_month(
+      EXTRACT(YEAR FROM journal_date)::INT,
+      EXTRACT(MONTH FROM journal_date)::INT
+    )
+  );
+
+  -- 買った日を、同じ引き落とし月になる「月の 1 日」に置き換える（締め日より後なら翌月の 1 日）。
+  -- 1 日はどの月でも締め日以前なので、月をずらしても締め日との前後が変わらない
+  v_base_date := CASE
+    WHEN journal_date <= v_cutoff_date THEN v_first_date_of_month
+    ELSE (v_first_date_of_month + INTERVAL '1 month')::DATE
+  END;
+
+  RETURN get_payment_date(
+    cutoff_day,
+    payment_day,
+    (v_base_date + ((installment_number - 1) * INTERVAL '1 month'))::DATE
+  );
 END;
 $$;
 
@@ -2286,8 +2385,11 @@ BEGIN
   END LOOP;
 
   -- 7. 貸方（credits）のインサート
+  -- 分割払い（M49）の回数と手数料の合計は、カード払いの貸方だけが持てる（列の制約でも確かめる）。
+  -- 省略したら 1 回払い。引き落とし仕訳は credits_after_insert トリガーが回数分作る
   INSERT INTO credits (
-    journal_id, element_type, payment_method_type, account_id, amount, user_id
+    journal_id, element_type, payment_method_type, account_id, amount, user_id,
+    installment_count, installment_fee
   )
   SELECT
     new_journal_id,
@@ -2295,13 +2397,17 @@ BEGIN
     payment_method_type,
     account_id,
     amount,
-    v_user_id
+    v_user_id,
+    COALESCE(installment_count, 1),
+    COALESCE(installment_fee, 0)
   FROM jsonb_to_recordset(journal_data->'credits')
     AS credits(
          element_type INT,
          payment_method_type INT,
          account_id INT,
-         amount INT
+         amount INT,
+         installment_count INT,
+         installment_fee INT
        );
 
   RETURN new_journal_id;
@@ -2536,14 +2642,16 @@ BEGIN
      ) = 1
   ;
 
-  -- 修正後も同じカード 1 枚での支払いで、買った日が引き落とし日より後にならないときだけ引き継ぐ。
-  -- それ以外は、締め日・支払日からの自動の計算に戻す
+  -- 修正後も同じカード 1 枚での 1 回払いで、買った日が引き落とし日より後にならないときだけ引き継ぐ。
+  -- それ以外（分割払いにしたときも）は、締め日・支払日からの自動の計算に戻す
   IF v_carry_payment_date IS NOT NULL AND NOT (
     (journal_data->>'date')::DATE <= v_carry_payment_date
     AND (
-      SELECT COUNT(*) = 1 AND BOOL_AND(x.account_id = v_carry_card_id)
+      SELECT COUNT(*) = 1
+             AND BOOL_AND(x.account_id = v_carry_card_id)
+             AND BOOL_AND(COALESCE(x.installment_count, 1) = 1)
         FROM jsonb_to_recordset(journal_data->'credits')
-          AS x(element_type INT, payment_method_type INT, account_id INT)
+          AS x(element_type INT, payment_method_type INT, account_id INT, installment_count INT)
        WHERE x.element_type = ELEMENT_LIABILITIES
          AND x.payment_method_type = PAYMENT_METHOD_CREDIT_CARD
     )
@@ -3063,7 +3171,10 @@ CREATE TABLE public.credits (
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     shares integer,
+    installment_count integer DEFAULT 1 NOT NULL,
+    installment_fee integer DEFAULT 0 NOT NULL,
     CONSTRAINT credit_element_type CHECK ((element_type = ANY (ARRAY[1, 2, 3, 4, 5]))),
+    CONSTRAINT credit_installment CHECK ((((installment_count >= 1) AND (installment_count <= 60)) AND ((installment_count = 1) OR ((element_type = 2) AND (payment_method_type = 3))) AND (installment_fee >= 0) AND ((installment_count > 1) OR (installment_fee = 0)))),
     CONSTRAINT credit_payment_method_type CHECK ((((element_type = 1) AND (payment_method_type = ANY (ARRAY[1, 2, 3, 4, 5, 6, 7]))) OR ((element_type = 2) AND (payment_method_type = ANY (ARRAY[1, 2, 3]))) OR ((element_type = ANY (ARRAY[3, 4, 5])) AND (payment_method_type = 0)))),
     CONSTRAINT credit_shares CHECK (((shares IS NULL) OR ((shares > 0) AND (element_type = 1))))
 );
@@ -3181,7 +3292,10 @@ CREATE TABLE public.direct_debit_journals (
     user_id bigint NOT NULL,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    payment_date_overridden boolean DEFAULT false NOT NULL
+    payment_date_overridden boolean DEFAULT false NOT NULL,
+    installment_number integer,
+    installment_count integer,
+    CONSTRAINT direct_debit_journal_installment CHECK ((((installment_number IS NULL) AND (installment_count IS NULL)) OR (((installment_count >= 2) AND (installment_count <= 60)) AND ((installment_number >= 1) AND (installment_number <= installment_count)))))
 );
 
 
@@ -4676,6 +4790,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261216120000'),
 ('20261211120000'),
 ('20261209140000'),
 ('20261209130000'),
