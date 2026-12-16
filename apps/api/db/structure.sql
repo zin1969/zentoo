@@ -399,6 +399,99 @@ $$;
 
 
 --
+-- Name: create_opening_revolving_balance_journal(date, integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.create_opening_revolving_balance_journal(journal_date date, liability_account_id integer, amount integer, user_id integer) RETURNS integer
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_card_name TEXT;
+  v_equity_account_id BIGINT;
+  v_new_journal_id INT;
+  OPENING_ITEM_NAME CONSTANT TEXT := 'リボの開始残高';
+  EQUITY_NAME CONSTANT TEXT := '元入金';
+  ELEMENT_LIABILITIES CONSTANT INT := 2;
+  ELEMENT_EQUITY CONSTANT INT := 3;
+  PAYMENT_METHOD_CREDIT_CARD CONSTANT INT := 3;
+BEGIN
+  -- 今のリボ払いの残高（M50）。借方 元入金 / 貸方 カード（リボの印付き。引き落とし仕訳は作らない）
+  IF amount <= 0 THEN
+    RAISE EXCEPTION 'amount must be greater than 0';
+  END IF;
+
+  -- 本人のカードで、リボの設定があるものだけ。存在しない科目・他ユーザーの科目・カードではない科目は区別しない
+  SELECT la.name
+    INTO v_card_name
+    FROM liability_accounts la
+   WHERE la.id = create_opening_revolving_balance_journal.liability_account_id
+     AND la.user_id = create_opening_revolving_balance_journal.user_id
+     AND la.liability_type = 3
+  ;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'liability_account not found: %', liability_account_id;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+      FROM credit_cards cc
+     WHERE cc.liability_account_id = create_opening_revolving_balance_journal.liability_account_id
+       AND cc.user_id = create_opening_revolving_balance_journal.user_id
+       AND cc.revolving_method IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'revolving not set for card: liability_account_id=%', liability_account_id;
+  END IF;
+
+  -- リボの開始残高はカードごとに 1 つ
+  IF EXISTS (
+    SELECT 1
+      FROM credits c
+      JOIN debits d ON d.journal_id = c.journal_id AND d.element_type = ELEMENT_EQUITY
+     WHERE c.user_id = create_opening_revolving_balance_journal.user_id
+       AND c.account_id = create_opening_revolving_balance_journal.liability_account_id
+       AND c.element_type = ELEMENT_LIABILITIES
+       AND c.revolving
+  ) THEN
+    RAISE EXCEPTION 'opening revolving balance already exists: liability_account_id=%', liability_account_id;
+  END IF;
+
+  -- 元入金科目（共通科目を優先し、無ければ本人の科目）
+  SELECT ea.id
+    INTO v_equity_account_id
+    FROM equity_accounts ea
+   WHERE ea.name = EQUITY_NAME
+     AND (ea.user_id IS NULL OR ea.user_id = create_opening_revolving_balance_journal.user_id)
+   ORDER BY ea.user_id NULLS FIRST
+   LIMIT 1
+  ;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'equity account not found: %', EQUITY_NAME;
+  END IF;
+
+  INSERT INTO journals (journal_dt, store_name, user_id)
+  VALUES (journal_date, v_card_name, create_opening_revolving_balance_journal.user_id)
+  RETURNING id INTO v_new_journal_id;
+
+  INSERT INTO debits (journal_id, element_type, account_id, item_name, amount, user_id)
+  VALUES (
+    v_new_journal_id, ELEMENT_EQUITY, v_equity_account_id, OPENING_ITEM_NAME, amount,
+    create_opening_revolving_balance_journal.user_id
+  );
+
+  INSERT INTO credits (journal_id, element_type, payment_method_type, account_id, amount, user_id, revolving)
+  VALUES (
+    v_new_journal_id, ELEMENT_LIABILITIES, PAYMENT_METHOD_CREDIT_CARD, liability_account_id, amount,
+    create_opening_revolving_balance_journal.user_id, TRUE
+  );
+
+  RETURN v_new_journal_id;
+END;
+$$;
+
+
+--
 -- Name: create_opening_stock_balance_journal(date, integer, integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -453,6 +546,98 @@ BEGIN
   ;
 
   RETURN new_journal_id;
+END;
+$$;
+
+
+--
+-- Name: create_revolving_payment_journal(integer, date, integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.create_revolving_payment_journal(liability_account_id integer, payment_date date, principal integer, interest integer, user_id integer) RETURNS integer
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_card_name TEXT;
+  v_bank_account_id BIGINT;
+  v_bank_asset_type INT;
+  v_fee_account_id BIGINT;
+  v_new_journal_id INT;
+  PRINCIPAL_ITEM_NAME CONSTANT TEXT := 'リボ払い';
+  INTEREST_ITEM_NAME CONSTANT TEXT := 'リボ払いの手数料';
+  ELEMENT_ASSETS CONSTANT INT := 1;
+  ELEMENT_LIABILITIES CONSTANT INT := 2;
+  ELEMENT_EXPENSES CONSTANT INT := 5;
+BEGIN
+  -- リボ払い（M50）の毎月の引き落とし。明細の通りの元金と利息（手数料）で登録する。
+  -- 借方 カード（元金）と費用「手数料」（利息）/ 貸方 引き落とし口座（元金 + 利息）
+  IF principal < 0 OR interest < 0 OR principal + interest <= 0 THEN
+    RAISE EXCEPTION 'invalid revolving payment: principal=%, interest=%', principal, interest;
+  END IF;
+
+  -- 本人のカードで、リボの設定があるものだけ。存在しないカード・他ユーザーのカードは区別しない
+  SELECT la.name, cc.bank_account_id
+    INTO v_card_name, v_bank_account_id
+    FROM liability_accounts la
+    JOIN credit_cards cc ON cc.liability_account_id = la.id AND cc.user_id = la.user_id
+   WHERE la.id = create_revolving_payment_journal.liability_account_id
+     AND la.user_id = create_revolving_payment_journal.user_id
+     AND cc.revolving_method IS NOT NULL
+  ;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'revolving not set for card: liability_account_id=%', liability_account_id;
+  END IF;
+
+  SELECT aa.asset_type INTO v_bank_asset_type FROM asset_accounts aa WHERE aa.id = v_bank_account_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'credit_card setting not found: bank_account_id=%', v_bank_account_id;
+  END IF;
+
+  -- 元金は、今のリボの残高まで
+  IF principal > get_revolving_balance(create_revolving_payment_journal.user_id, liability_account_id) THEN
+    RAISE EXCEPTION 'revolving payment exceeds balance: principal=%', principal;
+  END IF;
+
+  IF interest > 0 THEN
+    v_fee_account_id := get_fee_expense_account_id(create_revolving_payment_journal.user_id);
+
+    IF v_fee_account_id IS NULL THEN
+      RAISE EXCEPTION 'revolving fee expense account not found';
+    END IF;
+  END IF;
+
+  INSERT INTO journals (journal_dt, store_name, user_id)
+  VALUES (payment_date, v_card_name, create_revolving_payment_journal.user_id)
+  RETURNING id INTO v_new_journal_id;
+
+  IF principal > 0 THEN
+    INSERT INTO debits (journal_id, element_type, account_id, item_name, amount, user_id)
+    VALUES (
+      v_new_journal_id, ELEMENT_LIABILITIES, liability_account_id, PRINCIPAL_ITEM_NAME, principal,
+      create_revolving_payment_journal.user_id
+    );
+  END IF;
+
+  IF interest > 0 THEN
+    INSERT INTO debits (journal_id, element_type, account_id, item_name, amount, user_id)
+    VALUES (
+      v_new_journal_id, ELEMENT_EXPENSES, v_fee_account_id, INTEREST_ITEM_NAME, interest,
+      create_revolving_payment_journal.user_id
+    );
+  END IF;
+
+  INSERT INTO credits (journal_id, element_type, payment_method_type, account_id, amount, user_id)
+  VALUES (
+    v_new_journal_id, ELEMENT_ASSETS, v_bank_asset_type, v_bank_account_id, principal + interest,
+    create_revolving_payment_journal.user_id
+  );
+
+  INSERT INTO revolving_payments (user_id, liability_account_id, journal_id)
+  VALUES (create_revolving_payment_journal.user_id, liability_account_id, v_new_journal_id);
+
+  RETURN v_new_journal_id;
 END;
 $$;
 
@@ -1037,6 +1222,15 @@ BEGIN
     RAISE EXCEPTION 'credit_card setting not found: bank_account_id=%', v_credit_card.bank_account_id;
   END IF;
 
+  -- リボ払い（M50）の分は、引き落とし仕訳を作らずカードのリボの残高に積む。リボの設定のあるカードだけ
+  IF NEW.revolving THEN
+    IF v_credit_card.revolving_method IS NULL THEN
+      RAISE EXCEPTION 'revolving not set for card: liability_account_id=%', NEW.account_id;
+    END IF;
+
+    RETURN NEW;
+  END IF;
+
   SELECT j.*
     INTO v_original_journal
     FROM journals j
@@ -1047,20 +1241,11 @@ BEGIN
   v_count := COALESCE(NEW.installment_count, 1);
   v_fee := COALESCE(NEW.installment_fee, 0);
 
-  -- 手数料は、引き落としの日の費用「手数料」にする。本人が使える科目（共通と本人だけの科目）から名前で探す。
-  -- 管理画面で足した科目は本人だけの科目になるので、本人の科目も探す。
-  -- 同じ名前が複数あれば、トップレベル → 本人だけの科目 → 古い科目 の順に選ぶ
+  -- 手数料は、引き落としの日の費用「手数料」にする（本人が使える科目から名前で探す）
   IF v_fee > 0 THEN
-    SELECT ea.id
-      INTO v_fee_account_id
-      FROM expense_accounts ea
-     WHERE (ea.user_id IS NULL OR ea.user_id = NEW.user_id)
-       AND ea.name = FEE_EXPENSE_ACCOUNT_NAME
-     ORDER BY (ea.parent_id IS NOT NULL), (ea.user_id IS NULL), ea.id
-     LIMIT 1
-    ;
+    v_fee_account_id := get_fee_expense_account_id(NEW.user_id::INT);
 
-    IF NOT FOUND THEN
+    IF v_fee_account_id IS NULL THEN
       RAISE EXCEPTION 'installment fee expense account not found: %', FEE_EXPENSE_ACCOUNT_NAME;
     END IF;
   END IF;
@@ -1663,6 +1848,34 @@ $$;
 
 
 --
+-- Name: get_fee_expense_account_id(integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_fee_expense_account_id(user_id integer) RETURNS bigint
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_account_id BIGINT;
+  FEE_EXPENSE_ACCOUNT_NAME CONSTANT TEXT := '手数料';
+BEGIN
+  -- 分割払い（M49）・リボ払い（M50）の手数料を入れる費用「手数料」。本人が使える科目（共通と本人だけの科目）から名前で探す。
+  -- 管理画面で足した科目は本人だけの科目になるので、本人の科目も探す。
+  -- 同じ名前が複数あれば、トップレベル → 本人だけの科目 → 古い科目 の順に選ぶ。無ければ NULL
+  SELECT ea.id
+    INTO v_account_id
+    FROM expense_accounts ea
+   WHERE (ea.user_id IS NULL OR ea.user_id = get_fee_expense_account_id.user_id)
+     AND ea.name = FEE_EXPENSE_ACCOUNT_NAME
+   ORDER BY (ea.parent_id IS NOT NULL), (ea.user_id IS NULL), ea.id
+   LIMIT 1
+  ;
+
+  RETURN v_account_id;
+END;
+$$;
+
+
+--
 -- Name: get_installment_payment_date(integer, integer, date, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2058,6 +2271,44 @@ $$;
 
 
 --
+-- Name: get_revolving_balance(integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_revolving_balance(user_id integer, liability_account_id integer) RETURNS bigint
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_balance BIGINT;
+  ELEMENT_LIABILITIES CONSTANT INT := 2;
+BEGIN
+  -- カードのリボ払い（M50）の残高 = リボにした額（リボの印の付いたカード払いの貸方。開始残高も含む）
+  --   − 登録した毎月の引き落とし（revolving_payments）の元金（カードの借方）
+  SELECT COALESCE((
+           SELECT SUM(c.amount)
+             FROM credits c
+            WHERE c.user_id = get_revolving_balance.user_id
+              AND c.account_id = get_revolving_balance.liability_account_id
+              AND c.element_type = ELEMENT_LIABILITIES
+              AND c.revolving
+         ), 0)
+       - COALESCE((
+           SELECT SUM(d.amount)
+             FROM revolving_payments rp
+             JOIN debits d ON d.journal_id = rp.journal_id
+            WHERE rp.user_id = get_revolving_balance.user_id
+              AND rp.liability_account_id = get_revolving_balance.liability_account_id
+              AND d.element_type = ELEMENT_LIABILITIES
+              AND d.account_id = get_revolving_balance.liability_account_id
+         ), 0)
+    INTO v_balance
+  ;
+
+  RETURN v_balance;
+END;
+$$;
+
+
+--
 -- Name: get_stock_holdings(integer, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2389,10 +2640,11 @@ BEGIN
 
   -- 7. 貸方（credits）のインサート
   -- 分割払い（M49）の回数と手数料の合計は、カード払いの貸方だけが持てる（列の制約でも確かめる）。
-  -- 省略したら 1 回払い。引き落とし仕訳は credits_after_insert トリガーが回数分作る
+  -- 省略したら 1 回払い。引き落とし仕訳は credits_after_insert トリガーが回数分作る。
+  -- リボ払い（M50）の印（revolving）は、修正で作り直すときにそのまま受け渡す（リボにするのは set_journal_revolving）
   INSERT INTO credits (
     journal_id, element_type, payment_method_type, account_id, amount, user_id,
-    installment_count, installment_fee
+    installment_count, installment_fee, revolving
   )
   SELECT
     new_journal_id,
@@ -2402,7 +2654,8 @@ BEGIN
     amount,
     v_user_id,
     COALESCE(installment_count, 1),
-    COALESCE(installment_fee, 0)
+    COALESCE(installment_fee, 0),
+    COALESCE(revolving, FALSE)
   FROM jsonb_to_recordset(journal_data->'credits')
     AS credits(
          element_type INT,
@@ -2410,7 +2663,8 @@ BEGIN
          account_id INT,
          amount INT,
          installment_count INT,
-         installment_fee INT
+         installment_fee INT,
+         revolving BOOLEAN
        );
 
   RETURN new_journal_id;
@@ -2863,6 +3117,138 @@ $$;
 
 
 --
+-- Name: set_journal_revolving(integer, boolean, date, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_journal_revolving(journal_id integer, revolving boolean, today date, user_id integer) RETURNS integer
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_journal journals%ROWTYPE;
+  v_credit credits%ROWTYPE;
+  v_card_count INT;
+  v_direct_debit_ids BIGINT[];
+  ELEMENT_LIABILITIES CONSTANT INT := 2;
+  ELEMENT_EQUITY CONSTANT INT := 3;
+  PAYMENT_METHOD_CREDIT_CARD CONSTANT INT := 3;
+BEGIN
+  -- あとからリボ（M50）。1 回払いのカード払いの仕訳をリボにする（revolving = TRUE）か、1 回払いに戻す（FALSE）。
+  -- 他ユーザーの仕訳と存在しない仕訳は区別しない。同時に修正・削除されないよう、行をロックする
+  SELECT j.*
+    INTO v_journal
+    FROM journals j
+   WHERE j.id = set_journal_revolving.journal_id
+     AND j.user_id = set_journal_revolving.user_id
+     FOR UPDATE
+  ;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'journal not found: %', journal_id;
+  END IF;
+
+  -- カード払いがちょうど 1 つの仕訳だけ（引き落とし仕訳・リボの毎月の引き落としは、カード払いの貸方を持たない）
+  SELECT COUNT(*)
+    INTO v_card_count
+    FROM credits c
+   WHERE c.journal_id = set_journal_revolving.journal_id
+     AND c.element_type = ELEMENT_LIABILITIES
+     AND c.payment_method_type = PAYMENT_METHOD_CREDIT_CARD
+  ;
+
+  IF v_card_count <> 1 THEN
+    RAISE EXCEPTION 'journal must have one card payment: %', journal_id;
+  END IF;
+
+  SELECT c.*
+    INTO v_credit
+    FROM credits c
+   WHERE c.journal_id = set_journal_revolving.journal_id
+     AND c.element_type = ELEMENT_LIABILITIES
+     AND c.payment_method_type = PAYMENT_METHOD_CREDIT_CARD
+  ;
+
+  -- 開始負債（借方が元入金）は変えない。リボの開始残高は create_opening_revolving_balance_journal で入れる
+  IF EXISTS (
+    SELECT 1 FROM debits d WHERE d.journal_id = set_journal_revolving.journal_id AND d.element_type = ELEMENT_EQUITY
+  ) THEN
+    RAISE EXCEPTION 'opening balance cannot change revolving: %', journal_id;
+  END IF;
+
+  -- 分割払いはリボにしない
+  IF v_credit.installment_count > 1 THEN
+    RAISE EXCEPTION 'installments cannot be revolving: %', journal_id;
+  END IF;
+
+  -- すでにそうなっていれば何もしない
+  IF v_credit.revolving = set_journal_revolving.revolving THEN
+    RETURN journal_id;
+  END IF;
+
+  IF set_journal_revolving.revolving THEN
+    IF NOT EXISTS (
+      SELECT 1
+        FROM credit_cards cc
+       WHERE cc.liability_account_id = v_credit.account_id
+         AND cc.user_id = set_journal_revolving.user_id
+         AND cc.revolving_method IS NOT NULL
+    ) THEN
+      RAISE EXCEPTION 'revolving not set for card: liability_account_id=%', v_credit.account_id;
+    END IF;
+
+    -- 引き落とされた後（引き落とし日が今日以前）は変えられない
+    IF EXISTS (
+      SELECT 1
+        FROM direct_debit_journals ddj
+        JOIN journals dj ON dj.id = ddj.direct_debit_id
+       WHERE ddj.original_id = set_journal_revolving.journal_id
+         AND dj.journal_dt <= today
+    ) THEN
+      RAISE EXCEPTION 'direct debit already paid: %', journal_id;
+    END IF;
+
+    -- 引き落とし仕訳を消して、リボの印を付ける
+    v_direct_debit_ids := ARRAY(
+      SELECT ddj.direct_debit_id FROM direct_debit_journals ddj WHERE ddj.original_id = set_journal_revolving.journal_id
+    );
+
+    DELETE FROM direct_debit_journals ddj WHERE ddj.original_id = set_journal_revolving.journal_id;
+    DELETE FROM debits d WHERE d.journal_id = ANY(v_direct_debit_ids);
+    DELETE FROM credits c WHERE c.journal_id = ANY(v_direct_debit_ids);
+    DELETE FROM journals j WHERE j.id = ANY(v_direct_debit_ids);
+
+    UPDATE credits c SET revolving = TRUE WHERE c.id = v_credit.id;
+  ELSE
+    -- 1 回払いに戻せるのは、買った日以降の毎月の引き落としを、まだ登録していないときだけ
+    -- （登録した引き落としで、この分の元金を払ったかもしれない）
+    IF EXISTS (
+      SELECT 1
+        FROM revolving_payments rp
+        JOIN journals pj ON pj.id = rp.journal_id
+       WHERE rp.user_id = set_journal_revolving.user_id
+         AND rp.liability_account_id = v_credit.account_id
+         AND pj.journal_dt >= v_journal.journal_dt
+    ) THEN
+      RAISE EXCEPTION 'revolving payment already registered: %', journal_id;
+    END IF;
+
+    -- 貸方を入れ直して、credits_after_insert トリガーに締め日・支払日から引き落とし仕訳を作らせる
+    DELETE FROM credits c WHERE c.id = v_credit.id;
+
+    INSERT INTO credits (
+      journal_id, element_type, payment_method_type, account_id, amount, user_id, shares,
+      installment_count, installment_fee, revolving
+    ) VALUES (
+      v_credit.journal_id, v_credit.element_type, v_credit.payment_method_type, v_credit.account_id, v_credit.amount,
+      v_credit.user_id, v_credit.shares, 1, 0, FALSE
+    );
+  END IF;
+
+  RETURN journal_id;
+END;
+$$;
+
+
+--
 -- Name: update_direct_debit_date(integer, date, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3105,6 +3491,10 @@ CREATE TABLE public.credit_cards (
     user_id bigint NOT NULL,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    revolving_method integer,
+    revolving_monthly_amount integer,
+    revolving_annual_rate numeric(5,2),
+    CONSTRAINT credit_card_revolving CHECK ((((revolving_method IS NULL) AND (revolving_monthly_amount IS NULL) AND (revolving_annual_rate IS NULL)) OR ((revolving_method = ANY (ARRAY[1, 2])) AND (revolving_monthly_amount > 0) AND (revolving_annual_rate >= (0)::numeric) AND (revolving_annual_rate <= (100)::numeric)))),
     CONSTRAINT credit_cards_cutoff_day_check CHECK (((cutoff_day >= 1) AND (cutoff_day <= 31))),
     CONSTRAINT credit_cards_payment_day_check CHECK (((payment_day >= 1) AND (payment_day <= 31)))
 );
@@ -3176,9 +3566,11 @@ CREATE TABLE public.credits (
     shares integer,
     installment_count integer DEFAULT 1 NOT NULL,
     installment_fee integer DEFAULT 0 NOT NULL,
+    revolving boolean DEFAULT false NOT NULL,
     CONSTRAINT credit_element_type CHECK ((element_type = ANY (ARRAY[1, 2, 3, 4, 5]))),
     CONSTRAINT credit_installment CHECK ((((installment_count >= 1) AND (installment_count <= 60)) AND ((installment_count = 1) OR ((element_type = 2) AND (payment_method_type = 3))) AND (installment_fee >= 0) AND ((installment_count > 1) OR (installment_fee = 0)))),
     CONSTRAINT credit_payment_method_type CHECK ((((element_type = 1) AND (payment_method_type = ANY (ARRAY[1, 2, 3, 4, 5, 6, 7]))) OR ((element_type = 2) AND (payment_method_type = ANY (ARRAY[1, 2, 3]))) OR ((element_type = ANY (ARRAY[3, 4, 5])) AND (payment_method_type = 0)))),
+    CONSTRAINT credit_revolving CHECK (((NOT revolving) OR ((element_type = 2) AND (payment_method_type = 3) AND (installment_count = 1)))),
     CONSTRAINT credit_shares CHECK (((shares IS NULL) OR ((shares > 0) AND (element_type = 1))))
 );
 
@@ -3673,6 +4065,38 @@ ALTER SEQUENCE public.revenue_accounts_id_seq OWNED BY public.revenue_accounts.i
 
 
 --
+-- Name: revolving_payments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.revolving_payments (
+    id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    liability_account_id bigint NOT NULL,
+    journal_id bigint NOT NULL,
+    created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
+-- Name: revolving_payments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.revolving_payments_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: revolving_payments_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.revolving_payments_id_seq OWNED BY public.revolving_payments.id;
+
+
+--
 -- Name: schema_migrations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3918,6 +4342,13 @@ ALTER TABLE ONLY public.revenue_accounts ALTER COLUMN id SET DEFAULT nextval('pu
 
 
 --
+-- Name: revolving_payments id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.revolving_payments ALTER COLUMN id SET DEFAULT nextval('public.revolving_payments_id_seq'::regclass);
+
+
+--
 -- Name: stores id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -4104,6 +4535,14 @@ ALTER TABLE ONLY public.recurring_entry_occurrences
 
 ALTER TABLE ONLY public.revenue_accounts
     ADD CONSTRAINT revenue_accounts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: revolving_payments revolving_payments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.revolving_payments
+    ADD CONSTRAINT revolving_payments_pkey PRIMARY KEY (id);
 
 
 --
@@ -4398,6 +4837,27 @@ CREATE INDEX index_revenue_accounts_on_user_id ON public.revenue_accounts USING 
 
 
 --
+-- Name: index_revolving_payments_on_journal_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_revolving_payments_on_journal_id ON public.revolving_payments USING btree (journal_id);
+
+
+--
+-- Name: index_revolving_payments_on_liability_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_revolving_payments_on_liability_account_id ON public.revolving_payments USING btree (liability_account_id);
+
+
+--
+-- Name: index_revolving_payments_on_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_revolving_payments_on_user_id ON public.revolving_payments USING btree (user_id);
+
+
+--
 -- Name: index_tags_on_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4531,6 +4991,14 @@ CREATE TRIGGER trigger_update_updated_at_of_users BEFORE UPDATE ON public.users 
 
 
 --
+-- Name: revolving_payments fk_rails_03aad62c53; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.revolving_payments
+    ADD CONSTRAINT fk_rails_03aad62c53 FOREIGN KEY (liability_account_id) REFERENCES public.liability_accounts(id);
+
+
+--
 -- Name: credit_cards fk_rails_069bf994f3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4552,6 +5020,14 @@ ALTER TABLE ONLY public.liability_accounts
 
 ALTER TABLE ONLY public.budgets
     ADD CONSTRAINT fk_rails_0d2829ef81 FOREIGN KEY (expense_account_id) REFERENCES public.expense_accounts(id);
+
+
+--
+-- Name: revolving_payments fk_rails_1094dbf429; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.revolving_payments
+    ADD CONSTRAINT fk_rails_1094dbf429 FOREIGN KEY (user_id) REFERENCES public.users(id);
 
 
 --
@@ -4640,6 +5116,14 @@ ALTER TABLE ONLY public.credit_cards
 
 ALTER TABLE ONLY public.equity_accounts
     ADD CONSTRAINT fk_rails_7ac996d2ab FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
+-- Name: revolving_payments fk_rails_7ff42a2610; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.revolving_payments
+    ADD CONSTRAINT fk_rails_7ff42a2610 FOREIGN KEY (journal_id) REFERENCES public.journals(id) ON DELETE CASCADE;
 
 
 --
@@ -4793,6 +5277,8 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261217120000'),
+('20261216140000'),
 ('20261216130000'),
 ('20261216120000'),
 ('20261211120000'),
