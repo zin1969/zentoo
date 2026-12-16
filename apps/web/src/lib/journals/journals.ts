@@ -30,6 +30,9 @@ export type JournalCredit = {
   amount: number;
   // 株の銘柄の株数（売り）。それ以外の明細は null
   shares: number | null;
+  // カードの分割払い（M49）の回数と手数料の合計。1 回払いは 1 と 0
+  installment_count: number;
+  installment_fee: number;
 };
 
 export type Journal = {
@@ -46,8 +49,13 @@ export type Journal = {
   original_journal_id: number | null;
   // 引き落とし仕訳の日付を手で変えたか（引き落とし仕訳以外は false）
   payment_date_overridden: boolean;
-  // この仕訳がカード払いの場合、引き落とし仕訳の ID
+  // 分割払いの引き落とし仕訳の場合、何回目か・何回払いか（M49）。それ以外は null
+  installment_number: number | null;
+  installment_count: number | null;
+  // この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）
   direct_debit_journal_id: number | null;
+  // この仕訳がカード払いの場合、引き落とし仕訳の ID の全部（分割払いでは何回目の順）
+  direct_debit_journal_ids: number[];
 };
 
 export type JournalPage = {

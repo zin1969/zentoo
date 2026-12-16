@@ -75,6 +75,9 @@ type CreditLine = {
   // 資産と負債は別テーブルで ID が重なるため、「種別-ID」で区別する（paymentKey 参照）
   paymentKey: string;
   amount: string;
+  // カードの分割払い（M49）。回数（"1" は 1 回払い）と手数料の合計（カード会社のアプリ・明細に出る額）
+  installmentCount: string;
+  installmentFee: string;
 };
 
 type PaymentAccount = {
@@ -87,6 +90,10 @@ type PaymentAccount = {
 
 const CASH_PAYMENT_METHOD_TYPE = 1;
 const E_MONEY_PAYMENT_METHOD_TYPE = 3;
+// 負債の支払い方法のうち、クレジットカード払い（分割払いにできる）
+const CREDIT_CARD_PAYMENT_METHOD_TYPE = 3;
+// 分割払いの回数の選択肢（M49）。カード会社でよく選べる回数
+const INSTALLMENT_COUNTS = [1, 2, 3, 5, 6, 10, 12, 15, 18, 20, 24, 30, 36];
 const ASSET_ELEMENT_TYPE = 1;
 const REVENUE_ELEMENT_TYPE = 4;
 // もらったポイントの収益科目の初期値（共通の科目の名前）
@@ -131,7 +138,16 @@ function emptyEarnedPointLine(): EarnedPointLine {
 }
 
 function emptyCreditLine(): CreditLine {
-  return { key: nextKey(), paymentKey: "", amount: "" };
+  return { key: nextKey(), paymentKey: "", amount: "", installmentCount: "1", installmentFee: "" };
+}
+
+function isCardAccount(account: PaymentAccount | undefined) {
+  return account?.category === "liability" && account.payment_method_type === CREDIT_CARD_PAYMENT_METHOD_TYPE;
+}
+
+// 手数料は空なら 0。0 以上の整数だけ
+function installmentFeeValid(line: CreditLine) {
+  return line.installmentFee.trim() === "" || /^\d+$/.test(line.installmentFee.trim());
 }
 
 // 修正のときは、元の仕訳の内容をフォームの初期値にする。外税で登録した明細は、税抜の金額と税率で開く
@@ -321,7 +337,9 @@ function creditLinesFrom(journal: Journal): CreditLine[] {
       category: credit.element_type === ASSET_ELEMENT_TYPE ? "asset" : "liability",
       id: credit.account_id
     }),
-    amount: String(credit.amount)
+    amount: String(credit.amount),
+    installmentCount: String(credit.installment_count ?? 1),
+    installmentFee: (credit.installment_count ?? 1) > 1 ? String(credit.installment_fee ?? 0) : ""
   }));
 }
 
@@ -368,6 +386,14 @@ function extractErrorMessage(error: unknown, isEdit: boolean): string {
 
     if (data?.error === "discounts_only_for_expense_debits") {
       return "値引きは費用の明細にだけ付けられます。";
+    }
+
+    if (data?.error === "invalid_installment") {
+      return "分割払いはクレジットカードの支払いだけにできます。回数と手数料を確かめてください。";
+    }
+
+    if (data?.error === "installment_fee_account_not_found") {
+      return "分割払いの手数料を入れる費用科目「手数料」が見つかりません。管理画面で確かめてください。";
     }
 
     if (data?.error === "credit_card_setting_not_found") {
@@ -548,7 +574,12 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
   const autoCreditAmount = (isExcluded || hasDiscount) && creditLines.length === 1;
   const creditAmountOf = (line: CreditLine) => (autoCreditAmount ? debitTotal : Number(line.amount) || 0);
   const creditTotal = creditLines.reduce((total, line) => total + creditAmountOf(line), 0);
-  const isBalanced = debitTotal > 0 && debitTotal === creditTotal && ratesValid && discountsValid;
+  // 分割払い（M49）の回数。カード以外を選んだときは 1 回払い
+  const installmentCountOf = (line: CreditLine) =>
+    isCardAccount(paymentAccounts.find((a) => paymentKey(a) === line.paymentKey)) ? Number(line.installmentCount) || 1 : 1;
+  const installmentsValid = creditLines.every((line) => installmentCountOf(line) === 1 || installmentFeeValid(line));
+  const isBalanced =
+    debitTotal > 0 && debitTotal === creditTotal && ratesValid && discountsValid && installmentsValid;
 
   // 親の科目を選んでから、その子科目を選ぶ。親に子科目が無ければ、親の科目で登録する
   const hasAccount = (id: number | null) => id !== null && expenseAccounts.some((a) => a.id === id);
@@ -731,11 +762,15 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
           ...creditLines.map((line) => {
             const account = paymentAccounts.find((a) => paymentKey(a) === line.paymentKey);
 
+            const count = installmentCountOf(line);
+
             return {
               element_type: account?.element_type,
               payment_method_type: account?.payment_method_type,
               account_id: account?.id,
-              amount: creditAmountOf(line)
+              amount: creditAmountOf(line),
+              // 分割払い（M49）。カード払いで 2 回以上のときだけ送る
+              ...(count > 1 ? { installment_count: count, installment_fee: Number(line.installmentFee.trim() || 0) } : {})
             };
           }),
           ...(earnedPointLines.length > 0
@@ -1383,67 +1418,75 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
         <div className="flex flex-col gap-2">
           {creditLines.map((line) => (
-            <div
-              key={line.key}
-              className="flex items-center gap-2 rounded-lg border border-black/10 p-3 dark:border-white/10"
-            >
-              <select
-                value={line.paymentKey}
-                onChange={(e) => updateCreditLine(line.key, { paymentKey: e.target.value })}
-                required
-                className={`${lineInputClass} min-w-0 flex-1`}
-              >
-                <option value="">支払い方法を選択</option>
-                <optgroup label="現金・電子マネー・ポイント">
-                  {paymentAccounts
-                    .filter((a) => a.category === "asset")
-                    .map((a) => (
-                      <option key={paymentKey(a)} value={paymentKey(a)}>
-                        {a.name}
-                      </option>
-                    ))}
-                </optgroup>
-                <optgroup label="クレジットカード等">
-                  {paymentAccounts
-                    .filter((a) => a.category === "liability")
-                    .map((a) => (
-                      <option key={paymentKey(a)} value={paymentKey(a)}>
-                        {a.name}
-                      </option>
-                    ))}
-                </optgroup>
-              </select>
-              <div className="relative w-28 shrink-0">
-                <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-black/40 dark:text-white/40">
-                  ¥
-                </span>
-                <input
-                  type="number"
-                  min="1"
-                  value={autoCreditAmount ? String(debitTotal) : line.amount}
-                  onChange={(e) => updateCreditLine(line.key, { amount: e.target.value })}
-                  readOnly={autoCreditAmount}
+            <div key={line.key} className="flex flex-col gap-2 rounded-lg border border-black/10 p-3 dark:border-white/10">
+              <div className="flex items-center gap-2">
+                <select
+                  value={line.paymentKey}
+                  onChange={(e) => updateCreditLine(line.key, { paymentKey: e.target.value })}
                   required
-                  className={`${lineInputClass} w-full pl-6 text-right ${autoCreditAmount ? "bg-black/5 dark:bg-white/5" : ""}`}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => removeCreditLine(line.key)}
-                disabled={creditLines.length === 1}
-                aria-label="この支払い方法を削除"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-black/35 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30 dark:text-white/35"
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <path
-                    d="M3.5 4.5h9M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4.5 4.5l.6 8a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8"
-                    stroke="currentColor"
-                    strokeWidth="1.3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                  className={`${lineInputClass} min-w-0 flex-1`}
+                >
+                  <option value="">支払い方法を選択</option>
+                  <optgroup label="現金・電子マネー・ポイント">
+                    {paymentAccounts
+                      .filter((a) => a.category === "asset")
+                      .map((a) => (
+                        <option key={paymentKey(a)} value={paymentKey(a)}>
+                          {a.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                  <optgroup label="クレジットカード等">
+                    {paymentAccounts
+                      .filter((a) => a.category === "liability")
+                      .map((a) => (
+                        <option key={paymentKey(a)} value={paymentKey(a)}>
+                          {a.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                </select>
+                <div className="relative w-28 shrink-0">
+                  <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-black/40 dark:text-white/40">
+                    ¥
+                  </span>
+                  <input
+                    type="number"
+                    min="1"
+                    value={autoCreditAmount ? String(debitTotal) : line.amount}
+                    onChange={(e) => updateCreditLine(line.key, { amount: e.target.value })}
+                    readOnly={autoCreditAmount}
+                    required
+                    className={`${lineInputClass} w-full pl-6 text-right ${autoCreditAmount ? "bg-black/5 dark:bg-white/5" : ""}`}
                   />
-                </svg>
-              </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeCreditLine(line.key)}
+                  disabled={creditLines.length === 1}
+                  aria-label="この支払い方法を削除"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-black/35 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30 dark:text-white/35"
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <path
+                      d="M3.5 4.5h9M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4.5 4.5l.6 8a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8"
+                      stroke="currentColor"
+                      strokeWidth="1.3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+              </div>
+              {/* カード払いのときだけ、支払い回数と手数料の合計（M49）。手数料はカード会社のアプリ・明細に出る合計 */}
+              {isCardAccount(paymentAccounts.find((a) => paymentKey(a) === line.paymentKey)) && (
+                <InstallmentFields
+                  line={line}
+                  amount={creditAmountOf(line)}
+                  inputClass={lineInputClass}
+                  onChange={(patch) => updateCreditLine(line.key, patch)}
+                />
+              )}
             </div>
           ))}
         </div>
@@ -1499,5 +1542,72 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
         </button>
       </div>
     </form>
+  );
+}
+
+// カード払いの支払い回数と手数料の合計（M49）。2 回以上のときは、1 回目と 2 回目以降の引き落とし額の目安を出す
+function InstallmentFields({
+  line,
+  amount,
+  inputClass,
+  onChange
+}: {
+  line: CreditLine;
+  amount: number;
+  inputClass: string;
+  onChange: (patch: Partial<CreditLine>) => void;
+}) {
+  const count = Number(line.installmentCount) || 1;
+  const feeValid = installmentFeeValid(line);
+  const fee = feeValid ? Number(line.installmentFee.trim() || 0) : 0;
+  // 元金と手数料は回数で等分し、端数は 1 回目（DB のトリガーと同じ）
+  const first = Math.floor(amount / count) + (amount % count) + Math.floor(fee / count) + (fee % count);
+  const rest = Math.floor(amount / count) + Math.floor(fee / count);
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={line.installmentCount}
+          onChange={(e) =>
+            onChange({ installmentCount: e.target.value, ...(e.target.value === "1" ? { installmentFee: "" } : {}) })
+          }
+          aria-label="支払い回数"
+          className={`${inputClass} w-32`}
+        >
+          {INSTALLMENT_COUNTS.map((n) => (
+            <option key={n} value={String(n)}>
+              {n === 1 ? "1 回払い" : `分割 ${n} 回`}
+            </option>
+          ))}
+        </select>
+        {count > 1 && (
+          <label className="flex items-center gap-1.5 text-sm text-black/60 dark:text-white/60">
+            手数料の合計
+            <span className="relative w-28">
+              <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-sm text-black/40 dark:text-white/40">
+                ¥
+              </span>
+              <input
+                type="number"
+                min="0"
+                inputMode="numeric"
+                value={line.installmentFee}
+                onChange={(e) => onChange({ installmentFee: e.target.value })}
+                placeholder="0"
+                className={`${inputClass} w-full pl-6 text-right`}
+              />
+            </span>
+          </label>
+        )}
+      </div>
+      {count > 1 && (
+        <p className={`text-xs ${feeValid ? "text-black/55 dark:text-white/55" : "text-red-600"}`}>
+          {feeValid
+            ? `毎月の引き落とし: 1 回目 ¥${first.toLocaleString()}、2 回目から ¥${rest.toLocaleString()}（支払いの合計 ¥${(amount + fee).toLocaleString()}、手数料は引き落としの日の費用「手数料」）`
+            : "手数料は 0 以上の整数で入れてください。"}
+        </p>
+      )}
+    </div>
   );
 }

@@ -79,7 +79,9 @@ function deleteConfirmMessage(journal: Journal) {
     `${journal.journal_date} ${journal.store_name ?? ""} ${formatYen(total)}`
   ];
 
-  if (journal.direct_debit_journal_id) {
+  if (journal.direct_debit_journal_ids.length > 1) {
+    lines.push("", `分割払いの引き落とし仕訳（${journal.direct_debit_journal_ids.length} 回分）も一緒に削除されます。`);
+  } else if (journal.direct_debit_journal_id) {
     lines.push("", `カードの引き落とし仕訳（#${journal.direct_debit_journal_id}）も一緒に削除されます。`);
   }
 
@@ -91,7 +93,21 @@ function DirectDebitBadge({ journal }: { journal: Journal }) {
     return (
       <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
         カード引き落とし（元の仕訳 #{journal.original_journal_id}）
+        {journal.installment_number !== null &&
+          `・分割 ${journal.installment_number}/${journal.installment_count} 回`}
         {journal.payment_date_overridden && "・日付を変更済み"}
+      </span>
+    );
+  }
+
+  // 分割払い（M49）は回数と手数料を出す。引き落とし仕訳は回数分ある
+  const installment = journal.credits.find((credit) => credit.installment_count > 1);
+  if (installment) {
+    return (
+      <span className="rounded bg-blue-100 px-1.5 py-0.5 text-xs text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
+        カード払い（分割 {installment.installment_count} 回
+        {installment.installment_fee > 0 && `・手数料 ${formatYen(installment.installment_fee)}`}、引き落とし #
+        {journal.direct_debit_journal_ids.join("・#")}）
       </span>
     );
   }

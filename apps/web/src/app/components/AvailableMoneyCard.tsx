@@ -144,13 +144,20 @@ export default function AvailableMoneyCard() {
           ))}
           <BreakdownRow label="未払いのカード" amount={data.cards.total} sign="−" />
           {data.cards.accounts
-            .filter((a) => a.balance !== 0)
+            .filter((a) => a.amount !== 0)
             .map((a) => (
               <li key={`c-${a.id}`} className="flex items-baseline justify-between gap-2 pl-3 text-xs opacity-80">
                 <span className="min-w-0 truncate">{a.name}</span>
-                <span className="shrink-0 tabular-nums">{formatYen(a.balance)}</span>
+                <span className="shrink-0 tabular-nums">{formatYen(a.amount)}</span>
               </li>
             ))}
+          {/* 分割払い（M49）の、この期間より後の引き落としの元金は引かない */}
+          {data.cards.installments_later_total > 0 && (
+            <li className="flex items-baseline justify-between gap-2 pl-3 text-xs opacity-80">
+              <span className="min-w-0 truncate">分割払いの、この期間より後の支払い（引かない）</span>
+              <span className="shrink-0 tabular-nums">{formatYen(data.cards.installments_later_total)}</span>
+            </li>
+          )}
           <BreakdownRow label="決まった支払い（まだ登録していない分）" amount={data.recurring.total} sign="−" />
           {recurringItems.map((item) => (
             <li

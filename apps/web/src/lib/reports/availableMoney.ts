@@ -29,8 +29,13 @@ export type AvailableMoney = {
   };
   // 取り置きに手を付けている口座と、手を付けた額（M47）
   reserve_shortfalls: { id: number; name: string; amount: number }[];
-  // 未払いのカード
-  cards: { total: number; accounts: { id: number; name: string; balance: number }[] };
+  // 未払いのカード。分割払い（M49）の、期間の終わりの日より後に引き落とされる元金は引かない。
+  // balance は未払いの全部、installments_later はそのうち期間の後の分割の元金、amount は使えるお金から引く額
+  cards: {
+    total: number;
+    installments_later_total: number;
+    accounts: { id: number; name: string; balance: number; installments_later: number; amount: number }[];
+  };
   // まだ登録していない決まった収支のうち、すぐ使えるお金を動かすもの。total は出金 − 入金
   recurring: {
     total: number;
