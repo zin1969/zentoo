@@ -1,6 +1,6 @@
 # HANDOFF
 
-zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-09。詳しい手順や仕様は `docs/` を見る。このファイルは「いまどこにいて、次に何をするか」だけを書く。
+zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-16。詳しい手順や仕様は `docs/` を見る。このファイルは「いまどこにいて、次に何をするか」だけを書く。
 
 ## プロジェクト
 
@@ -91,7 +91,11 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-09�
 - 2026-12-12 に、知り合い（家族以外）のユーザー `Moomon` を本番に作り、アカウントを渡した（`users:create`）。帳簿は空から始まる。使い方は `/help` を見てもらう。
 - npm audit の対応（2026-12-13、保守の作業）: 開発用の cross-spawn（critical、Windows だけ）・minimatch は `npm audit fix` で、本番に効く next の moderate は 16.4.3 → 16.5.1（`eslint-config-next` も。版は今まで通り固定）で直し、`npm audit` は 0 件。tsc・lint・本番用のビルドを確かめた。**残りは開発環境での確認と、Next.js だけのデプロイ**。開発のコンテナで本番用のビルドを試すときは `-e NODE_ENV=production` を付ける（`docs/development.md`）。
 - 改善（2026-12-13、ユーザーの感想）: お買い物登録で、明細の右下の「値引き後 ¥…」を、値引きが掛かる明細（その明細の値引きか、レシート全体の値引き）だけに出す。前は 1 つの明細に値引きを入れると、全部の明細に出ていた（金額は正しかった）。`JournalEntryForm` の `isLineDiscounted`。
-- **次は**「目指すこと」の候補の 4（リボ・分割・後払い。使っているかを確かめてから範囲を決める）。知り合い（Moomon）・家族の感想が出たら、それを優先する。
+- **作業中: M49 カードの分割払い**（2026-12-16 着手）。「目指すこと」の候補の 4 は、ユーザーに確かめて分割・リボ・後払いの 3 つとも使うと分かり、実際の仕訳として記録する。**M49 分割 → M50 リボ → M51 後払い**の順（ユーザーの判断）。分割の手数料は、カード会社のアプリ・明細の合計を入れる（ユーザーの判断）。設計は `docs/milestones.md` の M49。
+  - コードは書いてローカルにコミット済み（push していない）: DB（マイグレーション `20261216120000`、トリガー `credits_after_insert` が引き落とし仕訳を回数分作る、`get_installment_payment_date`）、API（お買い物の `installment_count`・`installment_fee`、`GET /card-installments`、使えるお金）、スペック、仕様書、Web（お買い物登録の回数・手数料、仕訳一覧、カードの画面の「分割払いの残り」、使えるお金の内訳）、`help.md`。
+  - **残り**: 開発環境で `rails db:migrate`（`db/structure.sql` を作り直してコミット）、RSpec・`bin/rubocop`・`bin/brakeman --no-pager`、Web の `npx tsc --noEmit`・`npm run lint`、画面での確認。まだ一度も動かしていない。そのあと本番のバックアップ → デプロイ（Rails と Next.js の両方）。
+  - 手数料は共通のトップレベルの費用科目「手数料」に入れる（トリガーが名前で探す。`db/data/expense_accounts.yml` にある。名前を変えない）。
+  - 知り合い（Moomon）・家族の感想が出たら、それを優先する。
 - PayPay は、カード（負債）と電子マネー（資産）の 2 つを本番で別々に登録する（ユーザーの運用）。
 - イメージは VPS の上でビルドする（`builder.remote`）。Vagrant は arm64 で、QEMU では Next.js のビルドが落ちるため。Kamal 2.12.0 は VPS でビルドするとき ghcr.io にログインしないので、Vagrant で `kamal registry login` してログイン情報を `~/.zentoo-kamal-docker` に残している。
 - push 済みかどうかは `git status` で確認する。
@@ -134,7 +138,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-09�
 
 ## 落とし穴（過去にハマったもの）
 
-- Rails は未来の日付のマイグレーションを拒否する。最新は `20261211120000`（`20261203120000` は M23 で作って取り消した番号なので、使わない）。次は、その日の日付（`YYYYMMDDhhmmss`）で、最新より後の番号を使う。
+- Rails は未来の日付のマイグレーションを拒否する。最新は `20261216120000`（`20261203120000` は M23 で作って取り消した番号なので、使わない）。次は、その日の日付（`YYYYMMDDhhmmss`）で、最新より後の番号を使う。
 - DB の `RAISE` を起こすスペックは、`transaction(requires_new: true)` で囲む。
 - 明細の `element_type` は独自の型（`ElementTypeType`）なので、`Debit.where(element_type: 5)` のようなハッシュの条件は `comparison of Integer with ElementType failed` で落ちる。`where("debits.element_type = ?", 5)` と SQL で書く。
 - `spec/rails_helper.rb` の FactoryBot は `config.include` で入れる。素の `include` だと `create` が Object に入り、モジュールから来る `create` アクション（`TwoLevelAccountsActions`）が 404 になる（2026-11-27 に直した）。
