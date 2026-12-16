@@ -70,7 +70,7 @@ BEGIN
 
   -- 手数料は、引き落としの日の費用「手数料」にする（本人が使える科目から名前で探す）
   IF v_fee > 0 THEN
-    v_fee_account_id := get_fee_expense_account_id(NEW.user_id);
+    v_fee_account_id := get_fee_expense_account_id(NEW.user_id::INT);
 
     IF v_fee_account_id IS NULL THEN
       RAISE EXCEPTION 'installment fee expense account not found: %', FEE_EXPENSE_ACCOUNT_NAME;

@@ -17,9 +17,12 @@ module Revolvings
       revolving = params[:revolving]
       return render_invalid([ "Revolving must be true or false" ]) unless [ true, false ].include?(revolving)
 
-      Repository.new.set_journal_revolving!(
-        journal_id: journal_id, revolving: revolving, today: Date.current, user_id: current_user.id
-      )
+      # DB 関数がエラーを出したときに、そこまでの変更を取り消す
+      ActiveRecord::Base.transaction do
+        Repository.new.set_journal_revolving!(
+          journal_id: journal_id, revolving: revolving, today: Date.current, user_id: current_user.id
+        )
+      end
 
       render json: { journal_id: journal_id, next_token: next_token }, status: :ok
     end
