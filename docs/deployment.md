@@ -406,6 +406,8 @@ kamal deploy
 kamal deploy -c config/deploy_web.yml
 ```
 
+ビルドの最後に ghcr.io への登録が `failed to fetch oauth token: denied: denied` で止まり、`kamal registry login` も `denied` になるときは、個人アクセストークン（`KAMAL_REGISTRY_PASSWORD`）の期限切れか取り消し。GitHub で `write:packages`・`read:packages` のトークン（classic）を作り直し、`~/.zentoo-kamal.env` とパスワード管理ツールの値を書き換えて、`kamal registry login` してからデプロイし直す。止まるのはイメージの登録の前なので、本番には何も起きていない（2026-12-16 に起きた）。トークンの期限の日はメモしておく。
+
 Rails の切り替えの間は、新旧のコンテナが短い時間だけ並んで動く。マイグレーションは新しいコンテナの起動時に走るので、古いコードが動かなくなるマイグレーションを入れるときは注意する。
 
 ログと、ひと通りの確認:
