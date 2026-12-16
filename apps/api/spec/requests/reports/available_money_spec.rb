@@ -102,7 +102,10 @@ RSpec.describe 'GET /available-money', type: :request do
         ]
       )
       expect(body['reserve_shortfalls']).to eq([])
-      expect(body['cards']).to eq('total' => 8_000, 'accounts' => [ { 'id' => tcard.id, 'name' => 'tcard', 'balance' => 8_000 } ])
+      expect(body['cards']).to eq(
+        'total' => 8_000, 'installments_later_total' => 0,
+        'accounts' => [ { 'id' => tcard.id, 'name' => 'tcard', 'balance' => 8_000, 'installments_later' => 0, 'amount' => 8_000 } ]
+      )
       expect(body['recurring']).to eq(
         'total' => 11_500,
         'items' => [
@@ -225,6 +228,32 @@ RSpec.describe 'GET /available-money', type: :request do
     expect(body['pace']).to eq(
       'start_date' => '2026-10-01', 'days' => 19, 'spent' => 8_000, 'per_day' => 421, 'run_out_date' => nil
     )
+  end
+
+  # 分割払い（M49）は、期間の終わりの日より後に引き落とされる元金を、未払いのカードから引かない
+  it 'subtracts only the installments paid by the end of the period' do
+    create(:expense_account, :common, :fee)
+    Journals::InsertJournalEntry.new.insert_journal_entry!(
+      journal_data: {
+        date: '2026-10-05', user_id: user.id, store_name: '家電店',
+        debits: [ { element_type: 5, account_id: food.id, item_name: 'パソコン', amount: 120_000 } ],
+        credits: [ { element_type: 2, payment_method_type: 3, account_id: tcard.id, amount: 120_000,
+                     installment_count: 12, installment_fee: 6_000 } ]
+      }
+    )
+
+    # 給料が無いので月末（10/31）まで。10/27 に、1 回払いの 8,000 と分割の 1 回目（元金 10,000、手数料 500）が引き落とされる
+    body = available_on(Time.zone.local(2026, 10, 20, 12))
+
+    # 未払いのカードは分割の残りの 110,000 だけで、全部が期間の後なので引かない
+    expect(body['cards']).to eq(
+      'total' => 0, 'installments_later_total' => 110_000,
+      'accounts' => [ { 'id' => tcard.id, 'name' => 'tcard', 'balance' => 110_000, 'installments_later' => 110_000,
+                        'amount' => 0 } ]
+    )
+    # 現金 5,000 + 預金（100,000 − 8,000 − 10,500）+ Suica 2,000
+    expect(body['spendable']['total']).to eq(88_500)
+    expect(body['available']).to eq(88_500)
   end
 
   it 'does not include the accounts of other users' do

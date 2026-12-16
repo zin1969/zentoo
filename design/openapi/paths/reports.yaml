@@ -282,12 +282,38 @@ balance-shortfalls:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
 
+card-installments:
+  get:
+    tags: [reports]
+    summary: 引き落としが残っている分割払い
+    description: |
+      認証済みユーザーの、引き落としが残っている（今日より後の回がある）カードの分割払い（M49）を、お買い物ごとに返す。
+      今日（日本時間）までの日付の回は払い済みとする。残りの元金・手数料・回数、次と最後の引き落とし日を返す。
+      参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: getCardInstallments
+    security:
+      - bearerAuth: []
+    responses:
+      '200':
+        description: 分割払いの残り
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/reports.yaml#/CardInstallments'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
 available-money:
   get:
     tags: [reports]
     summary: 次の給料日まで使えるお金
     description: |
       認証済みユーザーの、使えるお金 = すぐ使えるお金（現金・預金・電子マネー）− 未払いのカード − 期間の終わりまでの決まった支払い を返す（M41）。
+      未払いのカードからは、分割払いの期間の後に引き落とされる元金を除く（M49）。
       期間は今日（日本時間）から次の給料日（決まった収支の収入の、今日より後の未登録の最初の回）の前日まで。分からなければ今月末まで。
       残高は期間の終わりの日の時点（`get_account_balances`）、決まった支払いはまだ登録していない回（`get_pending_recurring_dates`）から出す。
       前の給料日から昨日までの使うペースと、そのペースで使えるお金が無くなる日（`pace`）も返す（M42）。

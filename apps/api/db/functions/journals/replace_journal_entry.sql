@@ -153,14 +153,16 @@ BEGIN
      ) = 1
   ;
 
-  -- 修正後も同じカード 1 枚での支払いで、買った日が引き落とし日より後にならないときだけ引き継ぐ。
-  -- それ以外は、締め日・支払日からの自動の計算に戻す
+  -- 修正後も同じカード 1 枚での 1 回払いで、買った日が引き落とし日より後にならないときだけ引き継ぐ。
+  -- それ以外（分割払いにしたときも）は、締め日・支払日からの自動の計算に戻す
   IF v_carry_payment_date IS NOT NULL AND NOT (
     (journal_data->>'date')::DATE <= v_carry_payment_date
     AND (
-      SELECT COUNT(*) = 1 AND BOOL_AND(x.account_id = v_carry_card_id)
+      SELECT COUNT(*) = 1
+             AND BOOL_AND(x.account_id = v_carry_card_id)
+             AND BOOL_AND(COALESCE(x.installment_count, 1) = 1)
         FROM jsonb_to_recordset(journal_data->'credits')
-          AS x(element_type INT, payment_method_type INT, account_id INT)
+          AS x(element_type INT, payment_method_type INT, account_id INT, installment_count INT)
        WHERE x.element_type = ELEMENT_LIABILITIES
          AND x.payment_method_type = PAYMENT_METHOD_CREDIT_CARD
     )

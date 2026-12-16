@@ -17,11 +17,13 @@ module Reports
     PACE_MIN_DAYS = 3
 
     def initialize(
-      balances: AccountBalances.new, occurrences: PendingRecurringOccurrences.new, spending: SpendingPace.new
+      balances: AccountBalances.new, occurrences: PendingRecurringOccurrences.new, spending: SpendingPace.new,
+      installments: CardInstallments.new
     )
       @balances = balances
       @occurrences = occurrences
       @spending = spending
+      @installments = installments
     end
 
     def call(user:, today: Date.current)
@@ -44,11 +46,18 @@ module Reports
           balance: balance, reserved: a.reserved_amount, available: balance - a.reserved_amount
         }
       end
-      card_rows = cards.map { |a| { id: a.id, name: a.name, balance: balance_of(balances, ELEMENT_LIABILITIES, a.id) } }
+      # 分割払い（M49）の、期間の終わりの日より後に引き落とされる元金は、未払いのカードから引かない。
+      # balance: 未払いの全部、installments_later: そのうち期間の後の分割の元金、amount: 使えるお金から引く額
+      later = @installments.later_principal_by_card(user_id: user.id, after: end_date)
+      card_rows = cards.map do |a|
+        balance = balance_of(balances, ELEMENT_LIABILITIES, a.id)
+        installments_later = later.fetch(a.id, 0)
+        { id: a.id, name: a.name, balance: balance, installments_later: installments_later, amount: balance - installments_later }
+      end
       recurring_rows = recurring_movements(user, entries, spendable, cards, today, end_date)
 
       spendable_total = spendable_rows.sum { |r| r[:available] }
-      cards_total = card_rows.sum { |r| r[:balance] }
+      cards_total = card_rows.sum { |r| r[:amount] }
       recurring_total = recurring_rows.sum { |r| r[:withdrawal] - r[:deposit] }
       available = spendable_total - cards_total - recurring_total
 
@@ -70,7 +79,12 @@ module Reports
         # 取り置きに手を付けている口座と、その額（M47）
         reserve_shortfalls: spendable_rows.select { |r| r[:available].negative? }
                                           .map { |r| { id: r[:id], name: r[:name], amount: -r[:available] } },
-        cards: { total: cards_total, accounts: card_rows },
+        # total は使えるお金から引く額。installments_later_total は、期間の後に引き落とされる分割の元金（引かない）
+        cards: {
+          total: cards_total,
+          installments_later_total: card_rows.sum { |r| r[:installments_later] },
+          accounts: card_rows
+        },
         recurring: { total: recurring_total, items: recurring_rows },
         # 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46）
         today_spent: @spending.expenses_total(user_id: user.id, from: today, to: today),

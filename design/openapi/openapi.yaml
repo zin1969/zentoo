@@ -94,6 +94,8 @@ paths:
     $ref: './paths/reports.yaml#/stock-holdings'
   /card-usages:
     $ref: './paths/reports.yaml#/card-usages'
+  /card-installments:
+    $ref: './paths/reports.yaml#/card-installments'
   /monthly-expenses:
     $ref: './paths/reports.yaml#/monthly-expenses'
   /daily-expenses:
@@ -198,6 +200,8 @@ components:
       $ref: './schemas/reports.yaml#/AccountBalances'
     CardUsage:
       $ref: './schemas/reports.yaml#/CardUsage'
+    CardInstallments:
+      $ref: './schemas/reports.yaml#/CardInstallments'
     StockHolding:
       $ref: './schemas/reports.yaml#/StockHolding'
     StockHoldings:

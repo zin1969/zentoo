@@ -201,8 +201,11 @@ BEGIN
   END LOOP;
 
   -- 7. 貸方（credits）のインサート
+  -- 分割払い（M49）の回数と手数料の合計は、カード払いの貸方だけが持てる（列の制約でも確かめる）。
+  -- 省略したら 1 回払い。引き落とし仕訳は credits_after_insert トリガーが回数分作る
   INSERT INTO credits (
-    journal_id, element_type, payment_method_type, account_id, amount, user_id
+    journal_id, element_type, payment_method_type, account_id, amount, user_id,
+    installment_count, installment_fee
   )
   SELECT
     new_journal_id,
@@ -210,13 +213,17 @@ BEGIN
     payment_method_type,
     account_id,
     amount,
-    v_user_id
+    v_user_id,
+    COALESCE(installment_count, 1),
+    COALESCE(installment_fee, 0)
   FROM jsonb_to_recordset(journal_data->'credits')
     AS credits(
          element_type INT,
          payment_method_type INT,
          account_id INT,
-         amount INT
+         amount INT,
+         installment_count INT,
+         installment_fee INT
        );
 
   RETURN new_journal_id;

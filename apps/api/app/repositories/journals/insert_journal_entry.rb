@@ -10,6 +10,8 @@ module Journals
     class TaxOnlyForExpenseDebits < StandardError; end
     class DiscountsOnlyForExpenseDebits < StandardError; end
     class EarnedPointsMismatch < StandardError; end
+    class InvalidInstallment < StandardError; end
+    class InstallmentFeeAccountNotFound < StandardError; end
 
     def initialize(base: ActiveRecord::Base)
       @base = base
@@ -34,6 +36,11 @@ module Journals
 
     def map_exception(error)
       case error.cause&.message
+      # 「account not found」より先に見る（手数料の科目が無いときの文言にも含まれるため）
+      when /installment fee expense account not found/
+        InstallmentFeeAccountNotFound.new
+      when /credit_installment/
+        InvalidInstallment.new
       when /unbalance debit and credit/
         UnbalancedJournal.new
       when /account not found/

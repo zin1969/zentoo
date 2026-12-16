@@ -73,6 +73,8 @@ PUT /journal-entries/{id}
 | `journal_not_editable` | お買い物の仕訳ではない（開始残高、預け入れなど） |
 | `expense_debits_required` | 借方に費用・本人の立替金・本人のポイントの口座以外の科目がある。または費用と立替金の明細が 1 つも無い |
 | `earned_points_mismatch` | もらったポイント（ポイントの口座の借方）と収益の貸方の額が違う |
+| `invalid_installment` | 分割払い（M49）の回数・手数料が、カード払いの貸方でない、または範囲の外 |
+| `installment_fee_account_not_found` | 分割払いの手数料を入れる費用「手数料」（共通のトップレベルの科目）が無い |
 | `discounts_only_for_expense_debits` | 費用以外の明細に値引きがある、または費用の明細の無い仕訳にレシート全体の値引きがある |
 | `unbalanced_journal` | 借方と貸方の合計が一致しない |
 | `credit_card_setting_not_found` | カード払いなのに、カードの引き落とし設定が無い |

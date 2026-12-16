@@ -150,4 +150,41 @@ RSpec.describe InsertJournalEntryForm do
       end
     end
   end
+  # 分割払い（M49）の回数と手数料の合計
+  describe 'installments' do
+    def form_with(credit)
+      described_class.new({ date: date, store_name: store_name, debits: debits, credits: [ credit ] }.to_json)
+    end
+
+    let(:card_credit) { { element_type: 2, payment_method_type: 3, account_id: 7, amount: 1000 } }
+
+    it 'accepts a card credit paid in installments with a fee' do
+      credit = form_with(card_credit.merge(installment_count: 12, installment_fee: 600)).validated_data[:credits].sole
+
+      expect(credit).to include(installment_count: 12, installment_fee: 600)
+    end
+
+    it 'accepts a single payment without the installment fields' do
+      expect(form_with(card_credit).validated_data[:credits].sole).to include(installment_count: nil, installment_fee: nil)
+    end
+
+    it 'rejects installments on a credit other than a card' do
+      expect { form_with(credits.first.merge(installment_count: 3)) }
+        .to raise_error(ArgumentError, /Installment count is only for credit card credits/)
+    end
+
+    it 'rejects a count out of range or not an integer' do
+      [ 0, 61, '3', 2.5 ].each do |count|
+        expect { form_with(card_credit.merge(installment_count: count)) }
+          .to raise_error(ArgumentError, /Installment count must be an integer between 1 and 60/)
+      end
+    end
+
+    it 'rejects a negative fee and a fee on a single payment' do
+      expect { form_with(card_credit.merge(installment_count: 3, installment_fee: -1)) }
+        .to raise_error(ArgumentError, /Installment fee must be a non-negative integer/)
+      expect { form_with(card_credit.merge(installment_count: 1, installment_fee: 100)) }
+        .to raise_error(ArgumentError, /Installment fee must be 0 for a single payment/)
+    end
+  end
 end

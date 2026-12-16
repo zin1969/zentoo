@@ -83,6 +83,20 @@ module Journals
         error: "earned_points_mismatch",
         next_token: next_token
       }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::InvalidInstallment
+      # 分割払いの回数・手数料が、カード払いの貸方でない・範囲の外
+      render json: {
+        error: "invalid_installment",
+        next_token: next_token
+      }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::InstallmentFeeAccountNotFound
+      # 分割払いの手数料を入れる費用科目「手数料」（共通のトップレベル）が無い
+      render json: {
+        error: "installment_fee_account_not_found",
+        next_token: next_token
+      }, status: :unprocessable_content
     end
 
     # お買い物の仕訳を修正する。本文は登録と同じ。仕訳は作り直されるので、新しい journal_id を返す
@@ -143,6 +157,12 @@ module Journals
 
     rescue Journals::InsertJournalEntry::EarnedPointsMismatch
       render json: { error: "earned_points_mismatch", next_token: next_token }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::InvalidInstallment
+      render json: { error: "invalid_installment", next_token: next_token }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::InstallmentFeeAccountNotFound
+      render json: { error: "installment_fee_account_not_found", next_token: next_token }, status: :unprocessable_content
     end
   end
 end

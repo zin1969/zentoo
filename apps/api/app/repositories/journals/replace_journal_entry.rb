@@ -40,6 +40,11 @@ module Journals
         ExpenseDebitsRequired.new
       when /unbalance debit and credit/
         InsertJournalEntry::UnbalancedJournal.new
+      # 「account not found」より先に見る（手数料の科目が無いときの文言にも含まれるため）
+      when /installment fee expense account not found/
+        InsertJournalEntry::InstallmentFeeAccountNotFound.new
+      when /credit_installment/
+        InsertJournalEntry::InvalidInstallment.new
       when /account not found/
         InsertJournalEntry::AccountNotFound.new
       when /credit_card setting not found/

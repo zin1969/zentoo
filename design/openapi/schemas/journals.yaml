@@ -355,6 +355,15 @@ InsertJournalEntryRequest:
             type: integer
           amount:
             type: integer
+          installment_count:
+            type: [integer, 'null']
+            minimum: 1
+            maximum: 60
+            description: 分割払いの回数（M49）。省略・null は 1 回払い。2 回以上はカード払い（`element_type` が 2、`payment_method_type` が 3）の貸方だけ
+          installment_fee:
+            type: [integer, 'null']
+            minimum: 0
+            description: 分割払いの手数料の合計（円）。省略・null は 0。1 回払いでは 0 だけ。回数で等分し、端数は 1 回目に入れる
 
 JournalList:
   type: object
@@ -397,7 +406,10 @@ Journal:
     - credits
     - original_journal_id
     - payment_date_overridden
+    - installment_number
+    - installment_count
     - direct_debit_journal_id
+    - direct_debit_journal_ids
   properties:
     id:
       type: integer
@@ -462,7 +474,7 @@ Journal:
       type: array
       items:
         type: object
-        required: [element_type, payment_method_type, account_id, account_name, amount, shares]
+        required: [element_type, payment_method_type, account_id, account_name, amount, shares, installment_count, installment_fee]
         properties:
           element_type:
             type: integer
@@ -477,15 +489,32 @@ Journal:
           shares:
             type: [integer, 'null']
             description: 株の銘柄の株数（売りで減る）。それ以外の明細は null
+          installment_count:
+            type: integer
+            description: 分割払いの回数（M49）。1 回払いは 1
+          installment_fee:
+            type: integer
+            description: 分割払いの手数料の合計。1 回払いは 0
     original_journal_id:
       type: [integer, 'null']
       description: この仕訳が引き落とし仕訳の場合、元のカード払い仕訳の ID
     payment_date_overridden:
       type: boolean
       description: 引き落とし仕訳の日付を手で変えたか（`PUT /direct-debit-journals/{id}`）。引き落とし仕訳以外は false
+    installment_number:
+      type: [integer, 'null']
+      description: 分割払いの引き落とし仕訳の場合、何回目か（M49）。それ以外は null
+    installment_count:
+      type: [integer, 'null']
+      description: 分割払いの引き落とし仕訳の場合、何回払いか（M49）。それ以外は null
     direct_debit_journal_id:
       type: [integer, 'null']
-      description: この仕訳がカード払いの場合、引き落とし仕訳の ID
+      description: この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）
+    direct_debit_journal_ids:
+      type: array
+      items:
+        type: integer
+      description: この仕訳がカード払いの場合、引き落とし仕訳の ID の全部（分割払いでは何回目の順）。それ以外は空
 
 IncomeJournalRequest:
   type: object

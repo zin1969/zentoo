@@ -398,16 +398,20 @@ AvailableMoney:
                 description: 使える額（balance − reserved）。マイナスは取り置きに手を付けている
     cards:
       type: object
-      required: [total, accounts]
-      description: 未払いのカード
+      required: [total, installments_later_total, accounts]
+      description: 未払いのカード。分割払い（M49）の、期間の終わりの日より後に引き落とされる元金は引かない
       properties:
         total:
           type: integer
+          description: 使えるお金から引く額の合計（`amount` の合計）
+        installments_later_total:
+          type: integer
+          description: 期間の後に引き落とされる分割払いの元金の合計（引かない）
         accounts:
           type: array
           items:
             type: object
-            required: [id, name, balance]
+            required: [id, name, balance, installments_later, amount]
             properties:
               id:
                 type: integer
@@ -417,6 +421,12 @@ AvailableMoney:
               balance:
                 type: integer
                 description: 期間の終わりの日の未払いの額
+              installments_later:
+                type: integer
+                description: そのうち、期間の後に引き落とされる分割払いの元金
+              amount:
+                type: integer
+                description: 使えるお金から引く額（balance − installments_later）
     recurring:
       type: object
       required: [total, items]
@@ -522,3 +532,72 @@ DailyExpenses:
           recurring:
             type: integer
             description: 決まった支払い
+
+CardInstallments:
+  type: object
+  required: [today, remaining_principal_total, remaining_fee_total, items]
+  description: 引き落としが残っているカードの分割払い（M49）。今日までの日付の回は払い済みとする
+  properties:
+    today:
+      type: string
+      format: date
+    remaining_principal_total:
+      type: integer
+      description: 残りの元金の合計
+    remaining_fee_total:
+      type: integer
+      description: 残りの手数料の合計
+    items:
+      type: array
+      description: お買い物（とカード）ごと。次の引き落とし日の順
+      items:
+        type: object
+        required: [original_journal_id, journal_date, store_name, item_names, card, installment_count, principal, fee,
+                   paid_count, remaining_count, remaining_principal, remaining_fee, next_payment_date, last_payment_date]
+        properties:
+          original_journal_id:
+            type: integer
+            description: お買い物の仕訳の ID
+          journal_date:
+            type: string
+            format: date
+            description: 買った日
+          store_name:
+            type: [string, 'null']
+          item_names:
+            type: [string, 'null']
+            description: 明細の品目名（カンマ区切り）
+          card:
+            type: object
+            required: [account_id, account_name]
+            properties:
+              account_id:
+                type: integer
+                description: カード（負債科目）の ID
+              account_name:
+                type: string
+          installment_count:
+            type: integer
+            description: 何回払いか
+          principal:
+            type: integer
+            description: 元金
+          fee:
+            type: integer
+            description: 手数料の合計
+          paid_count:
+            type: integer
+            description: 今日までに引き落とされた回数
+          remaining_count:
+            type: integer
+          remaining_principal:
+            type: integer
+          remaining_fee:
+            type: integer
+          next_payment_date:
+            type: string
+            format: date
+          last_payment_date:
+            type: string
+            format: date
+            description: 最後の回の引き落とし日

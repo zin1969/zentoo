@@ -46,9 +46,12 @@ RSpec.describe 'GET /journals', type: :request do
           'tax_rate' => nil, 'tax_excluded_amount' => nil, 'discount_value' => nil, 'discount_unit' => nil,
           'entered_amount' => nil, 'shares' => nil, 'tags' => [] } ],
       'credits' => [ { 'element_type' => 1, 'payment_method_type' => 1, 'account_id' => cash.id, 'account_name' => '現金', 'amount' => 108,
-          'shares' => nil } ],
+          'shares' => nil, 'installment_count' => 1, 'installment_fee' => 0 } ],
       'original_journal_id' => nil,
-      'direct_debit_journal_id' => nil
+      'installment_number' => nil,
+      'installment_count' => nil,
+      'direct_debit_journal_id' => nil,
+      'direct_debit_journal_ids' => []
     )
   end
 

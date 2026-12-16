@@ -85,6 +85,22 @@ POST /journal-entries
 - 元の仕訳と引き落とし仕訳は `direct_debit_journals` で紐付く
 - 祝日・銀行休日は `holidays` テーブルの登録期間のみ考慮される（未登録の期間は土日だけで判定）
 
+### 分割払い（M49）
+
+カード払いの貸方に `installment_count`（支払い回数、2〜60）と `installment_fee`（手数料の合計、円）を入れると分割払いになる。省略・`null` は 1 回払い・手数料 0。
+
+```json
+{ "element_type": 2, "payment_method_type": 3, "account_id": 3, "amount": 120000, "installment_count": 12, "installment_fee": 6000 }
+```
+
+- 引き落とし仕訳を回数分作る。i 回目の日付は、1 回目の引き落とし日（上の計算）の i−1 か月後の支払日（月に無い日は末日、休日は翌営業日）
+- 元金（`amount`）と手数料は、それぞれ回数で等分し、割り切れない端数は 1 回目に入れる
+- 引き落とし仕訳の借方: カードの負債科目（元金）と、費用「手数料」（共通のトップレベルの科目。項目名は「分割払いの手数料」。その回の手数料が 0 なら作らない）。貸方: 引き落とし口座（元金 + 手数料）
+- 手数料は引き落としの日の費用になる（買った日には入らない）。カードの使用額は元金だけ
+- `direct_debit_journals` に何回目か（`installment_number`）・何回払いか（`installment_count`）を持つ（1 回払いは `null`）
+- 2 回以上はカード払いの貸方だけ。1 回払いの手数料は 0 だけ。違反は `errors`（422）、DB の制約に当たると `invalid_installment`（422）
+- 費用「手数料」が無いと `installment_fee_account_not_found`（422）
+
 ## Response
 
 ### Success (201 Created)
@@ -132,6 +148,17 @@ POST /journal-entries
 ```json
 {
   "error": "discounts_only_for_expense_debits",
+  "next_token": "abc.def.ghi"
+}
+```
+
+### Invalid Installment (422 Unprocessable Entity)
+
+分割払いの回数・手数料が、カード払いの貸方でない、または範囲の外（`invalid_installment`）。分割払いの手数料を入れる費用「手数料」（共通のトップレベルの科目）が無い（`installment_fee_account_not_found`）。
+
+```json
+{
+  "error": "invalid_installment",
   "next_token": "abc.def.ghi"
 }
 ```

@@ -44,5 +44,10 @@ FactoryBot.define do
     trait :stock_loss do
       name { "株式売却損" }
     end
+
+    # 分割払いの手数料（M49）。credits_after_insert トリガーが名前で探す
+    trait :fee do
+      name { "手数料" }
+    end
   end
 end

@@ -94,4 +94,90 @@ RSpec.describe "credits_after_insert trigger" do
 
     expect(Journal.count).to eq(0)
   end
+  # 分割払い（M49）。引き落とし仕訳を回数分作り、元金と手数料は等分して端数は 1 回目に入れる
+  context "when paying by credit card in installments" do
+    let!(:fee_account) { create(:expense_account, :common, :fee) }
+
+    def register_installments(count:, fee:, amount: 10_000)
+      register(
+        date: "2025-11-09",
+        credit: card_payment(tcard).merge(installment_count: count, installment_fee: fee),
+        debits: [ { item_name: "冷蔵庫", amount: amount } ]
+      )
+    end
+
+    def installments(journal_id)
+      DirectDebitJournal.where(original_id: journal_id).order(:installment_number).map do |ddj|
+        journal = Journal.find(ddj.direct_debit_id)
+        card = journal.debits.find { |d| d.element_type.to_i == 2 }
+        fee = journal.debits.find { |d| d.element_type.to_i == 5 }
+
+        [ ddj.installment_number, ddj.installment_count, journal.journal_dt, card.amount.to_i, fee&.amount&.to_i,
+          journal.credits.sole.amount.to_i ]
+      end
+    end
+
+    it "creates one direct debit a month, splitting the principal and the fee with the remainder on the first" do
+      journal_id = register_installments(count: 3, fee: 601)
+
+      # 10 日締め・27 日払い。12/27 は土曜なので 12/29（月）
+      expect(installments(journal_id)).to eq([
+        [ 1, 3, Date.new(2025, 11, 27), 3_334, 201, 3_535 ],
+        [ 2, 3, Date.new(2025, 12, 29), 3_333, 200, 3_533 ],
+        [ 3, 3, Date.new(2026, 1, 27), 3_333, 200, 3_533 ]
+      ])
+    end
+
+    it "puts the fee on the common expense account and keeps the item names on the card debit" do
+      journal_id = register_installments(count: 2, fee: 100)
+      journal = Journal.find(DirectDebitJournal.find_by!(original_id: journal_id, installment_number: 1).direct_debit_id)
+
+      fee = journal.debits.find { |d| d.element_type.to_i == 5 }
+      expect([ fee.account_id, fee.item_name ]).to eq([ fee_account.id, "分割払いの手数料" ])
+      expect(journal.debits.find { |d| d.element_type.to_i == 2 }.item_name).to eq("冷蔵庫")
+    end
+
+    it "does not create the fee debit when there is no fee" do
+      journal_id = register_installments(count: 2, fee: 0)
+
+      expect(installments(journal_id).map { |row| row[4] }).to eq([ nil, nil ])
+    end
+
+    it "starts from the month after the next when bought after the cutoff day" do
+      journal_id = register(
+        date: "2025-11-11",
+        credit: card_payment(tcard).merge(installment_count: 2, installment_fee: 0),
+        debits: [ { item_name: "冷蔵庫", amount: 10_000 } ]
+      )
+
+      expect(installments(journal_id).map { |row| row[2] }).to eq([ Date.new(2025, 12, 29), Date.new(2026, 1, 27) ])
+    end
+
+    it "keeps a single payment without the installment number" do
+      journal_id = register(date: "2025-11-09", credit: card_payment(tcard))
+
+      expect(DirectDebitJournal.find_by!(original_id: journal_id))
+        .to have_attributes(installment_number: nil, installment_count: nil)
+    end
+
+    it "raises InvalidInstallment for installments on a cash payment" do
+      expect {
+        ActiveRecord::Base.transaction(requires_new: true) do
+          register(date: "2025-11-09", credit: { element_type: 1, payment_method_type: 1, account_id: cash.id, installment_count: 3 })
+        end
+      }.to raise_error(Journals::InsertJournalEntry::InvalidInstallment)
+    end
+
+    it "raises InstallmentFeeAccountNotFound when the fee expense account is missing" do
+      fee_account.destroy!
+
+      expect {
+        ActiveRecord::Base.transaction(requires_new: true) do
+          register_installments(count: 3, fee: 300)
+        end
+      }.to raise_error(Journals::InsertJournalEntry::InstallmentFeeAccountNotFound)
+
+      expect(Journal.count).to eq(0)
+    end
+  end
 end

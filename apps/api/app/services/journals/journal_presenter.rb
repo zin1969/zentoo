@@ -8,6 +8,10 @@ module Journals
     def present(journal, result)
       # この仕訳が引き落とし仕訳の場合の、元のカード払い仕訳との紐付け
       direct_debit_link = result.direct_debit_links.find { |link| link.direct_debit_id == journal.id }
+      # この仕訳がカード払いの場合の、引き落とし仕訳との紐付け（分割払いでは回数分。何回目の順、同じなら ID の順）
+      original_links = result.direct_debit_links
+        .select { |link| link.original_id == journal.id }
+        .sort_by { |link| [ link.installment_number || 0, link.direct_debit_id ] }
 
       {
         id: journal.id,
@@ -49,15 +53,23 @@ module Journals
             account_name: account_name(result, credit),
             amount: credit.amount.to_i,
             # 株の銘柄の株数（売り）。それ以外の明細は null
-            shares: credit.shares
+            shares: credit.shares,
+            # 分割払い（M49）の回数と手数料の合計。1 回払いは 1 と 0
+            installment_count: credit.installment_count,
+            installment_fee: credit.installment_fee
           }
         end,
         # この仕訳が引き落とし仕訳の場合、元のカード払い仕訳の ID
         original_journal_id: direct_debit_link&.original_id,
         # 引き落とし仕訳の日付を手で変えたか（引き落とし仕訳以外は false）
         payment_date_overridden: direct_debit_link&.payment_date_overridden || false,
-        # この仕訳がカード払いの場合、引き落とし仕訳の ID
-        direct_debit_journal_id: result.direct_debit_links.find { |link| link.original_id == journal.id }&.direct_debit_id
+        # 分割払いの引き落とし仕訳の場合、何回目か・何回払いか（それ以外は null）
+        installment_number: direct_debit_link&.installment_number,
+        installment_count: direct_debit_link&.installment_count,
+        # この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）
+        direct_debit_journal_id: original_links.first&.direct_debit_id,
+        # この仕訳がカード払いの場合、引き落とし仕訳の ID の全部（分割払いでは何回目の順）
+        direct_debit_journal_ids: original_links.map(&:direct_debit_id)
       }
     end
 

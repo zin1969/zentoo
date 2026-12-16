@@ -43,6 +43,8 @@ ErrorResponse:
         - tax_only_for_expense_debits
         - discounts_only_for_expense_debits
         - earned_points_mismatch
+        - invalid_installment
+        - installment_fee_account_not_found
         - recurring_entry_not_found
         - not_scheduled_date
         - occurrence_already_recorded
