@@ -393,7 +393,7 @@ function extractErrorMessage(error: unknown, isEdit: boolean): string {
     }
 
     if (data?.error === "installment_fee_account_not_found") {
-      return "分割払いの手数料を入れる費用科目「手数料」が見つかりません。管理画面で確かめてください。";
+      return "分割払いの手数料を入れる費用科目「手数料」が見つかりません。「設定」の「科目」で、名前が「手数料」の費用科目を作ってください。";
     }
 
     if (data?.error === "credit_card_setting_not_found") {

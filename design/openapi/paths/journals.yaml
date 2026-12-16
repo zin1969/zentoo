@@ -223,7 +223,7 @@ journal-entries:
       ポイントの口座の借方の合計と収益の貸方の合計が違うと 422（`earned_points_mismatch`）。
       カード払いの貸方に `installment_count`（2〜60）と `installment_fee`（手数料の合計）を入れると分割払い（M49）。
       引き落とし仕訳を回数分作り（i 回目は 1 回目の i−1 か月後の支払日）、元金と手数料は等分して端数は 1 回目に入れる。
-      手数料は引き落とし仕訳の借方の費用「手数料」（共通のトップレベルの科目）になる。
+      手数料は引き落とし仕訳の借方の費用「手数料」（本人が使える科目から名前で探す）になる。
       カード払い以外の分割・範囲の外は 422（`invalid_installment`）、費用「手数料」が無いと 422（`installment_fee_account_not_found`）。
       内部で PostgreSQL 関数 `insert_journal_entry` を呼び出す。
       401 以外では新しい `next_token` を返す。

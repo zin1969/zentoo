@@ -59,14 +59,17 @@ BEGIN
   v_count := COALESCE(NEW.installment_count, 1);
   v_fee := COALESCE(NEW.installment_fee, 0);
 
-  -- 手数料は、引き落としの日の費用「手数料」（共通のトップレベルの科目）にする
+  -- 手数料は、引き落としの日の費用「手数料」にする。本人が使える科目（共通と本人だけの科目）から名前で探す。
+  -- 管理画面で足した科目は本人だけの科目になるので、本人の科目も探す。
+  -- 同じ名前が複数あれば、トップレベル → 本人だけの科目 → 古い科目 の順に選ぶ
   IF v_fee > 0 THEN
     SELECT ea.id
       INTO v_fee_account_id
       FROM expense_accounts ea
-     WHERE ea.user_id IS NULL
-       AND ea.parent_id IS NULL
+     WHERE (ea.user_id IS NULL OR ea.user_id = NEW.user_id)
        AND ea.name = FEE_EXPENSE_ACCOUNT_NAME
+     ORDER BY (ea.parent_id IS NOT NULL), (ea.user_id IS NULL), ea.id
+     LIMIT 1
     ;
 
     IF NOT FOUND THEN

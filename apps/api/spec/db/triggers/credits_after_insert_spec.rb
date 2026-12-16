@@ -168,6 +168,25 @@ RSpec.describe "credits_after_insert trigger" do
       }.to raise_error(Journals::InsertJournalEntry::InvalidInstallment)
     end
 
+    it "uses the own fee account added on the accounts screen, before the common one" do
+      own_fee = create(:expense_account, :fee, user: user)
+      journal_id = register_installments(count: 2, fee: 100)
+      journal = Journal.find(DirectDebitJournal.find_by!(original_id: journal_id, installment_number: 1).direct_debit_id)
+
+      expect(journal.debits.find { |d| d.element_type.to_i == 5 }.account_id).to eq(own_fee.id)
+    end
+
+    it "does not use the fee account of another user" do
+      fee_account.destroy!
+      create(:expense_account, :fee, user: create(:user, name: "hanako"))
+
+      expect {
+        ActiveRecord::Base.transaction(requires_new: true) do
+          register_installments(count: 3, fee: 300)
+        end
+      }.to raise_error(Journals::InsertJournalEntry::InstallmentFeeAccountNotFound)
+    end
+
     it "raises InstallmentFeeAccountNotFound when the fee expense account is missing" do
       fee_account.destroy!
 

@@ -92,7 +92,7 @@ module Journals
       }, status: :unprocessable_content
 
     rescue Journals::InsertJournalEntry::InstallmentFeeAccountNotFound
-      # 分割払いの手数料を入れる費用科目「手数料」（共通のトップレベル）が無い
+      # 分割払いの手数料を入れる費用科目「手数料」（本人が使える科目に無い）が無い
       render json: {
         error: "installment_fee_account_not_found",
         next_token: next_token
