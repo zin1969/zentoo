@@ -19,6 +19,11 @@ module Accounts
       render_error("credit_card_in_use", :unprocessable_content)
     end
 
+    rescue_from Accounts::CreditCardsService::RevolvingInUse do
+      # リボにしたカード払いのあるカードは、リボの設定を外せない
+      render_error("revolving_in_use", :unprocessable_content)
+    end
+
     rescue_from Accounts::CreditCardsService::DuplicateName do
       render_error("duplicate_account_name", :unprocessable_content)
     end
@@ -33,6 +38,10 @@ module Accounts
           payment_day: card.setting&.payment_day,
           bank_account_id: card.setting&.bank_account_id,
           bank_account_name: card.setting&.bank_account&.name,
+          # リボ払いの設定（M50）。設定の無いカードは null
+          revolving_method: card.setting&.revolving_method,
+          revolving_monthly_amount: card.setting&.revolving_monthly_amount,
+          revolving_annual_rate: card.setting&.revolving_annual_rate&.to_f,
           # 仕訳で使われている。削除できない
           in_use: card.in_use
         }
@@ -69,7 +78,10 @@ module Accounts
     private
 
     def permitted_params
-      params.permit(:name, :cutoff_day, :payment_day, :bank_account_id).to_h
+      params.permit(
+        :name, :cutoff_day, :payment_day, :bank_account_id,
+        :revolving_method, :revolving_monthly_amount, :revolving_annual_rate
+      ).to_h.merge(revolving_given: params.key?(:revolving_method))
     end
 
     def card_attributes(form)
@@ -77,7 +89,9 @@ module Accounts
         name: form.name,
         cutoff_day: form.cutoff_day,
         payment_day: form.payment_day,
-        bank_account_id: form.bank_account_id
+        bank_account_id: form.bank_account_id,
+        # 本文に revolving_method が無ければ変えない（:keep）
+        revolving: form.revolving_given? ? form.revolving : :keep
       }
     end
 

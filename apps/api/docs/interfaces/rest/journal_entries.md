@@ -101,6 +101,8 @@ POST /journal-entries
 - 2 回以上はカード払いの貸方だけ。1 回払いの手数料は 0 だけ。違反は `errors`（422）、DB の制約に当たると `invalid_installment`（422）
 - 費用「手数料」が無いと `installment_fee_account_not_found`（422）
 
+カード払いの貸方の `revolving: true` は、リボ払い（M50）にしたカード払い。修正で作り直すときに受け渡すためのもので、引き落とし仕訳は作らない（1 回払いのカード払いだけ。リボにするのは [リボ払い API](revolvings.md)）。カードにリボの設定が無いと `revolving_not_set`（422）。
+
 ## Response
 
 ### Success (201 Created)
@@ -154,7 +156,7 @@ POST /journal-entries
 
 ### Invalid Installment (422 Unprocessable Entity)
 
-分割払いの回数・手数料が、カード払いの貸方でない、または範囲の外（`invalid_installment`）。分割払いの手数料を入れる費用「手数料」（本人が使える科目から名前で探す）が無い（`installment_fee_account_not_found`）。
+分割払いの回数・手数料が、カード払いの貸方でない、または範囲の外（`invalid_installment`）。分割払いの手数料を入れる費用「手数料」（本人が使える科目から名前で探す）が無い（`installment_fee_account_not_found`）。リボ払いのカード払いで、カードにリボの設定が無い（`revolving_not_set`）。
 
 ```json
 {

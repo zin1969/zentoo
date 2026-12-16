@@ -24,6 +24,10 @@ Rails.application.routes.draw do
   get "/budget-reports", to: "reports/budget_reports#index"
   get "/card-usages", to: "reports/card_usages#index"
   get "/card-installments", to: "reports/card_installments#index"
+  get "/card-revolvings", to: "revolvings/schedules#index"
+  post "/revolving-payments", to: "revolvings/payments#create"
+  post "/revolving-opening-journals", to: "revolvings/opening_journals#create"
+  put "/journals/:id/revolving", to: "revolvings/journal_revolvings#update", constraints: { id: /\d+/ }
   post "/asset-opening-journals", to: "journals/asset_opening_journals#create"
   post "/liability-opening-journals", to: "journals/liability_opening_journals#create"
   post "/journal-entries", to: "journals/journal_entries#create"

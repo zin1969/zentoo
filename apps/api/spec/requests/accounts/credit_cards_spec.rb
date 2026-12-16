@@ -51,11 +51,13 @@ RSpec.describe 'Managing credit cards', type: :request do
       expect(cards).to eq(
         tcard.id => {
           'id' => tcard.id, 'name' => 'tcard', 'cutoff_day' => 10, 'payment_day' => 27,
-          'bank_account_id' => bank.id, 'bank_account_name' => '三菱UFJ銀行 用賀出張所', 'in_use' => true
+          'bank_account_id' => bank.id, 'bank_account_name' => '三菱UFJ銀行 用賀出張所',
+          'revolving_method' => nil, 'revolving_monthly_amount' => nil, 'revolving_annual_rate' => nil, 'in_use' => true
         },
         no_setting.id => {
           'id' => no_setting.id, 'name' => 'PayPay', 'cutoff_day' => nil, 'payment_day' => nil,
-          'bank_account_id' => nil, 'bank_account_name' => nil, 'in_use' => false
+          'bank_account_id' => nil, 'bank_account_name' => nil,
+          'revolving_method' => nil, 'revolving_monthly_amount' => nil, 'revolving_annual_rate' => nil, 'in_use' => false
         }
       )
     end
@@ -176,5 +178,55 @@ RSpec.describe 'Managing credit cards', type: :request do
     get '/credit-cards'
 
     expect(response).to have_http_status(:unauthorized)
+  end
+  # リボ払いの設定（M50）
+  describe 'revolving settings' do
+    let(:revolving) { { revolving_method: 'total_fixed', revolving_monthly_amount: 10_000, revolving_annual_rate: 15.0 } }
+
+    it 'creates a card with the revolving settings' do
+      post '/credit-cards', params: params.merge(revolving).to_json, headers: headers
+
+      expect(response).to have_http_status(:created)
+      expect(cards.values.find { |c| c['name'] == 'JAL' }).to include(
+        'revolving_method' => 'total_fixed', 'revolving_monthly_amount' => 10_000, 'revolving_annual_rate' => 15.0
+      )
+    end
+
+    it 'keeps the settings when revolving_method is not sent, and removes them with null' do
+      put "/credit-cards/#{tcard.id}", params: params.merge(revolving).to_json, headers: headers
+      put "/credit-cards/#{tcard.id}", params: params.to_json, headers: headers
+      expect(cards[tcard.id]).to include('revolving_method' => 'total_fixed')
+
+      put "/credit-cards/#{tcard.id}", params: params.merge(revolving_method: nil).to_json, headers: headers
+      expect(response).to have_http_status(:ok)
+      expect(cards[tcard.id]).to include('revolving_method' => nil, 'revolving_monthly_amount' => nil, 'revolving_annual_rate' => nil)
+    end
+
+    it 'rejects an unknown method, a non-positive amount and a rate with more than 2 decimal places' do
+      [
+        { revolving_method: 'slide' },
+        { revolving_monthly_amount: 0 },
+        { revolving_annual_rate: 15.125 },
+        { revolving_annual_rate: 101 }
+      ].each do |change|
+        post '/credit-cards', params: params.merge(revolving).merge(change).to_json, headers: headers
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(body['errors']).to be_present
+      end
+    end
+
+    it 'does not remove the settings while the card has revolving payments' do
+      create(:equity_account, :original_deposit, :common)
+      put "/credit-cards/#{tcard.id}", params: params.merge(revolving).to_json, headers: headers
+      Revolvings::Repository.new.create_opening_balance!(
+        journal_date: Date.new(2026, 10, 1), liability_account_id: tcard.id, amount: 50_000, user_id: user.id
+      )
+
+      put "/credit-cards/#{tcard.id}", params: params.merge(revolving_method: nil).to_json, headers: headers
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body['error']).to eq('revolving_in_use')
+    end
   end
 end

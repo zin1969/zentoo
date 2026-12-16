@@ -896,3 +896,175 @@ transfer-journal:
           application/json:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
+
+journal-revolving:
+  put:
+    tags: [journals]
+    summary: あとからリボ（リボにする・1 回払いに戻す）
+    description: |
+      1 回払いのカード払いの仕訳をリボ払い（M50）にする（`revolving: true`）か、1 回払いに戻す（`false`）。
+      リボにすると引き落とし仕訳を消し、カードのリボの残高に積む。引き落とし日が今日以前なら 422（`direct_debit_already_paid`）。
+      1 回払いに戻すと、締め日・支払日から引き落とし仕訳を作り直す。買った日以降の毎月の引き落としを登録していたら 422（`revolving_payment_already_registered`）。
+      カード払いがちょうど 1 つの、開始負債・分割払いでない仕訳だけ（`card_payment_required`）。カードにリボの設定が無いと 422（`revolving_not_set`）。
+      すでにそうなっていれば何もしない。
+    operationId: setJournalRevolving
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [revolving]
+            properties:
+              revolving:
+                type: boolean
+    responses:
+      '200':
+        description: 変えた（`journal_id`、`next_token`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/journals.yaml#/JournalCreatedResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '404':
+        description: 仕訳が無い・他ユーザーの仕訳（`journal_not_found`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: |
+          `errors`、`card_payment_required`、`revolving_not_set`、`direct_debit_already_paid`、`revolving_payment_already_registered`
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
+revolving-opening-journals:
+  post:
+    tags: [journals]
+    summary: リボの開始残高
+    description: |
+      今のリボ払いの残高（M50）を登録する。借方 元入金（品目名「リボの開始残高」）/ 貸方 カード（リボ）。引き落とし仕訳は作らない。
+      カードごとに 1 つ（2 つ目は 409 `opening_revolving_already_exists`）。カードにリボの設定が無いと 422（`revolving_not_set`）。
+    operationId: createOpeningRevolvingJournal
+    security:
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [journal_date, liability_account_id, amount]
+            properties:
+              journal_date:
+                type: string
+                format: date
+              liability_account_id:
+                type: integer
+                minimum: 1
+              amount:
+                type: integer
+                minimum: 1
+                maximum: 2147483647
+    responses:
+      '201':
+        description: 登録した（`journal_id`、`next_token`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/journals.yaml#/JournalCreatedResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '404':
+        description: カードが無い・他ユーザーのカード・カードではない科目（`liability_account_not_found`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '409':
+        description: リボの開始残高はすでにある（`opening_revolving_already_exists`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: '`errors`、`revolving_not_set`'
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
+revolving-payments:
+  post:
+    tags: [journals]
+    summary: リボの毎月の引き落としの登録
+    description: |
+      リボ払い（M50）の毎月の引き落としを、明細の通りの元金と利息で登録する。
+      借方 カード（元金。品目名「リボ払い」）と費用「手数料」（利息。品目名「リボ払いの手数料」）/ 貸方 引き落とし口座（元金 + 利息）。
+      元金はリボの残高まで（`revolving_payment_exceeds_balance`）。費用「手数料」は本人が使える科目から名前で探す（無いと `fee_account_not_found`）。
+      消すのは仕訳の削除（`DELETE /journals/{id}`）から。
+    operationId: createRevolvingPayment
+    security:
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [liability_account_id, payment_date, principal, interest]
+            properties:
+              liability_account_id:
+                type: integer
+                minimum: 1
+              payment_date:
+                type: string
+                format: date
+              principal:
+                type: integer
+                minimum: 0
+                description: 元金
+              interest:
+                type: integer
+                minimum: 0
+                description: 利息（手数料）。元金と利息の両方が 0 はだめ
+    responses:
+      '201':
+        description: 登録した（`journal_id`、`next_token`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/journals.yaml#/JournalCreatedResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: |
+          `errors`、`revolving_not_set`（リボの設定が無い・本人のカードではない）、`revolving_payment_exceeds_balance`、`fee_account_not_found`、`credit_card_setting_not_found`
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+

@@ -180,6 +180,17 @@ RSpec.describe InsertJournalEntryForm do
       end
     end
 
+    # リボ払い（M50）の印は、1 回払いのカード払いだけ
+    it 'accepts the revolving flag only on a single card payment' do
+      expect(form_with(card_credit.merge(revolving: true)).validated_data[:credits].sole).to include(revolving: true)
+      expect { form_with(credits.first.merge(revolving: true)) }
+        .to raise_error(ArgumentError, /Revolving is only for single credit card payments/)
+      expect { form_with(card_credit.merge(revolving: true, installment_count: 3)) }
+        .to raise_error(ArgumentError, /Revolving is only for single credit card payments/)
+      expect { form_with(card_credit.merge(revolving: 'yes')) }
+        .to raise_error(ArgumentError, /Revolving must be true or false/)
+    end
+
     it 'rejects a negative fee and a fee on a single payment' do
       expect { form_with(card_credit.merge(installment_count: 3, installment_fee: -1)) }
         .to raise_error(ArgumentError, /Installment fee must be a non-negative integer/)

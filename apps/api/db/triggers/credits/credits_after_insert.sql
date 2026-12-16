@@ -49,6 +49,15 @@ BEGIN
     RAISE EXCEPTION 'credit_card setting not found: bank_account_id=%', v_credit_card.bank_account_id;
   END IF;
 
+  -- リボ払い（M50）の分は、引き落とし仕訳を作らずカードのリボの残高に積む。リボの設定のあるカードだけ
+  IF NEW.revolving THEN
+    IF v_credit_card.revolving_method IS NULL THEN
+      RAISE EXCEPTION 'revolving not set for card: liability_account_id=%', NEW.account_id;
+    END IF;
+
+    RETURN NEW;
+  END IF;
+
   SELECT j.*
     INTO v_original_journal
     FROM journals j
@@ -59,20 +68,11 @@ BEGIN
   v_count := COALESCE(NEW.installment_count, 1);
   v_fee := COALESCE(NEW.installment_fee, 0);
 
-  -- 手数料は、引き落としの日の費用「手数料」にする。本人が使える科目（共通と本人だけの科目）から名前で探す。
-  -- 管理画面で足した科目は本人だけの科目になるので、本人の科目も探す。
-  -- 同じ名前が複数あれば、トップレベル → 本人だけの科目 → 古い科目 の順に選ぶ
+  -- 手数料は、引き落としの日の費用「手数料」にする（本人が使える科目から名前で探す）
   IF v_fee > 0 THEN
-    SELECT ea.id
-      INTO v_fee_account_id
-      FROM expense_accounts ea
-     WHERE (ea.user_id IS NULL OR ea.user_id = NEW.user_id)
-       AND ea.name = FEE_EXPENSE_ACCOUNT_NAME
-     ORDER BY (ea.parent_id IS NOT NULL), (ea.user_id IS NULL), ea.id
-     LIMIT 1
-    ;
+    v_fee_account_id := get_fee_expense_account_id(NEW.user_id);
 
-    IF NOT FOUND THEN
+    IF v_fee_account_id IS NULL THEN
       RAISE EXCEPTION 'installment fee expense account not found: %', FEE_EXPENSE_ACCOUNT_NAME;
     END IF;
   END IF;

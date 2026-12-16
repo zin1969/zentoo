@@ -56,12 +56,13 @@ GET /journals
         { "element_type": 2, "account_id": 3, "account_name": "tcard", "asset_type": null, "item_name": "革靴", "amount": 14000, "tax_rate": null, "tax_excluded_amount": null, "discount_value": null, "discount_unit": null, "entered_amount": null, "shares": null, "tags": [] }
       ],
       "credits": [
-        { "element_type": 1, "payment_method_type": 2, "account_id": 2, "account_name": "三菱UFJ銀行 用賀出張所", "amount": 14000, "shares": null, "installment_count": 1, "installment_fee": 0 }
+        { "element_type": 1, "payment_method_type": 2, "account_id": 2, "account_name": "三菱UFJ銀行 用賀出張所", "amount": 14000, "shares": null, "installment_count": 1, "installment_fee": 0, "revolving": false }
       ],
       "original_journal_id": 14,
       "payment_date_overridden": false,
       "installment_number": null,
       "installment_count": null,
+      "revolving_payment": false,
       "direct_debit_journal_id": null,
       "direct_debit_journal_ids": []
     }
@@ -82,6 +83,8 @@ GET /journals
 - `payment_date_overridden`: 引き落とし仕訳の日付を手で変えた場合は `true`（[引き落とし日の変更 API](direct_debit_journals.md)）。引き落とし仕訳以外は `false`
 - `installment_count` / `installment_fee`（貸方）: 分割払い（M49）の回数と手数料の合計。1 回払いは 1 と 0
 - `installment_number` / `installment_count`: 分割払いの引き落とし仕訳の場合、何回目か・何回払いか。それ以外は `null`
+- `revolving`（貸方）: リボ払い（M50）にしたカード払い（あとからリボ・リボの開始残高）。引き落とし仕訳は無く、[リボ払い API](revolvings.md) の残高に積む
+- `revolving_payment`: リボ払いの毎月の引き落としとして登録した仕訳か
 - `direct_debit_journal_id`: この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）。それ以外は `null`
 - `direct_debit_journal_ids`: この仕訳がカード払いの場合、引き落とし仕訳の ID の全部（分割払いでは何回目の順）。それ以外は空配列
 

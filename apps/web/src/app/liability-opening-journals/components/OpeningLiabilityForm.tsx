@@ -188,7 +188,7 @@ export default function OpeningLiabilityForm() {
           required
           className={inputClass}
         />
-        <p className="text-xs text-black/50 dark:text-white/50">カードの明細にある支払日を、そのまま入力してください。</p>
+        <p className="text-xs text-black/50 dark:text-white/50">カードの明細にある支払日を、そのまま入力してください。リボ払いの残高は、ここではなく「カードの使いみち」の「リボの残り」で登録します。</p>
       </div>
 
       <button

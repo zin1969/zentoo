@@ -23,7 +23,7 @@ export const MENU_SECTIONS: MenuSection[] = [
       { href: "/daily-expenses", title: "日ごとの支出", description: "カレンダーで、日ごとに使った額を確認する（家賃などの決まった支払いは分けて出す）" },
       { href: "/account-balances", title: "残高", description: "口座・現金・カードの残高を確認する" },
       { href: "/bank-account-ledgers", title: "通帳", description: "預金口座の出入金と、これからの引き落とし予定を確認する" },
-      { href: "/card-usages", title: "カードの週ごとの使用額", description: "週ごとに、カードで払った額を引き落とし口座ごと・カードごとに確認する。分割払いの残りも見る" },
+      { href: "/card-usages", title: "カードの週ごとの使用額", description: "週ごとに、カードで払った額を引き落とし口座ごと・カードごとに確認する。分割払い・リボ払いの残りも見る" },
       { href: "/monthly-expenses", title: "月次の収支", description: "月ごとの収入・支出を科目別に、収支と一緒に確認する" },
       { href: "/budgets", title: "予算", description: "科目・タグごとの週・月・年の予算と、使った額・残りを確認する（設定もここから）" },
       { href: "/tag-reports", title: "タグの集計", description: "タグ（目的）ごとの支出を、1 年分の月ごとに確認する" },

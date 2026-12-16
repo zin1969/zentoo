@@ -120,6 +120,9 @@ CreditCard:
     - payment_day
     - bank_account_id
     - bank_account_name
+    - revolving_method
+    - revolving_monthly_amount
+    - revolving_annual_rate
     - in_use
   properties:
     id:
@@ -140,6 +143,16 @@ CreditCard:
       description: 引き落とし口座（預金口座）の ID。引き落とし設定の無いカードは null
     bank_account_name:
       type: [string, 'null']
+    revolving_method:
+      type: [string, 'null']
+      enum: [principal_fixed, total_fixed, null]
+      description: リボ払いの方式（M50）。principal_fixed は元金定額、total_fixed は元利定額。設定の無いカードは null
+    revolving_monthly_amount:
+      type: [integer, 'null']
+      description: リボの毎月の額（元金定額は元金、元利定額は利息込み）
+    revolving_annual_rate:
+      type: [number, 'null']
+      description: リボの年率（%）
     in_use:
       type: boolean
       description: 仕訳か決まった支払いで使われている。true のカードは削除できない（名前と設定は変えられる）
@@ -170,6 +183,21 @@ CreditCardRequest:
       type: integer
       minimum: 1
       description: 引き落とし口座。本人の預金口座だけ
+    revolving_method:
+      type: [string, 'null']
+      enum: [principal_fixed, total_fixed, null]
+      description: |
+        リボ払いの方式（M50）。null はリボの設定なし。本文にこの項目が無ければ、リボの設定は変えない。
+        リボにしたカード払い（リボの開始残高も）があるカードは、null にできない（`revolving_in_use`）
+    revolving_monthly_amount:
+      type: integer
+      minimum: 1
+      description: revolving_method があるときは必須。毎月の額
+    revolving_annual_rate:
+      type: number
+      minimum: 0
+      maximum: 100
+      description: revolving_method があるときは必須。年率（%、小数 2 桁まで）
 
 ExpenseAccountRequest:
   type: object

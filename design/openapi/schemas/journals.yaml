@@ -360,6 +360,9 @@ InsertJournalEntryRequest:
             minimum: 1
             maximum: 60
             description: 分割払いの回数（M49）。省略・null は 1 回払い。2 回以上はカード払い（`element_type` が 2、`payment_method_type` が 3）の貸方だけ
+          revolving:
+            type: [boolean, 'null']
+            description: リボ払い（M50）にしたカード払い。修正で作り直すときに受け渡す（1 回払いのカード払いだけ）。リボにするのは `PUT /journals/{id}/revolving`
           installment_fee:
             type: [integer, 'null']
             minimum: 0
@@ -408,6 +411,7 @@ Journal:
     - payment_date_overridden
     - installment_number
     - installment_count
+    - revolving_payment
     - direct_debit_journal_id
     - direct_debit_journal_ids
   properties:
@@ -474,7 +478,7 @@ Journal:
       type: array
       items:
         type: object
-        required: [element_type, payment_method_type, account_id, account_name, amount, shares, installment_count, installment_fee]
+        required: [element_type, payment_method_type, account_id, account_name, amount, shares, installment_count, installment_fee, revolving]
         properties:
           element_type:
             type: integer
@@ -495,6 +499,9 @@ Journal:
           installment_fee:
             type: integer
             description: 分割払いの手数料の合計。1 回払いは 0
+          revolving:
+            type: boolean
+            description: リボ払い（M50）にしたカード払い（あとからリボ・リボの開始残高）
     original_journal_id:
       type: [integer, 'null']
       description: この仕訳が引き落とし仕訳の場合、元のカード払い仕訳の ID
@@ -507,6 +514,9 @@ Journal:
     installment_count:
       type: [integer, 'null']
       description: 分割払いの引き落とし仕訳の場合、何回払いか（M49）。それ以外は null
+    revolving_payment:
+      type: boolean
+      description: リボ払い（M50）の毎月の引き落としとして登録した仕訳か
     direct_debit_journal_id:
       type: [integer, 'null']
       description: この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）

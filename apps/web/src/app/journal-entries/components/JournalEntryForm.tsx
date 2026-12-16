@@ -78,6 +78,8 @@ type CreditLine = {
   // カードの分割払い（M49）。回数（"1" は 1 回払い）と手数料の合計（カード会社のアプリ・明細に出る額）
   installmentCount: string;
   installmentFee: string;
+  // リボ払い（M50）にしたカード払い。修正で作り直すときに受け渡す（カードを変えたら外す。リボにするのは仕訳の一覧から）
+  revolving: boolean;
 };
 
 type PaymentAccount = {
@@ -138,7 +140,7 @@ function emptyEarnedPointLine(): EarnedPointLine {
 }
 
 function emptyCreditLine(): CreditLine {
-  return { key: nextKey(), paymentKey: "", amount: "", installmentCount: "1", installmentFee: "" };
+  return { key: nextKey(), paymentKey: "", amount: "", installmentCount: "1", installmentFee: "", revolving: false };
 }
 
 function isCardAccount(account: PaymentAccount | undefined) {
@@ -330,7 +332,8 @@ function discountedFormFrom(journal: Journal): DiscountedForm | null {
 }
 
 // 支払い方法（もらったポイントの収益の貸方は除く）
-function creditLinesFrom(journal: Journal): CreditLine[] {
+// コピーは新しいお買い物なので、リボの印は受け継がない（1 回払いで登録する）
+function creditLinesFrom(journal: Journal, copy: boolean): CreditLine[] {
   return journal.credits.filter((credit) => credit.element_type !== REVENUE_ELEMENT_TYPE).map((credit) => ({
     key: nextKey(),
     paymentKey: paymentKey({
@@ -339,7 +342,8 @@ function creditLinesFrom(journal: Journal): CreditLine[] {
     }),
     amount: String(credit.amount),
     installmentCount: String(credit.installment_count ?? 1),
-    installmentFee: (credit.installment_count ?? 1) > 1 ? String(credit.installment_fee ?? 0) : ""
+    installmentFee: (credit.installment_count ?? 1) > 1 ? String(credit.installment_fee ?? 0) : "",
+    revolving: !copy && credit.revolving
   }));
 }
 
@@ -396,6 +400,10 @@ function extractErrorMessage(error: unknown, isEdit: boolean): string {
       return "分割払いの手数料を入れる費用科目「手数料」が見つかりません。「設定」の「科目」で、名前が「手数料」の費用科目を作ってください。";
     }
 
+    if (data?.error === "revolving_not_set") {
+      return "リボ払いの支払いは、リボ払いを設定したカードにしかできません。カードを戻すか、仕訳の一覧で 1 回払いに戻してください。";
+    }
+
     if (data?.error === "credit_card_setting_not_found") {
       return "クレジットカードの引き落とし設定が見つかりません。";
     }
@@ -442,7 +450,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
     discounted ? discounted.debitLines : journal ? debitLinesFrom(journal) : [emptyDebitLine()]
   );
   const [creditLines, setCreditLines] = useState<CreditLine[]>(() =>
-    journal ? creditLinesFrom(journal) : [emptyCreditLine()]
+    journal ? creditLinesFrom(journal, copy) : [emptyCreditLine()]
   );
   const [advanceLines, setAdvanceLines] = useState<AdvanceLine[]>(() => (journal ? advanceLinesFrom(journal) : []));
   // レシート全体の値引き（M35）。小計からの値引きは税の前（外税）、合計からの値引きは税の後（外税のときだけ）
@@ -770,7 +778,9 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
               account_id: account?.id,
               amount: creditAmountOf(line),
               // 分割払い（M49）。カード払いで 2 回以上のときだけ送る
-              ...(count > 1 ? { installment_count: count, installment_fee: Number(line.installmentFee.trim() || 0) } : {})
+              ...(count > 1 ? { installment_count: count, installment_fee: Number(line.installmentFee.trim() || 0) } : {}),
+              // リボ払い（M50）にしたカード払いは、リボのまま作り直す
+              ...(line.revolving ? { revolving: true } : {})
             };
           }),
           ...(earnedPointLines.length > 0
@@ -1422,7 +1432,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
               <div className="flex items-center gap-2">
                 <select
                   value={line.paymentKey}
-                  onChange={(e) => updateCreditLine(line.key, { paymentKey: e.target.value })}
+                  onChange={(e) => updateCreditLine(line.key, { paymentKey: e.target.value, revolving: false })}
                   required
                   className={`${lineInputClass} min-w-0 flex-1`}
                 >
@@ -1479,7 +1489,12 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                 </button>
               </div>
               {/* カード払いのときだけ、支払い回数と手数料の合計（M49）。手数料はカード会社のアプリ・明細に出る合計 */}
-              {isCardAccount(paymentAccounts.find((a) => paymentKey(a) === line.paymentKey)) && (
+              {/* リボ払い（M50）にしたカード払いは、分割にしない。1 回払いに戻すのは仕訳の一覧から */}
+              {line.revolving ? (
+                <p className="text-xs text-purple-800 dark:text-purple-300">
+                  リボ払い（引き落としは「カードの使いみち」の「リボの残り」から登録します）
+                </p>
+              ) : isCardAccount(paymentAccounts.find((a) => paymentKey(a) === line.paymentKey)) && (
                 <InstallmentFields
                   line={line}
                   amount={creditAmountOf(line)}

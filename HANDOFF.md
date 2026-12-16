@@ -92,7 +92,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-16�
 - npm audit の対応（2026-12-13、保守の作業）: 開発用の cross-spawn（critical、Windows だけ）・minimatch は `npm audit fix` で、本番に効く next の moderate は 16.4.3 → 16.5.1（`eslint-config-next` も。版は今まで通り固定）で直し、`npm audit` は 0 件。tsc・lint・本番用のビルドを確かめた。**残りは開発環境での確認と、Next.js だけのデプロイ**。開発のコンテナで本番用のビルドを試すときは `-e NODE_ENV=production` を付ける（`docs/development.md`）。
 - 改善（2026-12-13、ユーザーの感想）: お買い物登録で、明細の右下の「値引き後 ¥…」を、値引きが掛かる明細（その明細の値引きか、レシート全体の値引き）だけに出す。前は 1 つの明細に値引きを入れると、全部の明細に出ていた（金額は正しかった）。`JournalEntryForm` の `isLineDiscounted`。
 - カードの分割払い（M49、2026-12-16 完了）。お買い物登録のカード払いに支払い回数と手数料の合計（カード会社のアプリ・明細の合計。ユーザーの判断）を入れると、トリガー `credits_after_insert` が引き落とし仕訳を回数分作る（元金・手数料は等分、端数は 1 回目。i 回目の日付は `get_installment_payment_date`）。手数料は引き落としの日の費用「手数料」（本人が使える科目から名前で探す。名前を変えない）。`GET /card-installments` と、カードの画面の「分割払いの残り」。使えるお金は、期間の後に引き落とされる分割の元金を引かない。
-- **次は M50 リボ払い**（記録と見通し）→ M51（リボの予定を通帳・残高不足の警告・使えるお金に）→ M52 後払い（2026-12-16、ユーザーの判断）。M50 の方針はユーザーと決めた（元金定額・元利定額、あとからリボだけ、予定を出して明細の通りに直して登録、今のリボ残高の入力、1 回払いに戻せる）。細かい決めごとは `docs/milestones.md` の M50。まだコードは書いていない。
+- **次は M50 リボ払い**（記録と見通し）→ M51（リボの予定を通帳・残高不足の警告・使えるお金に）→ M52 後払い（2026-12-16、ユーザーの判断）。M50 の方針はユーザーと決めた（元金定額・元利定額、あとからリボだけ、予定を出して明細の通りに直して登録、今のリボ残高の入力、1 回払いに戻せる）。細かい決めごとは `docs/milestones.md` の M50。2026-12-17 に DB・API・Web・使い方を書いてローカルにコミットした。migrate・RSpec・rubocop・brakeman・tsc・lint・画面の確認・デプロイはまだ。
   - 知り合い（Moomon）・家族の感想が出たら、それを優先する。
 - PayPay は、カード（負債）と電子マネー（資産）の 2 つを本番で別々に登録する（ユーザーの運用）。
 - イメージは VPS の上でビルドする（`builder.remote`）。Vagrant は arm64 で、QEMU では Next.js のビルドが落ちるため。Kamal 2.12.0 は VPS でビルドするとき ghcr.io にログインしないので、Vagrant で `kamal registry login` してログイン情報を `~/.zentoo-kamal-docker` に残している。
@@ -136,7 +136,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-16�
 
 ## 落とし穴（過去にハマったもの）
 
-- Rails は未来の日付のマイグレーションを拒否する。最新は `20261216130000`（`20261203120000` は M23 で作って取り消した番号なので、使わない）。次は、その日の日付（`YYYYMMDDhhmmss`）で、最新より後の番号を使う。
+- Rails は未来の日付のマイグレーションを拒否する。最新は `20261216140000`（`20261203120000` は M23 で作って取り消した番号なので、使わない）。次は、その日の日付（`YYYYMMDDhhmmss`）で、最新より後の番号を使う。
 - DB の `RAISE` を起こすスペックは、`transaction(requires_new: true)` で囲む。
 - 明細の `element_type` は独自の型（`ElementTypeType`）なので、`Debit.where(element_type: 5)` のようなハッシュの条件は `comparison of Integer with ElementType failed` で落ちる。`where("debits.element_type = ?", 5)` と SQL で書く。
 - `spec/rails_helper.rb` の FactoryBot は `config.include` で入れる。素の `include` だと `create` が Object に入り、モジュールから来る `create` アクション（`TwoLevelAccountsActions`）が 404 になる（2026-11-27 に直した）。

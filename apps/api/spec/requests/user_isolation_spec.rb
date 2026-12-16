@@ -108,6 +108,7 @@ RSpec.describe 'User isolation', type: :request do
         [ '/budget-reports', { date: '2026-11-25' } ],
         [ '/card-usages', { date: '2026-11-25' } ],
         [ '/card-installments', {} ],
+        [ '/card-revolvings', {} ],
         [ '/asset-accounts', {} ],
         [ '/liability-accounts', {} ],
         [ '/credit-cards', {} ],

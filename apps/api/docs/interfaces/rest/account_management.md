@@ -80,6 +80,9 @@ GET    /me
     "payment_day": 27,
     "bank_account_id": 2,
     "bank_account_name": "三菱UFJ銀行 用賀出張所",
+    "revolving_method": "principal_fixed",
+    "revolving_monthly_amount": 10000,
+    "revolving_annual_rate": 15.0,
     "in_use": true
   }
 ]
@@ -105,10 +108,14 @@ GET    /me
 | cutoff_day      | Yes      | 締め日（1〜31）。月に無い日は月末として扱う |
 | payment_day     | Yes      | 支払日（1〜31）。月に無い日は月末として扱い、土日・祝日は翌営業日にずらす |
 | bank_account_id | Yes      | 引き落とし口座。本人の預金口座だけ |
+| revolving_method | No      | リボ払い（M50）の方式。`principal_fixed`（元金定額）、`total_fixed`（元利定額）、`null`（設定なし）。本文に無ければリボの設定は変えない |
+| revolving_monthly_amount | revolving_method があれば Yes | 毎月の額（1 以上の整数）。元金定額は元金、元利定額は利息込み |
+| revolving_annual_rate | revolving_method があれば Yes | 年率（%、0〜100、小数 2 桁まで） |
 
 - 締め日・支払日・引き落とし口座を変えても、登録済みの引き落とし仕訳は変えない（新しい設定は、これから登録するカード払いから使う。日付は [引き落とし日の変更 API](direct_debit_journals.md) で個別に直せる）
 - 変更のとき引き落とし設定が無ければ作る
-- 未払いの残高は [開始負債登録 API](liability_opening_journals.md) で登録する
+- 未払いの残高は [開始負債登録 API](liability_opening_journals.md) で登録する。リボ払いの残高は [リボ払い API](revolvings.md) の開始残高で登録する
+- リボの設定があるカードだけ、リボ払いを使える。リボにしたカード払い（開始残高も）があるカードは、リボの設定を外せない（`revolving_in_use`）
 
 ## 費用科目・収益科目
 
@@ -181,6 +188,7 @@ GET    /me
 | 422 | `asset_account_in_use` | 使われている口座の削除・種別の変更 |
 | 422 | `asset_account_has_shares` | 株数を持つ明細がある口座を、投資信託・年金にしようとした |
 | 422 | `credit_card_in_use` | 使われているカードの削除 |
+| 422 | `revolving_in_use` | リボにしたカード払いのあるカードの、リボの設定を外そうとした |
 | 422 | `expense_account_in_use` / `revenue_account_in_use` | 使われている科目の削除・親の付け替え |
 | 422 | `expense_account_has_children` / `revenue_account_has_children` | 子科目のある科目の削除・親の設定 |
 | 422 | `expense_account_used_by_others` / `revenue_account_used_by_others` | 共通の科目を本人だけにしようとしたが、他のユーザーが使っているか、管理者以外の子科目がある |

@@ -15,6 +15,7 @@ import {
   type JournalPage
 } from "@/lib/journals/journals";
 import DirectDebitDateEditor from "./DirectDebitDateEditor";
+import RevolvingToggle from "./RevolvingToggle";
 import { journalListUrl, rememberJournalListUrl } from "@/lib/journals/journalListUrl";
 import JournalSearch, {
   EMPTY_CONDITIONS,
@@ -108,6 +109,23 @@ function DirectDebitBadge({ journal }: { journal: Journal }) {
         カード払い（分割 {installment.installment_count} 回
         {installment.installment_fee > 0 && `・手数料 ${formatYen(installment.installment_fee)}`}、引き落とし #
         {journal.direct_debit_journal_ids.join("・#")}）
+      </span>
+    );
+  }
+
+  // リボ払い（M50）にしたカード払い。引き落とし仕訳は無く、カードのリボの残高に入る
+  if (journal.credits.some((credit) => credit.revolving)) {
+    return (
+      <span className="rounded bg-purple-100 px-1.5 py-0.5 text-xs text-purple-800 dark:bg-purple-900/30 dark:text-purple-300">
+        カード払い（リボ）
+      </span>
+    );
+  }
+
+  if (journal.revolving_payment) {
+    return (
+      <span className="rounded bg-purple-100 px-1.5 py-0.5 text-xs text-purple-800 dark:bg-purple-900/30 dark:text-purple-300">
+        リボの引き落とし
       </span>
     );
   }
@@ -239,6 +257,7 @@ function JournalActions({ journal, deleting, onDelete, onChanged }: JournalRowPr
           </Link>
         </>
       )}
+      <RevolvingToggle journal={journal} onChanged={onChanged} />
       <button
         type="button"
         disabled={deleting}

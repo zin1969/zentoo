@@ -8,6 +8,7 @@ module Accounts
     class InUse < StandardError; end
     class DuplicateName < StandardError; end
     class BankAccountNotFound < StandardError; end
+    class RevolvingInUse < StandardError; end
 
     Card = Struct.new(:account, :setting, :in_use, keyword_init: true)
 
@@ -25,21 +26,24 @@ module Accounts
       end
     end
 
-    def create!(user:, name:, cutoff_day:, payment_day:, bank_account_id:)
+    # @param revolving [Hash, nil, :keep] リボ払いの設定（M50）。nil は設定なし、:keep は変えない
+    def create!(user:, name:, cutoff_day:, payment_day:, bank_account_id:, revolving: nil)
       LiabilityAccount.transaction do
         check_name!(user, name)
         bank_account = find_bank_account!(user, bank_account_id)
 
         account = user.liability_accounts.create!(name: name, liability_type: :credit_card)
         user.credit_cards.create!(
-          liability_account: account, bank_account: bank_account, cutoff_day: cutoff_day, payment_day: payment_day
+          liability_account: account, bank_account: bank_account, cutoff_day: cutoff_day, payment_day: payment_day,
+          **revolving_attributes(revolving == :keep ? nil : revolving)
         )
         account
       end
     end
 
     # 使っているカードも、名前と設定は変えられる。登録済みの引き落とし仕訳は変えない（これから登録する分から使う）
-    def update!(user:, id:, name:, cutoff_day:, payment_day:, bank_account_id:)
+    # リボの設定を外せるのは、リボにしたカード払い（リボの開始残高も）が無いときだけ
+    def update!(user:, id:, name:, cutoff_day:, payment_day:, bank_account_id:, revolving: :keep)
       LiabilityAccount.transaction do
         account = find!(user, id)
         check_name!(user, name, except: account)
@@ -47,7 +51,13 @@ module Accounts
 
         account.update!(name: name)
         setting = user.credit_cards.find_or_initialize_by(liability_account: account)
-        setting.update!(bank_account: bank_account, cutoff_day: cutoff_day, payment_day: payment_day)
+        attributes = { bank_account: bank_account, cutoff_day: cutoff_day, payment_day: payment_day }
+        unless revolving == :keep
+          raise RevolvingInUse if revolving.nil? && revolving_used?(user, account)
+
+          attributes.merge!(revolving_attributes(revolving))
+        end
+        setting.update!(attributes)
         account
       end
     end
@@ -81,6 +91,15 @@ module Accounts
     # 引き落とし口座は、本人の預金口座だけ
     def find_bank_account!(user, bank_account_id)
       user.asset_accounts.deposit.find_by(id: bank_account_id) || raise(BankAccountNotFound)
+    end
+
+    def revolving_attributes(revolving)
+      revolving || { revolving_method: nil, revolving_monthly_amount: nil, revolving_annual_rate: nil }
+    end
+
+    def revolving_used?(user, account)
+      Credit.where(user_id: user.id, account_id: account.id, revolving: true)
+            .where("credits.element_type = ?", ElementType::LIABILITIES).exists?
     end
 
     def in_use_ids(user, ids)

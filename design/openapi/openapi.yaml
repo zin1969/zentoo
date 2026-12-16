@@ -96,6 +96,14 @@ paths:
     $ref: './paths/reports.yaml#/card-usages'
   /card-installments:
     $ref: './paths/reports.yaml#/card-installments'
+  /card-revolvings:
+    $ref: './paths/reports.yaml#/card-revolvings'
+  /journals/{id}/revolving:
+    $ref: './paths/journals.yaml#/journal-revolving'
+  /revolving-opening-journals:
+    $ref: './paths/journals.yaml#/revolving-opening-journals'
+  /revolving-payments:
+    $ref: './paths/journals.yaml#/revolving-payments'
   /monthly-expenses:
     $ref: './paths/reports.yaml#/monthly-expenses'
   /daily-expenses:
@@ -202,6 +210,8 @@ components:
       $ref: './schemas/reports.yaml#/CardUsage'
     CardInstallments:
       $ref: './schemas/reports.yaml#/CardInstallments'
+    CardRevolvings:
+      $ref: './schemas/reports.yaml#/CardRevolvings'
     StockHolding:
       $ref: './schemas/reports.yaml#/StockHolding'
     StockHoldings:

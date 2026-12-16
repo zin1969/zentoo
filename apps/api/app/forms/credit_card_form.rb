@@ -11,10 +11,36 @@ class CreditCardForm
   attribute :cutoff_day
   attribute :payment_day
   attribute :bank_account_id
+  # リボ払い（M50）の設定。revolving_method は "principal_fixed"（元金定額）か "total_fixed"（元利定額）か null（設定なし）。
+  # 本文に revolving_method が無ければ、リボの設定は変えない（revolving_given? が false）
+  attribute :revolving_method
+  attribute :revolving_monthly_amount
+  attribute :revolving_annual_rate
+  attribute :revolving_given, :boolean, default: false
+
+  REVOLVING_METHODS = %w[principal_fixed total_fixed].freeze
+  MAX_REVOLVING_AMOUNT = 2_147_483_647
+  MAX_REVOLVING_RATE = 100
 
   validates :name, presence: true, length: { maximum: MAX_NAME_LENGTH }
   validate :validate_days
   validate :validate_bank_account_id
+  validate :validate_revolving
+
+  def revolving_given?
+    revolving_given
+  end
+
+  # リボの設定。設定なしは nil。年率は小数 2 桁までの BigDecimal
+  def revolving
+    return nil if revolving_method.nil?
+
+    {
+      revolving_method: revolving_method,
+      revolving_monthly_amount: revolving_monthly_amount,
+      revolving_annual_rate: BigDecimal(revolving_annual_rate.to_s)
+    }
+  end
 
   def name=(value)
     super(value.is_a?(String) ? value.strip : value)
@@ -29,6 +55,25 @@ class CreditCardForm
 
       errors.add(attribute, "must be an integer between 1 and 31")
     end
+  end
+
+  def validate_revolving
+    return if revolving_method.nil?
+
+    unless REVOLVING_METHODS.include?(revolving_method)
+      errors.add(:revolving_method, "must be one of #{REVOLVING_METHODS.join(', ')} or null")
+      return
+    end
+
+    unless revolving_monthly_amount.is_a?(Integer) && revolving_monthly_amount.between?(1, MAX_REVOLVING_AMOUNT)
+      errors.add(:revolving_monthly_amount, "must be an integer between 1 and #{MAX_REVOLVING_AMOUNT}")
+    end
+
+    rate = revolving_annual_rate
+    return if rate.is_a?(Numeric) && rate.between?(0, MAX_REVOLVING_RATE) &&
+              (BigDecimal(rate.to_s) * 100).frac.zero?
+
+    errors.add(:revolving_annual_rate, "must be a number between 0 and #{MAX_REVOLVING_RATE} with up to 2 decimal places")
   end
 
   def validate_bank_account_id

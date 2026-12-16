@@ -307,6 +307,30 @@ card-installments:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
 
+card-revolvings:
+  get:
+    tags: [reports]
+    summary: リボ払いの残高と予定
+    description: |
+      リボの設定のあるカードごとの、リボ払い（M50）の残高、次の引き落とし、払い終わる日、これから払う利息の合計と予定。
+      参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: getCardRevolvings
+    security:
+      - bearerAuth: []
+    responses:
+      '200':
+        description: リボ払いの残高と予定
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/reports.yaml#/CardRevolvings'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
 available-money:
   get:
     tags: [reports]

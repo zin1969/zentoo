@@ -9,8 +9,10 @@ import {
   deleteCreditCard,
   getCreditCards,
   updateCreditCard,
+  REVOLVING_METHOD_LABELS,
   type CreditCard,
-  type CreditCardInput
+  type CreditCardInput,
+  type RevolvingMethod
 } from "@/lib/masters/creditCards";
 import {
   buttonClass,
@@ -37,10 +39,12 @@ function errorMessage(error: unknown) {
         return "引き落とし口座が見つかりません。預金口座を選んでください。";
       case "credit_card_not_found":
         return "カードが見つかりません。画面を再読み込みしてください。";
+      case "revolving_in_use":
+        return "リボ払いにした支払いがあるため、リボの設定を外せません。";
     }
 
     if (error.data?.errors?.length) {
-      return `名前（${MAX_NAME_LENGTH} 文字まで）、締め日、支払日、引き落とし口座を入力してください。`;
+      return `名前（${MAX_NAME_LENGTH} 文字まで）、締め日、支払日、引き落とし口座を入力してください。リボ払いは、毎月の額（1 円以上）と年率（0〜100%、小数 2 桁まで）を入れてください。`;
     }
   }
 
@@ -50,8 +54,13 @@ function errorMessage(error: unknown) {
 function settingSummary(card: CreditCard) {
   if (card.cutoff_day === null || card.payment_day === null) return null;
 
-  return `${card.cutoff_day} 日締め・${card.payment_day} 日払い・${card.bank_account_name ?? "(不明な口座)"}`;
+  const setting = `${card.cutoff_day} 日締め・${card.payment_day} 日払い・${card.bank_account_name ?? "(不明な口座)"}`;
+  if (!card.revolving_method) return setting;
+
+  return `${setting}・リボ（${REVOLVING_METHOD_LABELS[card.revolving_method]} 毎月 ${(card.revolving_monthly_amount ?? 0).toLocaleString()} 円・年率 ${card.revolving_annual_rate}%）`;
 }
+
+const RATE_PATTERN = /^\d{1,3}(\.\d{1,2})?$/;
 
 type CardFormProps = {
   initial?: CreditCard;
@@ -67,8 +76,14 @@ function CardForm({ initial, bankAccounts, submitLabel, busy, onSubmit, onCancel
   const [cutoffDay, setCutoffDay] = useState(String(initial?.cutoff_day ?? ""));
   const [paymentDay, setPaymentDay] = useState(String(initial?.payment_day ?? ""));
   const [bankAccountId, setBankAccountId] = useState(String(initial?.bank_account_id ?? ""));
+  const [revolvingMethod, setRevolvingMethod] = useState<RevolvingMethod | "">(initial?.revolving_method ?? "");
+  const [monthlyAmount, setMonthlyAmount] = useState(String(initial?.revolving_monthly_amount ?? ""));
+  const [annualRate, setAnnualRate] = useState(String(initial?.revolving_annual_rate ?? ""));
 
-  const isComplete = name.trim() && cutoffDay && paymentDay && bankAccountId;
+  const revolvingComplete =
+    !revolvingMethod ||
+    (/^\d+$/.test(monthlyAmount) && Number(monthlyAmount) > 0 && RATE_PATTERN.test(annualRate) && Number(annualRate) <= 100);
+  const isComplete = name.trim() && cutoffDay && paymentDay && bankAccountId && revolvingComplete;
 
   return (
     <form
@@ -79,7 +94,14 @@ function CardForm({ initial, bankAccounts, submitLabel, busy, onSubmit, onCancel
           name: name.trim(),
           cutoff_day: Number(cutoffDay),
           payment_day: Number(paymentDay),
-          bank_account_id: Number(bankAccountId)
+          bank_account_id: Number(bankAccountId),
+          ...(revolvingMethod
+            ? {
+                revolving_method: revolvingMethod,
+                revolving_monthly_amount: Number(monthlyAmount),
+                revolving_annual_rate: Number(annualRate)
+              }
+            : { revolving_method: null })
         });
       }}
     >
@@ -137,6 +159,46 @@ function CardForm({ initial, bankAccounts, submitLabel, busy, onSubmit, onCancel
           </option>
         ))}
       </select>
+      <select
+        aria-label="リボ払い"
+        value={revolvingMethod}
+        onChange={(e) => setRevolvingMethod(e.target.value as RevolvingMethod | "")}
+        className={inputClass}
+      >
+        <option value="">リボ払いは使わない</option>
+        <option value="principal_fixed">リボ払い：元金定額（決まった元金 + 利息）</option>
+        <option value="total_fixed">リボ払い：元利定額（利息込みで決まった額）</option>
+      </select>
+      {revolvingMethod && (
+        <div className="flex items-center gap-2">
+          <label className="flex flex-1 items-center gap-1 text-sm">
+            <span className="shrink-0">毎月</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label="リボの毎月の額"
+              placeholder="10000"
+              value={monthlyAmount}
+              onChange={(e) => setMonthlyAmount(e.target.value.trim())}
+              className={`${inputClass} w-full`}
+            />
+            <span className="shrink-0">円</span>
+          </label>
+          <label className="flex flex-1 items-center gap-1 text-sm">
+            <span className="shrink-0">年率</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="リボの年率"
+              placeholder="15.0"
+              value={annualRate}
+              onChange={(e) => setAnnualRate(e.target.value.trim())}
+              className={`${inputClass} w-full`}
+            />
+            <span className="shrink-0">%</span>
+          </label>
+        </div>
+      )}
       <div className="flex justify-end gap-2">
         {onCancel && (
           <button type="button" onClick={onCancel} disabled={busy} className={buttonClass}>
@@ -290,7 +352,7 @@ export default function CreditCardsSection() {
           onSubmit={(input) => run(() => createCreditCard(input), () => setAddFormKey((n) => n + 1))}
         />
         <p className={noteClass}>
-          締め日・支払日を変えても、登録済みの引き落としの日付は変わりません（これから登録する分から使います）。月に無い日（31 日など）は月末として扱います。未払いの残高は「開始負債登録」で登録します。
+          締め日・支払日を変えても、登録済みの引き落としの日付は変わりません（これから登録する分から使います）。月に無い日（31 日など）は月末として扱います。未払いの残高は「開始負債登録」で登録します。リボ払いを使うカードは、リボの方式・毎月の額・年率を入れてください（カード会社のアプリや明細に書いてあります）。
         </p>
       </div>
     </section>

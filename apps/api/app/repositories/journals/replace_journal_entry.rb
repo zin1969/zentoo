@@ -45,6 +45,8 @@ module Journals
         InsertJournalEntry::InstallmentFeeAccountNotFound.new
       when /credit_installment/
         InsertJournalEntry::InvalidInstallment.new
+      when /revolving not set for card|credit_revolving/
+        InsertJournalEntry::RevolvingNotSet.new
       when /account not found/
         InsertJournalEntry::AccountNotFound.new
       when /credit_card setting not found/

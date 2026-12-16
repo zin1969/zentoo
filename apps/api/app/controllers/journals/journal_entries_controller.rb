@@ -97,6 +97,13 @@ module Journals
         error: "installment_fee_account_not_found",
         next_token: next_token
       }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::RevolvingNotSet
+      # リボ払い（M50）のカード払いで、カードにリボの設定が無い
+      render json: {
+        error: "revolving_not_set",
+        next_token: next_token
+      }, status: :unprocessable_content
     end
 
     # お買い物の仕訳を修正する。本文は登録と同じ。仕訳は作り直されるので、新しい journal_id を返す
@@ -163,6 +170,9 @@ module Journals
 
     rescue Journals::InsertJournalEntry::InstallmentFeeAccountNotFound
       render json: { error: "installment_fee_account_not_found", next_token: next_token }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::RevolvingNotSet
+      render json: { error: "revolving_not_set", next_token: next_token }, status: :unprocessable_content
     end
   end
 end

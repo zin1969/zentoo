@@ -33,6 +33,8 @@ export type JournalCredit = {
   // カードの分割払い（M49）の回数と手数料の合計。1 回払いは 1 と 0
   installment_count: number;
   installment_fee: number;
+  // リボ払い（M50）にしたカード払い（あとからリボ・リボの開始残高）。引き落とし仕訳は無い
+  revolving: boolean;
 };
 
 export type Journal = {
@@ -52,6 +54,8 @@ export type Journal = {
   // 分割払いの引き落とし仕訳の場合、何回目か・何回払いか（M49）。それ以外は null
   installment_number: number | null;
   installment_count: number | null;
+  // リボ払い（M50）の毎月の引き落としとして登録した仕訳か
+  revolving_payment: boolean;
   // この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）
   direct_debit_journal_id: number | null;
   // この仕訳がカード払いの場合、引き落とし仕訳の ID の全部（分割払いでは何回目の順）
@@ -182,6 +186,25 @@ export function isTransferJournal(journal: Journal) {
 // カード払いの仕訳を削除すると、自動で作られた引き落とし仕訳も一緒に削除される
 export async function deleteJournal(id: number) {
   await apiFetch<null>(`/journals/${id}`, { method: "DELETE" });
+}
+
+// あとからリボ（M50）。1 回払いのカード払いをリボにする（true）か、1 回払いに戻す（false）
+export async function setJournalRevolving(id: number, revolving: boolean) {
+  await apiFetch<{ journal_id: number }>(`/journals/${id}/revolving`, { method: "PUT", body: { revolving } });
+}
+
+const EQUITY_ELEMENT_TYPE = 3;
+
+// リボにできる仕訳: 1 回払いのカード払いがちょうど 1 つで、開始負債でない（引き落とし仕訳は作られている）
+export function revolvableCredit(journal: Journal) {
+  const cards = journal.credits.filter(
+    (credit) =>
+      credit.element_type === LIABILITY_ELEMENT_TYPE && credit.payment_method_type === CREDIT_CARD_PAYMENT_METHOD_TYPE
+  );
+  if (cards.length !== 1 || cards[0].installment_count > 1) return null;
+  if (journal.debits.some((debit) => debit.element_type === EQUITY_ELEMENT_TYPE)) return null;
+
+  return cards[0];
 }
 
 // カード払いの引き落とし仕訳の日付だけを変える。id は引き落とし仕訳の ID

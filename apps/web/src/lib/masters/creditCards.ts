@@ -8,8 +8,20 @@ export type CreditCard = {
   payment_day: number | null;
   bank_account_id: number | null;
   bank_account_name: string | null;
+  // リボ払いの設定（M50）。設定の無いカードは null（リボ払いを使えない）
+  revolving_method: RevolvingMethod | null;
+  revolving_monthly_amount: number | null;
+  revolving_annual_rate: number | null;
   // 仕訳で使われている。削除できない
   in_use: boolean;
+};
+
+// principal_fixed: 元金定額（毎月決まった元金 + 利息）、total_fixed: 元利定額（利息込みで毎月決まった額）
+export type RevolvingMethod = "principal_fixed" | "total_fixed";
+
+export const REVOLVING_METHOD_LABELS: Record<RevolvingMethod, string> = {
+  principal_fixed: "元金定額",
+  total_fixed: "元利定額"
 };
 
 export type CreditCardInput = {
@@ -17,6 +29,10 @@ export type CreditCardInput = {
   cutoff_day: number;
   payment_day: number;
   bank_account_id: number;
+  // null はリボの設定なし
+  revolving_method: RevolvingMethod | null;
+  revolving_monthly_amount?: number;
+  revolving_annual_rate?: number;
 };
 
 export async function getCreditCards() {

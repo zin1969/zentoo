@@ -601,3 +601,99 @@ CardInstallments:
             type: string
             format: date
             description: 最後の回の引き落とし日
+
+RevolvingScheduleRow:
+  type: object
+  required: [payment_date, principal, interest, payment, balance_after, overdue]
+  properties:
+    payment_date:
+      type: string
+      format: date
+    principal:
+      type: integer
+      description: 元金
+    interest:
+      type: integer
+      description: 利息（手数料）
+    payment:
+      type: integer
+      description: 払う額（元金 + 利息）
+    balance_after:
+      type: integer
+      description: この回のあとのリボの残高
+    overdue:
+      type: boolean
+      description: 今日までの日付で、まだ登録していない回
+
+CardRevolvings:
+  type: object
+  required: [today, cards]
+  description: |
+    リボの設定のあるカードごとの、リボ払い（M50）の残高と払い終わるまでの予定。
+    予定は、最後に登録した引き落としの翌月から、カードの支払日ごとに計算する。その回に入るのは、前の締め日までにリボにした分。
+    利息は 残高 × 年率 × 日数 ÷ 365（円未満は切り捨て）。この先リボを増やさないとして計算する。
+  properties:
+    today:
+      type: string
+      format: date
+    cards:
+      type: array
+      items:
+        type: object
+        required: [card, revolving_method, monthly_amount, annual_rate, balance, paid_principal_total, paid_interest_total,
+                   last_payment_date, next, overdue_count, remaining_interest_total, remaining_payment_total,
+                   payment_count, payoff_date, never_decreases, schedule]
+        properties:
+          card:
+            type: object
+            required: [account_id, account_name]
+            properties:
+              account_id:
+                type: integer
+              account_name:
+                type: string
+          revolving_method:
+            type: string
+            enum: [principal_fixed, total_fixed]
+          monthly_amount:
+            type: integer
+          annual_rate:
+            type: number
+          balance:
+            type: integer
+            description: リボの残高（リボにした額 − 登録した引き落としの元金）
+          paid_principal_total:
+            type: integer
+          paid_interest_total:
+            type: integer
+          last_payment_date:
+            type: [string, 'null']
+            format: date
+            description: 最後に登録した引き落とし日
+          next:
+            oneOf:
+              - $ref: '#/RevolvingScheduleRow'
+              - type: 'null'
+            description: 次の回（まだ登録していない最初の回）。残高が無ければ null
+          overdue_count:
+            type: integer
+          remaining_interest_total:
+            type: integer
+            description: これから払う利息の合計（見込み）
+          remaining_payment_total:
+            type: integer
+          payment_count:
+            type: integer
+            description: 払い終わるまでの回数
+          payoff_date:
+            type: [string, 'null']
+            format: date
+            description: 払い終わる日。残高が無いか、減らないときは null
+          never_decreases:
+            type: boolean
+            description: 元利定額で、利息が毎月の額以上になり残高が減らない（50 年で払い終わらないときも true）
+          schedule:
+            type: array
+            items:
+              $ref: '#/RevolvingScheduleRow'
+

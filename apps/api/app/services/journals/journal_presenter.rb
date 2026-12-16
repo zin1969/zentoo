@@ -56,7 +56,9 @@ module Journals
             shares: credit.shares,
             # 分割払い（M49）の回数と手数料の合計。1 回払いは 1 と 0
             installment_count: credit.installment_count,
-            installment_fee: credit.installment_fee
+            installment_fee: credit.installment_fee,
+            # リボ払い（M50）にしたカード払い（あとからリボ・リボの開始残高）
+            revolving: credit.revolving
           }
         end,
         # この仕訳が引き落とし仕訳の場合、元のカード払い仕訳の ID
@@ -66,6 +68,8 @@ module Journals
         # 分割払いの引き落とし仕訳の場合、何回目か・何回払いか（それ以外は null）
         installment_number: direct_debit_link&.installment_number,
         installment_count: direct_debit_link&.installment_count,
+        # リボ払いの毎月の引き落とし（M50）の仕訳か
+        revolving_payment: result.revolving_payment_ids.include?(journal.id),
         # この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）
         direct_debit_journal_id: original_links.first&.direct_debit_id,
         # この仕訳がカード払いの場合、引き落とし仕訳の ID の全部（分割払いでは何回目の順）

@@ -12,6 +12,7 @@ module Journals
     class EarnedPointsMismatch < StandardError; end
     class InvalidInstallment < StandardError; end
     class InstallmentFeeAccountNotFound < StandardError; end
+    class RevolvingNotSet < StandardError; end
 
     def initialize(base: ActiveRecord::Base)
       @base = base
@@ -41,6 +42,9 @@ module Journals
         InstallmentFeeAccountNotFound.new
       when /credit_installment/
         InvalidInstallment.new
+      # リボ払い（M50）にしたカード払いを、リボの設定の無いカードに変えた
+      when /revolving not set for card|credit_revolving/
+        RevolvingNotSet.new
       when /unbalance debit and credit/
         UnbalancedJournal.new
       when /account not found/
