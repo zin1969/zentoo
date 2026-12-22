@@ -17,8 +17,7 @@ RSpec.describe 'Pay later', type: :request do
 
   before do
     create(:pay_later_setting, user: user, liability_account: paidy)
-    create(:pay_later_setting, user: user, liability_account: np, billing_type: :per_purchase,
-                               cutoff_day: nil, due_day: nil, due_days: 14)
+    create(:pay_later_setting, :per_purchase, user: user, liability_account: np)
   end
 
   def body

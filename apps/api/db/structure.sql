@@ -551,6 +551,118 @@ $$;
 
 
 --
+-- Name: create_pay_later_payment_journal(bigint[], date, integer, integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.create_pay_later_payment_journal(credit_ids bigint[], payment_date date, asset_account_id integer, fee integer, late_fee integer, user_id integer) RETURNS integer
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_account_ids BIGINT[];
+  v_count INT;
+  v_amount BIGINT;
+  v_service_name TEXT;
+  v_asset_type INT;
+  v_fee_account_id BIGINT;
+  v_new_journal_id INT;
+  PRINCIPAL_ITEM_NAME CONSTANT TEXT := '後払い';
+  FEE_ITEM_NAME CONSTANT TEXT := '後払いの手数料';
+  LATE_FEE_ITEM_NAME CONSTANT TEXT := '後払いの延滞金';
+  ELEMENT_ASSETS CONSTANT INT := 1;
+  ELEMENT_LIABILITIES CONSTANT INT := 2;
+  ELEMENT_EXPENSES CONSTANT INT := 5;
+  PAYMENT_METHOD_PAY_LATER CONSTANT INT := 4;
+  -- 払うのに使える口座: 現金・預金・電子マネー
+  SPENDABLE_ASSET_TYPES CONSTANT INT[] := ARRAY[1, 2, 3];
+BEGIN
+  -- 請求書で払う後払い（M52）の、1 つの請求を払った登録。請求は、まだ払っていない後払いの貸方の集まり（1 回で全部払う）。
+  -- 借方 後払い（請求の額）と費用「手数料」（コンビニの手数料・延滞金）/ 貸方 払った口座
+  IF fee < 0 OR late_fee < 0 THEN
+    RAISE EXCEPTION 'invalid pay later fee: fee=%, late_fee=%', fee, late_fee;
+  END IF;
+
+  -- 本人の、まだ払っていない後払いの貸方で、1 つのサービスのものだけ。同時に払われないよう、行をロックする
+  PERFORM 1
+     FROM credits c
+    WHERE c.id = ANY(credit_ids)
+      FOR UPDATE
+  ;
+
+  SELECT ARRAY_AGG(DISTINCT c.account_id), COUNT(*), SUM(c.amount)
+    INTO v_account_ids, v_count, v_amount
+    FROM credits c
+   WHERE c.id = ANY(credit_ids)
+     AND c.user_id = create_pay_later_payment_journal.user_id
+     AND c.element_type = ELEMENT_LIABILITIES
+     AND c.payment_method_type = PAYMENT_METHOD_PAY_LATER
+     AND c.pay_later_paid_journal_id IS NULL
+  ;
+
+  IF COALESCE(CARDINALITY(credit_ids), 0) = 0
+     OR v_count <> (SELECT COUNT(DISTINCT x) FROM UNNEST(credit_ids) AS x)
+     OR CARDINALITY(v_account_ids) <> 1 THEN
+    RAISE EXCEPTION 'pay later bill not found';
+  END IF;
+
+  SELECT la.name INTO v_service_name FROM liability_accounts la WHERE la.id = v_account_ids[1];
+
+  SELECT aa.asset_type
+    INTO v_asset_type
+    FROM asset_accounts aa
+   WHERE aa.id = create_pay_later_payment_journal.asset_account_id
+     AND aa.user_id = create_pay_later_payment_journal.user_id
+     AND aa.asset_type = ANY(SPENDABLE_ASSET_TYPES)
+  ;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'asset_account not found: %', asset_account_id;
+  END IF;
+
+  IF fee + late_fee > 0 THEN
+    v_fee_account_id := get_fee_expense_account_id(create_pay_later_payment_journal.user_id);
+
+    IF v_fee_account_id IS NULL THEN
+      RAISE EXCEPTION 'pay later fee expense account not found';
+    END IF;
+  END IF;
+
+  INSERT INTO journals (journal_dt, store_name, user_id)
+  VALUES (payment_date, v_service_name, create_pay_later_payment_journal.user_id)
+  RETURNING id INTO v_new_journal_id;
+
+  INSERT INTO debits (journal_id, element_type, account_id, item_name, amount, user_id)
+  VALUES (
+    v_new_journal_id, ELEMENT_LIABILITIES, v_account_ids[1], PRINCIPAL_ITEM_NAME, v_amount,
+    create_pay_later_payment_journal.user_id
+  );
+
+  IF fee > 0 THEN
+    INSERT INTO debits (journal_id, element_type, account_id, item_name, amount, user_id)
+    VALUES (v_new_journal_id, ELEMENT_EXPENSES, v_fee_account_id, FEE_ITEM_NAME, fee, create_pay_later_payment_journal.user_id);
+  END IF;
+
+  IF late_fee > 0 THEN
+    INSERT INTO debits (journal_id, element_type, account_id, item_name, amount, user_id)
+    VALUES (
+      v_new_journal_id, ELEMENT_EXPENSES, v_fee_account_id, LATE_FEE_ITEM_NAME, late_fee,
+      create_pay_later_payment_journal.user_id
+    );
+  END IF;
+
+  INSERT INTO credits (journal_id, element_type, payment_method_type, account_id, amount, user_id)
+  VALUES (
+    v_new_journal_id, ELEMENT_ASSETS, v_asset_type, asset_account_id, v_amount + fee + late_fee,
+    create_pay_later_payment_journal.user_id
+  );
+
+  UPDATE credits c SET pay_later_paid_journal_id = v_new_journal_id WHERE c.id = ANY(credit_ids);
+
+  RETURN v_new_journal_id;
+END;
+$$;
+
+
+--
 -- Name: create_revolving_payment_journal(integer, date, integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1345,6 +1457,55 @@ $$;
 
 
 --
+-- Name: credits_before_insert_fn(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.credits_before_insert_fn() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_setting pay_later_settings%ROWTYPE;
+  v_journal_date DATE;
+  ELEMENT_LIABILITIES CONSTANT INT := 2;
+  PAYMENT_METHOD_PAY_LATER CONSTANT INT := 4;
+  BILLING_MONTHLY CONSTANT INT := 1;
+BEGIN
+  -- 請求書で払う後払い（M52）の貸方に、払う期日を入れる。
+  -- 月ごとにまとめて請求するサービスは、締め日と期日から決める（渡された期日は使わない）。
+  -- 買うごとに請求するサービスは、渡された期日（請求書の期日）。無ければ買った日 + 目安の日数
+  IF NOT (NEW.element_type = ELEMENT_LIABILITIES AND NEW.payment_method_type = PAYMENT_METHOD_PAY_LATER) THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT s.*
+    INTO v_setting
+    FROM pay_later_settings s
+   WHERE s.liability_account_id = NEW.account_id
+     AND s.user_id = NEW.user_id
+  ;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'pay_later setting not found: liability_account_id=%', NEW.account_id;
+  END IF;
+
+  SELECT j.journal_dt INTO v_journal_date FROM journals j WHERE j.id = NEW.journal_id;
+
+  IF v_setting.billing_type = BILLING_MONTHLY THEN
+    NEW.due_date := get_pay_later_due_date(v_setting.cutoff_day, v_setting.due_day, v_journal_date);
+  ELSE
+    NEW.due_date := COALESCE(NEW.due_date, v_journal_date + v_setting.due_days);
+  END IF;
+
+  IF NEW.due_date < v_journal_date THEN
+    RAISE EXCEPTION 'pay later due date before journal date: due_date=%', NEW.due_date;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+
+--
 -- Name: delete_journal(integer, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1375,6 +1536,16 @@ BEGIN
      WHERE ddj.direct_debit_id = delete_journal.journal_id
   ) THEN
     RAISE EXCEPTION 'direct debit journal cannot be deleted: %', journal_id;
+  END IF;
+
+  -- 払った登録のある後払い（M52）のお買い物は、消すと払った額だけが残ってしまう。先に払った登録を消す
+  IF EXISTS (
+    SELECT 1
+      FROM credits c
+     WHERE c.journal_id = delete_journal.journal_id
+       AND c.pay_later_paid_journal_id IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'pay later already paid: %', journal_id;
   END IF;
 
   -- 元の仕訳と、そのカード払いで自動で作られた引き落とし仕訳をまとめて消す
@@ -2056,6 +2227,32 @@ $$;
 
 
 --
+-- Name: get_pay_later_due_date(integer, integer, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_pay_later_due_date(cutoff_day integer, due_day integer, journal_date date) RETURNS date
+    LANGUAGE plpgsql IMMUTABLE
+    AS $$
+DECLARE
+  v_month DATE := date_trunc('month', journal_date)::DATE;
+  v_due_month DATE;
+BEGIN
+  -- 月ごとにまとめて請求する後払い（M52）の期日。締め日で区切り、締めた月の翌月の期日。
+  -- 月に無い日（31 日など）は月末として扱う。後払いは自分で払うので、土日・祝日はずらさない
+  IF EXTRACT(DAY FROM journal_date)
+       > LEAST(cutoff_day, EXTRACT(DAY FROM (v_month + INTERVAL '1 month' - INTERVAL '1 day'))::INT) THEN
+    v_month := (v_month + INTERVAL '1 month')::DATE;
+  END IF;
+
+  v_due_month := (v_month + INTERVAL '1 month')::DATE;
+
+  RETURN v_due_month
+         + LEAST(due_day, EXTRACT(DAY FROM (v_due_month + INTERVAL '1 month' - INTERVAL '1 day'))::INT) - 1;
+END;
+$$;
+
+
+--
 -- Name: get_payment_date(integer, integer, date); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2641,10 +2838,11 @@ BEGIN
   -- 7. 貸方（credits）のインサート
   -- 分割払い（M49）の回数と手数料の合計は、カード払いの貸方だけが持てる（列の制約でも確かめる）。
   -- 省略したら 1 回払い。引き落とし仕訳は credits_after_insert トリガーが回数分作る。
-  -- リボ払い（M50）の印（revolving）は、修正で作り直すときにそのまま受け渡す（リボにするのは set_journal_revolving）
+  -- リボ払い（M50）の印（revolving）は、修正で作り直すときにそのまま受け渡す（リボにするのは set_journal_revolving）。
+  -- 請求書の後払い（M52）の期日（due_date）は、買うごとに請求するサービスだけが使う（credits_before_insert トリガーが決める）
   INSERT INTO credits (
     journal_id, element_type, payment_method_type, account_id, amount, user_id,
-    installment_count, installment_fee, revolving
+    installment_count, installment_fee, revolving, due_date
   )
   SELECT
     new_journal_id,
@@ -2655,7 +2853,8 @@ BEGIN
     v_user_id,
     COALESCE(installment_count, 1),
     COALESCE(installment_fee, 0),
-    COALESCE(revolving, FALSE)
+    COALESCE(revolving, FALSE),
+    due_date
   FROM jsonb_to_recordset(journal_data->'credits')
     AS credits(
          element_type INT,
@@ -2664,7 +2863,8 @@ BEGIN
          amount INT,
          installment_count INT,
          installment_fee INT,
-         revolving BOOLEAN
+         revolving BOOLEAN,
+         due_date DATE
        );
 
   RETURN new_journal_id;
@@ -3567,9 +3767,12 @@ CREATE TABLE public.credits (
     installment_count integer DEFAULT 1 NOT NULL,
     installment_fee integer DEFAULT 0 NOT NULL,
     revolving boolean DEFAULT false NOT NULL,
+    due_date date,
+    pay_later_paid_journal_id bigint,
     CONSTRAINT credit_element_type CHECK ((element_type = ANY (ARRAY[1, 2, 3, 4, 5]))),
     CONSTRAINT credit_installment CHECK ((((installment_count >= 1) AND (installment_count <= 60)) AND ((installment_count = 1) OR ((element_type = 2) AND (payment_method_type = 3))) AND (installment_fee >= 0) AND ((installment_count > 1) OR (installment_fee = 0)))),
-    CONSTRAINT credit_payment_method_type CHECK ((((element_type = 1) AND (payment_method_type = ANY (ARRAY[1, 2, 3, 4, 5, 6, 7]))) OR ((element_type = 2) AND (payment_method_type = ANY (ARRAY[1, 2, 3]))) OR ((element_type = ANY (ARRAY[3, 4, 5])) AND (payment_method_type = 0)))),
+    CONSTRAINT credit_pay_later CHECK ((((due_date IS NULL) AND (pay_later_paid_journal_id IS NULL)) OR ((element_type = 2) AND (payment_method_type = 4) AND (due_date IS NOT NULL)))),
+    CONSTRAINT credit_payment_method_type CHECK ((((element_type = 1) AND (payment_method_type = ANY (ARRAY[1, 2, 3, 4, 5, 6, 7]))) OR ((element_type = 2) AND (payment_method_type = ANY (ARRAY[1, 2, 3, 4]))) OR ((element_type = ANY (ARRAY[3, 4, 5])) AND (payment_method_type = 0)))),
     CONSTRAINT credit_revolving CHECK (((NOT revolving) OR ((element_type = 2) AND (payment_method_type = 3) AND (installment_count = 1)))),
     CONSTRAINT credit_shares CHECK (((shares IS NULL) OR ((shares > 0) AND (element_type = 1))))
 );
@@ -3923,7 +4126,7 @@ CREATE TABLE public.liability_accounts (
     user_id bigint NOT NULL,
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT liability_account_liability_type CHECK ((liability_type = ANY (ARRAY[1, 2, 3])))
+    CONSTRAINT liability_account_liability_type CHECK ((liability_type = ANY (ARRAY[1, 2, 3, 4])))
 );
 
 
@@ -3944,6 +4147,43 @@ CREATE SEQUENCE public.liability_accounts_id_seq
 --
 
 ALTER SEQUENCE public.liability_accounts_id_seq OWNED BY public.liability_accounts.id;
+
+
+--
+-- Name: pay_later_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.pay_later_settings (
+    id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    liability_account_id bigint NOT NULL,
+    billing_type integer NOT NULL,
+    cutoff_day integer,
+    due_day integer,
+    due_days integer,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT pay_later_setting_billing CHECK ((((billing_type = 1) AND ((cutoff_day >= 1) AND (cutoff_day <= 31)) AND ((due_day >= 1) AND (due_day <= 31)) AND (due_days IS NULL)) OR ((billing_type = 2) AND ((due_days >= 0) AND (due_days <= 365)) AND (cutoff_day IS NULL) AND (due_day IS NULL))))
+);
+
+
+--
+-- Name: pay_later_settings_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.pay_later_settings_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: pay_later_settings_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.pay_later_settings_id_seq OWNED BY public.pay_later_settings.id;
 
 
 --
@@ -4321,6 +4561,13 @@ ALTER TABLE ONLY public.liability_accounts ALTER COLUMN id SET DEFAULT nextval('
 
 
 --
+-- Name: pay_later_settings id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pay_later_settings ALTER COLUMN id SET DEFAULT nextval('public.pay_later_settings_id_seq'::regclass);
+
+
+--
 -- Name: recurring_entries id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -4514,6 +4761,14 @@ ALTER TABLE ONLY public.liability_accounts
 
 
 --
+-- Name: pay_later_settings pay_later_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pay_later_settings
+    ADD CONSTRAINT pay_later_settings_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: recurring_entries recurring_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4662,6 +4917,13 @@ CREATE INDEX index_credits_on_journal_id ON public.credits USING btree (journal_
 
 
 --
+-- Name: index_credits_on_pay_later_paid_journal_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_credits_on_pay_later_paid_journal_id ON public.credits USING btree (pay_later_paid_journal_id);
+
+
+--
 -- Name: index_credits_on_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4795,6 +5057,20 @@ CREATE INDEX index_liability_accounts_on_user_id ON public.liability_accounts US
 
 
 --
+-- Name: index_pay_later_settings_on_liability_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_pay_later_settings_on_liability_account_id ON public.pay_later_settings USING btree (liability_account_id);
+
+
+--
+-- Name: index_pay_later_settings_on_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_pay_later_settings_on_user_id ON public.pay_later_settings USING btree (user_id);
+
+
+--
 -- Name: index_recurring_entries_on_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4883,6 +5159,13 @@ CREATE UNIQUE INDEX index_users_on_name ON public.users USING btree (name);
 --
 
 CREATE TRIGGER credits_after_insert AFTER INSERT ON public.credits FOR EACH ROW EXECUTE FUNCTION public.credits_after_insert_fn();
+
+
+--
+-- Name: credits credits_before_insert; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER credits_before_insert BEFORE INSERT ON public.credits FOR EACH ROW EXECUTE FUNCTION public.credits_before_insert_fn();
 
 
 --
@@ -5063,6 +5346,14 @@ ALTER TABLE ONLY public.direct_debit_journals
 
 
 --
+-- Name: credits fk_rails_30c4be9ef9; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.credits
+    ADD CONSTRAINT fk_rails_30c4be9ef9 FOREIGN KEY (pay_later_paid_journal_id) REFERENCES public.journals(id) ON DELETE SET NULL;
+
+
+--
 -- Name: debits fk_rails_410320ab9b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5207,6 +5498,14 @@ ALTER TABLE ONLY public.credit_cards
 
 
 --
+-- Name: pay_later_settings fk_rails_cef817f06d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pay_later_settings
+    ADD CONSTRAINT fk_rails_cef817f06d FOREIGN KEY (liability_account_id) REFERENCES public.liability_accounts(id);
+
+
+--
 -- Name: debit_tags fk_rails_d32bead28a; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5255,6 +5554,14 @@ ALTER TABLE ONLY public.recurring_entry_occurrences
 
 
 --
+-- Name: pay_later_settings fk_rails_ede0c286b4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pay_later_settings
+    ADD CONSTRAINT fk_rails_ede0c286b4 FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
 -- Name: budgets fk_rails_f169ad23c2; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5277,6 +5584,8 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261222130000'),
+('20261222120000'),
 ('20261217120000'),
 ('20261216140000'),
 ('20261216130000'),

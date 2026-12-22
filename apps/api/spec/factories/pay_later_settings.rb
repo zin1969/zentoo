@@ -9,5 +9,13 @@ FactoryBot.define do
     cutoff_day { 31 }
     due_day { 27 }
     due_days { nil }
+
+    # 買うごとに請求。期日は買った日から 14 日（目安）
+    trait :per_purchase do
+      billing_type { :per_purchase }
+      cutoff_day { nil }
+      due_day { nil }
+      due_days { 14 }
+    end
   end
 end
