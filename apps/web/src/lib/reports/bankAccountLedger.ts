@@ -10,8 +10,9 @@ export type LedgerItem = {
 
 export type LedgerEntry = {
   // carried_over: 繰越（1 行目）、journal: 1 つの仕訳、card_payment: 同じ日・同じカードの引き落としのまとめ、
-  // recurring: 決まった収支でまだ登録していない今日以降の予定（M40。金額は目安）
-  row_type: "carried_over" | "journal" | "card_payment" | "recurring";
+  // recurring: 決まった収支でまだ登録していない今日以降の予定（M40。金額は目安）、
+  // revolving: リボ払いのまだ登録していない回の予定（M51。見込みの元金 + 利息。引き落とし日を過ぎた回は今日の日付）
+  row_type: "carried_over" | "journal" | "card_payment" | "recurring" | "revolving";
   date: string;
   description: string | null;
   deposit: number;
@@ -23,6 +24,9 @@ export type LedgerEntry = {
   journal_ids: number[];
   // 決まった収支の予定の行の、決まった収支の ID。それ以外は null
   recurring_entry_id: number | null;
+  // リボの予定の行の、本来の引き落とし日と、それを過ぎて未登録か（今日の日付で入れている）。それ以外は null・false
+  planned_date: string | null;
+  overdue: boolean;
   // カードの行の、元のお買い物の内訳
   items: LedgerItem[];
 };

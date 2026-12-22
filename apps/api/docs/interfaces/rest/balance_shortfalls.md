@@ -60,7 +60,7 @@ GET /balance-shortfalls
 | `date` | 1 日の終わりの残高が最初にマイナスになる日 |
 | `balance` | その日の終わりの残高（マイナス） |
 | `shortfall` | 足りない額（`-balance`） |
-| `withdrawals` | その日の出金。`row_type` は通帳と同じ（`card_payment` は同じカードの引き落としのまとめ、`journal` は 1 つの仕訳、`recurring` は決まった収支の予定）。`description` は摘要（カードの名前か、明細の項目名・店舗名）。`card_account_id` はカードの行のカード（負債科目）の ID、それ以外は `null`。昨日までにマイナスになっていて、今日の出金が無いときは空 |
+| `withdrawals` | その日の出金。`row_type` は通帳と同じ（`card_payment` は同じカードの引き落としのまとめ、`journal` は 1 つの仕訳、`recurring` は決まった収支の予定、`revolving` はリボ払いの予定。M51）。`description` は摘要（カードの名前か、明細の項目名・店舗名）。`card_account_id` はカードの行・リボの予定の行のカード（負債科目）の ID、それ以外は `null`。昨日までにマイナスになっていて、今日の出金が無いときは空 |
 
 ### Authorization Error (401 Unauthorized)
 

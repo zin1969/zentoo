@@ -245,8 +245,15 @@ function OpeningForm({ card, onSaved, onCancel }: FormProps) {
   );
 }
 
-function CardPanel({ card, onChanged }: { card: CardRevolving; onChanged: () => void }) {
-  const [form, setForm] = useState<"payment" | "opening" | null>(null);
+type CardPanelProps = {
+  card: CardRevolving;
+  // 通帳のリボの予定の行（M51）から開いたとき、はじめから登録欄を開く
+  openPayment: boolean;
+  onChanged: () => void;
+};
+
+function CardPanel({ card, openPayment, onChanged }: CardPanelProps) {
+  const [form, setForm] = useState<"payment" | "opening" | null>(openPayment && card.balance > 0 ? "payment" : null);
   const [showAll, setShowAll] = useState(false);
 
   const rows = showAll ? card.schedule : card.schedule.slice(0, SCHEDULE_PREVIEW);
@@ -256,7 +263,10 @@ function CardPanel({ card, onChanged }: { card: CardRevolving; onChanged: () => 
   };
 
   return (
-    <li className="flex flex-col gap-3 rounded-xl border border-black/10 bg-white px-4 py-3 shadow-sm dark:border-white/10 dark:bg-black/20">
+    <li
+      id={`revolving-${card.card.account_id}`}
+      className="flex scroll-mt-4 flex-col gap-3 rounded-xl border border-black/10 bg-white px-4 py-3 shadow-sm dark:border-white/10 dark:bg-black/20"
+    >
       <div className="flex items-baseline justify-between gap-2">
         <Link
           href={`/journals?${new URLSearchParams({ account: `${LIABILITY_ELEMENT_TYPE}:${card.card.account_id}` })}`}
@@ -379,6 +389,20 @@ export default function CardRevolvingsSection() {
   const [data, setData] = useState<CardRevolvings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
+  // 通帳から「#revolving-<カードの ID>」で開いたカード（M51）
+  const [targetCardId] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+
+    const match = window.location.hash.match(/^#revolving-(\d+)$/);
+    return match ? Number(match[1]) : null;
+  });
+
+  // 読み込んだあと、通帳から開いたカードまでスクロールする
+  useEffect(() => {
+    if (!data || targetCardId === null) return;
+
+    document.getElementById(`revolving-${targetCardId}`)?.scrollIntoView({ block: "start" });
+  }, [data, targetCardId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -422,7 +446,12 @@ export default function CardRevolvingsSection() {
       {data && data.cards.length > 0 && (
         <ul className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start">
           {data.cards.map((card) => (
-            <CardPanel key={card.card.account_id} card={card} onChanged={() => setReloadCount((n) => n + 1)} />
+            <CardPanel
+              key={card.card.account_id}
+              card={card}
+              openPayment={card.card.account_id === targetCardId}
+              onChanged={() => setReloadCount((n) => n + 1)}
+            />
           ))}
         </ul>
       )}

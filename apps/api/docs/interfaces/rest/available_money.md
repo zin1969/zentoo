@@ -72,7 +72,11 @@ GET /available-money
   "cards": {
     "total": 8000,
     "installments_later_total": 0,
-    "accounts": [{ "id": 4, "name": "tcard", "balance": 8000, "installments_later": 0, "amount": 8000 }]
+    "revolving_later_total": 0,
+    "revolving_interest_total": 0,
+    "accounts": [
+      { "id": 4, "name": "tcard", "balance": 8000, "installments_later": 0, "revolving_later": 0, "revolving_interest": 0, "amount": 8000 }
+    ]
   },
   "recurring": {
     "total": 11500,
@@ -103,7 +107,7 @@ GET /available-money
 | `per_day` | 1 日あたり（円未満は切り捨て）。`available` がマイナスなら `null` |
 | `spendable` | すぐ使えるお金。`total` は取り置きを除いた額（計算に使う）、`balance_total`・`reserved_total` は残高と取り置き額の合計。`accounts` は口座ごと（ID 順）の期間の終わりの残高 `balance`、取り置き額 `reserved`、使える額 `available`（`balance − reserved`。マイナスは取り置きに手を付けている）。`asset_type` は `cash`・`deposit`・`e_money` |
 | `reserve_shortfalls` | 取り置きに手を付けている口座（M47）。`amount` は手を付けた額（`reserved − balance`）。無ければ空配列 |
-| `cards` | 未払いのカード。`accounts` はカード（負債科目）ごとに、期間の終わりの残高（`balance`）、そのうち期間の後に引き落とされる分割払いの元金（`installments_later`。M49）、使えるお金から引く額（`amount` = `balance` − `installments_later`）。`total` は `amount` の合計、`installments_later_total` は `installments_later` の合計 |
+| `cards` | 未払いのカード。`accounts` はカード（負債科目）ごとに、期間の終わりの残高（`balance`）、そのうち期間の後に引き落とされる分割払いの元金（`installments_later`。M49）、リボ払いの、期間の後に払う予定の元金（`revolving_later`。M51）と期間の中の予定の利息（`revolving_interest`。引き落とし日を過ぎて未登録の回を含む）、使えるお金から引く額（`amount` = `balance` − `installments_later` − `revolving_later` + `revolving_interest`）。`total` は `amount` の合計、`installments_later_total`・`revolving_later_total`・`revolving_interest_total` はそれぞれの合計 |
 | `recurring` | 決まった支払い。`total` は出金 − 入金。`items` は予定日の順で、`card` はカード払いの回 |
 | `today_spent` | 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46） |
 | `pace` | 使うペース（M42）。`start_date` は期間の初め（前の給料日か今月の 1 日）、`days` は期間の初めから昨日までの日数、`spent` はその支出、`per_day` は 1 日あたり、`run_out_date` はこのペースで使えるお金が無くなる日（給料日まで持つか、すでに足りなければ `null`）。出せないときは `null` |

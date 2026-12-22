@@ -53,8 +53,21 @@ function RecurringBadge() {
   );
 }
 
+// リボ払いのまだ登録していない回の予定（M51）の印。押すと、カードの画面の「リボの残り」の登録欄を開く。
+// 引き落とし日を過ぎて未登録の回は、本来の日を出す（今日の日付で入れている）
+function RevolvingBadge({ entry }: { entry: LedgerEntry }) {
+  return (
+    <Link
+      href={`/card-usages#revolving-${entry.card_account_id}`}
+      className="shrink-0 rounded bg-purple-100 px-1.5 py-0.5 text-xs text-purple-800 dark:bg-purple-900/30 dark:text-purple-300"
+    >
+      {entry.overdue && entry.planned_date ? `リボ・${formatDate(entry.planned_date)} 分が未登録` : "リボ・登録"}
+    </Link>
+  );
+}
+
 function entryKey(entry: LedgerEntry, index: number) {
-  return `${entry.row_type}-${entry.date}-${entry.card_account_id ?? ""}-${entry.journal_ids[0] ?? entry.recurring_entry_id ?? index}`;
+  return `${entry.row_type}-${entry.date}-${entry.card_account_id ?? ""}-${entry.journal_ids[0] ?? entry.recurring_entry_id ?? entry.planned_date ?? index}`;
 }
 
 type EntryRowProps = {
@@ -78,6 +91,7 @@ function EntryRow({ entry, open, onToggle }: EntryRowProps) {
           {isCard && ` (${entry.items.length} 件)`}
         </span>
         {entry.row_type === "recurring" && <RecurringBadge />}
+            {entry.row_type === "revolving" && <RevolvingBadge entry={entry} />}
         {entry.scheduled && (
           <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
             予定
@@ -151,6 +165,7 @@ function EntryTableRows({ entry, open, onToggle }: EntryRowProps) {
               <span>{description}</span>
             )}
             {entry.row_type === "recurring" && <RecurringBadge />}
+            {entry.row_type === "revolving" && <RevolvingBadge entry={entry} />}
             {entry.scheduled && (
               <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
                 予定

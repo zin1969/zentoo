@@ -3,6 +3,7 @@
 module Reports
   # 次の給料日まで、本当に使えるお金（M41）。
   # 使えるお金 = すぐ使えるお金（現金・預金・電子マネー）− 未払いのカード − 期間の終わりまでの決まった支払い。
+  # 未払いのカードからは、期間の後に引き落とされる分割の元金（M49）とリボの元金（M51）を除き、期間の中のリボの利息を足す。
   # すぐ使えるお金は、口座ごとに「残高 − 取り置き額（M47）」。残高が取り置き額を下回ったら、マイナスのまま引く。
   # 期間は今日から次の給料日の前日まで（給料日が分からなければ月末まで）。
   # 前の給料日から昨日までの使うペースと、そのペースで使えるお金が無くなる日も返す（M42）
@@ -18,12 +19,13 @@ module Reports
 
     def initialize(
       balances: AccountBalances.new, occurrences: PendingRecurringOccurrences.new, spending: SpendingPace.new,
-      installments: CardInstallments.new
+      installments: CardInstallments.new, revolvings: Revolvings::ScheduleService.new
     )
       @balances = balances
       @occurrences = occurrences
       @spending = spending
       @installments = installments
+      @revolvings = revolvings
     end
 
     def call(user:, today: Date.current)
@@ -49,10 +51,18 @@ module Reports
       # 分割払い（M49）の、期間の終わりの日より後に引き落とされる元金は、未払いのカードから引かない。
       # balance: 未払いの全部、installments_later: そのうち期間の後の分割の元金、amount: 使えるお金から引く額
       later = @installments.later_principal_by_card(user_id: user.id, after: end_date)
+      revolving = revolving_by_card(user, today, end_date)
       card_rows = cards.map do |a|
         balance = balance_of(balances, ELEMENT_LIABILITIES, a.id)
         installments_later = later.fetch(a.id, 0)
-        { id: a.id, name: a.name, balance: balance, installments_later: installments_later, amount: balance - installments_later }
+        # リボ払い（M51）: 期間の後に払う予定の元金は引かず、期間の中の予定の利息は足す（未払いのカードには入っていない）
+        revolving_later = [ revolving.dig(a.id, :later_principal).to_i, [ balance - installments_later, 0 ].max ].min
+        revolving_interest = revolving.dig(a.id, :interest).to_i
+        {
+          id: a.id, name: a.name, balance: balance, installments_later: installments_later,
+          revolving_later: revolving_later, revolving_interest: revolving_interest,
+          amount: balance - installments_later - revolving_later + revolving_interest
+        }
       end
       recurring_rows = recurring_movements(user, entries, spendable, cards, today, end_date)
 
@@ -83,6 +93,9 @@ module Reports
         cards: {
           total: cards_total,
           installments_later_total: card_rows.sum { |r| r[:installments_later] },
+          # 期間の後に払うリボの元金（引かない）と、期間の中のリボの予定の利息（足す）。M51
+          revolving_later_total: card_rows.sum { |r| r[:revolving_later] },
+          revolving_interest_total: card_rows.sum { |r| r[:revolving_interest] },
           accounts: card_rows
         },
         recurring: { total: recurring_total, items: recurring_rows },
@@ -93,6 +106,19 @@ module Reports
     end
 
     private
+
+    # リボの設定のあるカードごとの、期間の終わりの日より後に払う予定の元金と、期間の中の予定の利息（M51）。
+    # 引き落とし日を過ぎて未登録の回は、期間の中（今日）に払うものとして扱う
+    #
+    # @return [Hash{Integer => Hash}] カードの ID ごとに { later_principal:, interest: }
+    def revolving_by_card(user, today, end_date)
+      user.credit_cards.includes(:liability_account).where.not(revolving_method: nil).to_h do |card|
+        rows = @revolvings.card_schedule(user: user, card: card, today: today)[:schedule]
+        inside, after = rows.partition { |row| row[:payment_date] <= end_date }
+
+        [ card.liability_account_id, { later_principal: after.sum { |row| row[:principal] }, interest: inside.sum { |row| row[:interest] } } ]
+      end
+    end
 
     # 前の給料日から昨日までの、1 日あたりの支出と、そのペースで使えるお金が無くなる日（M42）。
     # 日数が足りないか、支出が無ければ nil

@@ -103,8 +103,9 @@ RSpec.describe 'GET /available-money', type: :request do
       )
       expect(body['reserve_shortfalls']).to eq([])
       expect(body['cards']).to eq(
-        'total' => 8_000, 'installments_later_total' => 0,
-        'accounts' => [ { 'id' => tcard.id, 'name' => 'tcard', 'balance' => 8_000, 'installments_later' => 0, 'amount' => 8_000 } ]
+        'total' => 8_000, 'installments_later_total' => 0, 'revolving_later_total' => 0, 'revolving_interest_total' => 0,
+        'accounts' => [ { 'id' => tcard.id, 'name' => 'tcard', 'balance' => 8_000, 'installments_later' => 0,
+                          'revolving_later' => 0, 'revolving_interest' => 0, 'amount' => 8_000 } ]
       )
       expect(body['recurring']).to eq(
         'total' => 11_500,
@@ -247,9 +248,9 @@ RSpec.describe 'GET /available-money', type: :request do
 
     # 未払いのカードは分割の残りの 110,000 だけで、全部が期間の後なので引かない
     expect(body['cards']).to eq(
-      'total' => 0, 'installments_later_total' => 110_000,
+      'total' => 0, 'installments_later_total' => 110_000, 'revolving_later_total' => 0, 'revolving_interest_total' => 0,
       'accounts' => [ { 'id' => tcard.id, 'name' => 'tcard', 'balance' => 110_000, 'installments_later' => 110_000,
-                        'amount' => 0 } ]
+                        'revolving_later' => 0, 'revolving_interest' => 0, 'amount' => 0 } ]
     )
     # 現金 5,000 + 預金（100,000 − 8,000 − 10,500）+ Suica 2,000
     expect(body['spendable']['total']).to eq(88_500)

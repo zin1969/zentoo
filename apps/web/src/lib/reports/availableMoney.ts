@@ -34,7 +34,18 @@ export type AvailableMoney = {
   cards: {
     total: number;
     installments_later_total: number;
-    accounts: { id: number; name: string; balance: number; installments_later: number; amount: number }[];
+    // リボ払い（M51）の、期間の後に払う予定の元金（引かない）と、期間の中の予定の利息（足す）
+    revolving_later_total: number;
+    revolving_interest_total: number;
+    accounts: {
+      id: number;
+      name: string;
+      balance: number;
+      installments_later: number;
+      revolving_later: number;
+      revolving_interest: number;
+      amount: number;
+    }[];
   };
   // まだ登録していない決まった収支のうち、すぐ使えるお金を動かすもの。total は出金 − 入金
   recurring: {

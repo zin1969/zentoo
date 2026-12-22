@@ -26,13 +26,14 @@ module Revolvings
 
       {
         today: today,
-        cards: cards.map { |card| card_schedule(user, card, today) }
+        cards: cards.map { |card| card_schedule(user: user, card: card, today: today) }
       }
     end
 
-    private
-
-    def card_schedule(user, card, today)
+    # 1 枚のカードの残高と予定。通帳・残高不足の警告・使えるお金（M51）も使う
+    #
+    # @param card [CreditCard] リボの設定のあるカード
+    def card_schedule(user:, card:, today: Date.current)
       pieces = @repository.pieces(user_id: user.id, card: card)
       payments = @repository.payments(user_id: user.id, card_id: card.liability_account_id)
       rows, never_decreases = schedule(card, pieces, payments, today)
@@ -60,6 +61,8 @@ module Revolvings
         schedule: rows.map(&:to_h)
       }
     end
+
+    private
 
     # @return [Array(Array<Row>, Boolean)] 予定と、残高が減らないか
     def schedule(card, pieces, payments, today)

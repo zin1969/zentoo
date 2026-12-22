@@ -158,6 +158,19 @@ export default function AvailableMoneyCard() {
               <span className="shrink-0 tabular-nums">{formatYen(data.cards.installments_later_total)}</span>
             </li>
           )}
+          {/* リボ払い（M51）は、この期間に引き落とされる予定（元金 + 利息）だけを引く。後の元金は引かない */}
+          {data.cards.revolving_later_total > 0 && (
+            <li className="flex items-baseline justify-between gap-2 pl-3 text-xs opacity-80">
+              <span className="min-w-0 truncate">リボの残り、この期間より後の支払い（引かない）</span>
+              <span className="shrink-0 tabular-nums">{formatYen(data.cards.revolving_later_total)}</span>
+            </li>
+          )}
+          {data.cards.revolving_interest_total > 0 && (
+            <li className="flex items-baseline justify-between gap-2 pl-3 text-xs opacity-80">
+              <span className="min-w-0 truncate">うち、この期間のリボの利息（見込み）</span>
+              <span className="shrink-0 tabular-nums">{formatYen(data.cards.revolving_interest_total)}</span>
+            </li>
+          )}
           <BreakdownRow label="決まった支払い（まだ登録していない分）" amount={data.recurring.total} sign="−" />
           {recurringItems.map((item) => (
             <li
