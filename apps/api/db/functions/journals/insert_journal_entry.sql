@@ -203,10 +203,11 @@ BEGIN
   -- 7. 貸方（credits）のインサート
   -- 分割払い（M49）の回数と手数料の合計は、カード払いの貸方だけが持てる（列の制約でも確かめる）。
   -- 省略したら 1 回払い。引き落とし仕訳は credits_after_insert トリガーが回数分作る。
-  -- リボ払い（M50）の印（revolving）は、修正で作り直すときにそのまま受け渡す（リボにするのは set_journal_revolving）
+  -- リボ払い（M50）の印（revolving）は、修正で作り直すときにそのまま受け渡す（リボにするのは set_journal_revolving）。
+  -- 請求書の後払い（M52）の期日（due_date）は、買うごとに請求するサービスだけが使う（credits_before_insert トリガーが決める）
   INSERT INTO credits (
     journal_id, element_type, payment_method_type, account_id, amount, user_id,
-    installment_count, installment_fee, revolving
+    installment_count, installment_fee, revolving, due_date
   )
   SELECT
     new_journal_id,
@@ -217,7 +218,8 @@ BEGIN
     v_user_id,
     COALESCE(installment_count, 1),
     COALESCE(installment_fee, 0),
-    COALESCE(revolving, FALSE)
+    COALESCE(revolving, FALSE),
+    due_date
   FROM jsonb_to_recordset(journal_data->'credits')
     AS credits(
          element_type INT,
@@ -226,7 +228,8 @@ BEGIN
          amount INT,
          installment_count INT,
          installment_fee INT,
-         revolving BOOLEAN
+         revolving BOOLEAN,
+         due_date DATE
        );
 
   RETURN new_journal_id;

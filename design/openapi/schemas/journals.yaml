@@ -363,6 +363,12 @@ InsertJournalEntryRequest:
           revolving:
             type: [boolean, 'null']
             description: リボ払い（M50）にしたカード払い。修正で作り直すときに受け渡す（1 回払いのカード払いだけ）。リボにするのは `PUT /journals/{id}/revolving`
+          due_date:
+            type: [string, 'null']
+            format: date
+            description: |
+              請求書の後払い（M52。`payment_method_type` が 4）の、買うごとに請求するサービスの期日。省略は買った日 + 目安の日数。
+              月ごとに請求するサービスは締め日と期日から決める（送っても使わない）。買った日より前は `invalid_due_date`
           installment_fee:
             type: [integer, 'null']
             minimum: 0
@@ -502,6 +508,13 @@ Journal:
           revolving:
             type: boolean
             description: リボ払い（M50）にしたカード払い（あとからリボ・リボの開始残高）
+          due_date:
+            type: [string, 'null']
+            format: date
+            description: 請求書の後払い（M52）の払う期日。後払い以外は null
+          pay_later_paid_journal_id:
+            type: [integer, 'null']
+            description: 後払いを払った登録の仕訳の ID。まだ払っていない・後払い以外は null
     original_journal_id:
       type: [integer, 'null']
       description: この仕訳が引き落とし仕訳の場合、元のカード払い仕訳の ID
@@ -517,6 +530,9 @@ Journal:
     revolving_payment:
       type: boolean
       description: リボ払い（M50）の毎月の引き落としとして登録した仕訳か
+    pay_later_payment:
+      type: boolean
+      description: 請求書の後払い（M52）を払った登録の仕訳か
     direct_debit_journal_id:
       type: [integer, 'null']
       description: この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）

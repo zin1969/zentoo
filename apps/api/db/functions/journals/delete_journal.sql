@@ -28,6 +28,16 @@ BEGIN
     RAISE EXCEPTION 'direct debit journal cannot be deleted: %', journal_id;
   END IF;
 
+  -- 払った登録のある後払い（M52）のお買い物は、消すと払った額だけが残ってしまう。先に払った登録を消す
+  IF EXISTS (
+    SELECT 1
+      FROM credits c
+     WHERE c.journal_id = delete_journal.journal_id
+       AND c.pay_later_paid_journal_id IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'pay later already paid: %', journal_id;
+  END IF;
+
   -- 元の仕訳と、そのカード払いで自動で作られた引き落とし仕訳をまとめて消す
   v_journal_ids := ARRAY[delete_journal.journal_id::BIGINT] || ARRAY(
     SELECT ddj.direct_debit_id

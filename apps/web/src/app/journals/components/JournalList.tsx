@@ -68,6 +68,10 @@ function deleteErrorMessage(error: unknown) {
     return "引き落とし仕訳だけは削除できません。元のカード払いの仕訳を削除してください。";
   }
 
+  if (error instanceof ApiError && error.data?.error === "pay_later_already_paid") {
+    return "払った登録のある後払いのお買い物は、削除できません。先に払った登録の仕訳を削除してください。";
+  }
+
   return "仕訳の削除に失敗しました。時間をおいて再度お試しください。";
 }
 
@@ -118,6 +122,28 @@ function DirectDebitBadge({ journal }: { journal: Journal }) {
     return (
       <span className="rounded bg-purple-100 px-1.5 py-0.5 text-xs text-purple-800 dark:bg-purple-900/30 dark:text-purple-300">
         カード払い（リボ）
+      </span>
+    );
+  }
+
+  // 請求書の後払い（M52）。期日と、払ったかどうか
+  const payLater = journal.credits.find((credit) => credit.due_date !== null);
+  if (payLater) {
+    return (
+      <span className="rounded bg-teal-100 px-1.5 py-0.5 text-xs text-teal-800 dark:bg-teal-900/30 dark:text-teal-300">
+        後払い（期日 {payLater.due_date}
+        {payLater.pay_later_paid_journal_id !== null
+          ? `・払った #${payLater.pay_later_paid_journal_id}`
+          : "・まだ払っていない"}
+        ）
+      </span>
+    );
+  }
+
+  if (journal.pay_later_payment) {
+    return (
+      <span className="rounded bg-teal-100 px-1.5 py-0.5 text-xs text-teal-800 dark:bg-teal-900/30 dark:text-teal-300">
+        後払いを払った
       </span>
     );
   }

@@ -13,6 +13,8 @@ module Journals
     class InvalidInstallment < StandardError; end
     class InstallmentFeeAccountNotFound < StandardError; end
     class RevolvingNotSet < StandardError; end
+    class PayLaterSettingNotFound < StandardError; end
+    class InvalidDueDate < StandardError; end
 
     def initialize(base: ActiveRecord::Base)
       @base = base
@@ -45,6 +47,11 @@ module Journals
       # リボ払い（M50）にしたカード払いを、リボの設定の無いカードに変えた
       when /revolving not set for card|credit_revolving/
         RevolvingNotSet.new
+      # 請求書の後払い（M52）
+      when /pay_later setting not found/
+        PayLaterSettingNotFound.new
+      when /pay later due date before journal date|credit_pay_later/
+        InvalidDueDate.new
       when /unbalance debit and credit/
         UnbalancedJournal.new
       when /account not found/

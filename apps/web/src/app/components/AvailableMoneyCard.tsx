@@ -186,6 +186,26 @@ export default function AvailableMoneyCard() {
               </span>
             </li>
           ))}
+          {/* 請求書の後払い（M52）。期日がこの期間のもの（過ぎたものも）を引く */}
+          {data.pay_later.items.length > 0 && (
+            <>
+              <BreakdownRow label="後払いの請求（期日がこの期間まで）" amount={data.pay_later.total} sign="−" />
+              {data.pay_later.items.map((item, index) => (
+                <li
+                  key={`p-${index}`}
+                  className={`flex items-baseline justify-between gap-2 pl-3 text-xs ${
+                    item.status === "overdue" ? "font-medium text-red-700 dark:text-red-300" : "opacity-80"
+                  }`}
+                >
+                  <span className="min-w-0 truncate">
+                    {formatDate(item.due_date)} {item.service.name}
+                    {item.status === "overdue" && "（期日を過ぎた）"}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{formatYen(item.amount)}</span>
+                </li>
+              ))}
+            </>
+          )}
         </ul>
         <p className="mt-2 text-xs opacity-70">
           残高は {formatDate(data.end_date)} の時点（先の日付で登録してある分を含む）です。取り置き額（「口座」の画面で設定）は除いています。カードは引き落とし日に関わらず全額を引いています。決まった支払いの金額は目安です。

@@ -35,6 +35,9 @@ export type JournalCredit = {
   installment_fee: number;
   // リボ払い（M50）にしたカード払い（あとからリボ・リボの開始残高）。引き落とし仕訳は無い
   revolving: boolean;
+  // 請求書の後払い（M52）の払う期日と、払った登録の仕訳の ID（まだ払っていなければ null）。後払い以外は null
+  due_date: string | null;
+  pay_later_paid_journal_id: number | null;
 };
 
 export type Journal = {
@@ -56,6 +59,8 @@ export type Journal = {
   installment_count: number | null;
   // リボ払い（M50）の毎月の引き落としとして登録した仕訳か
   revolving_payment: boolean;
+  // 請求書の後払い（M52）を払った登録の仕訳か
+  pay_later_payment: boolean;
   // この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）
   direct_debit_journal_id: number | null;
   // この仕訳がカード払いの場合、引き落とし仕訳の ID の全部（分割払いでは何回目の順）

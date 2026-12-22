@@ -14,13 +14,14 @@ import {
   type AssetAccount
 } from "@/lib/masters/assetAccounts";
 import { getRevenueAccounts, type RevenueAccount } from "@/lib/masters/revenueAccounts";
-import { getLiabilityAccounts } from "@/lib/masters/liabilityAccounts";
+import { getLiabilityAccounts, PAYMENT_METHOD_PAY_LATER, type LiabilityAccount } from "@/lib/masters/liabilityAccounts";
 import { ApiError, type ApiErrorBody } from "@/lib/api/apiFetch";
 import type { Journal } from "@/lib/journals/journals";
 import { createTag, getTags, type Tag } from "@/lib/masters/tags";
 import { defaultTax } from "@/lib/journals/consumptionTax";
 import { computeReceipt, type DiscountUnit } from "@/lib/journals/receiptDiscounts";
 import { localToday } from "@/lib/dates/localToday";
+import { addDays } from "@/lib/dates/addDays";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -80,6 +81,8 @@ type CreditLine = {
   installmentFee: string;
   // リボ払い（M50）にしたカード払い。修正で作り直すときに受け渡す（カードを変えたら外す。リボにするのは仕訳の一覧から）
   revolving: boolean;
+  // 請求書の後払い（M52）の、買うごとに請求するサービスの期日。"" は買った日 + 目安の日数
+  dueDate: string;
 };
 
 type PaymentAccount = {
@@ -88,6 +91,8 @@ type PaymentAccount = {
   element_type: number;
   payment_method_type: number;
   category: "asset" | "liability";
+  // 請求書の後払い（M52）の請求の仕方。後払い以外は null か無し
+  pay_later?: LiabilityAccount["pay_later"];
 };
 
 const CASH_PAYMENT_METHOD_TYPE = 1;
@@ -140,11 +145,28 @@ function emptyEarnedPointLine(): EarnedPointLine {
 }
 
 function emptyCreditLine(): CreditLine {
-  return { key: nextKey(), paymentKey: "", amount: "", installmentCount: "1", installmentFee: "", revolving: false };
+  return {
+    key: nextKey(),
+    paymentKey: "",
+    amount: "",
+    installmentCount: "1",
+    installmentFee: "",
+    revolving: false,
+    dueDate: ""
+  };
 }
 
 function isCardAccount(account: PaymentAccount | undefined) {
   return account?.category === "liability" && account.payment_method_type === CREDIT_CARD_PAYMENT_METHOD_TYPE;
+}
+
+function isPayLaterAccount(account: PaymentAccount | undefined) {
+  return account?.category === "liability" && account.payment_method_type === PAYMENT_METHOD_PAY_LATER;
+}
+
+// 買うごとに請求する後払い（M52）。期日をお買い物ごとに入れる
+function isPerPurchasePayLater(account: PaymentAccount | undefined) {
+  return isPayLaterAccount(account) && account?.pay_later?.billing_type === "per_purchase";
 }
 
 // 手数料は空なら 0。0 以上の整数だけ
@@ -343,8 +365,49 @@ function creditLinesFrom(journal: Journal, copy: boolean): CreditLine[] {
     amount: String(credit.amount),
     installmentCount: String(credit.installment_count ?? 1),
     installmentFee: (credit.installment_count ?? 1) > 1 ? String(credit.installment_fee ?? 0) : "",
-    revolving: !copy && credit.revolving
+    revolving: !copy && credit.revolving,
+    // 写して登録するときは、期日を目安に戻す
+    dueDate: copy ? "" : (credit.due_date ?? "")
   }));
+}
+
+type PayLaterDueDateProps = {
+  account: PaymentAccount | undefined;
+  journalDate: string;
+  dueDate: string;
+  inputClass: string;
+  onChange: (dueDate: string) => void;
+};
+
+// 請求書の後払い（M52）の期日。買うごとに請求するサービスは請求書の期日を入れる（空なら買った日 + 目安の日数）。
+// 月ごとにまとめて請求するサービスは、締め日・期日から決まる
+function PayLaterDueDate({ account, journalDate, dueDate, inputClass, onChange }: PayLaterDueDateProps) {
+  if (!isPayLaterAccount(account)) return null;
+
+  if (!isPerPurchasePayLater(account)) {
+    return (
+      <p className="text-xs text-black/55 dark:text-white/55">
+        後払い（払う期日は、サービスの締め日・期日から決まります。「後払いの請求」で確かめられます）
+      </p>
+    );
+  }
+
+  const defaultDueDate = addDays(journalDate, account?.pay_later?.due_days ?? 0);
+
+  return (
+    <label className="flex items-center gap-2 text-xs text-black/65 dark:text-white/65">
+      <span className="shrink-0">払う期日</span>
+      <input
+        type="date"
+        aria-label="後払いの払う期日"
+        value={dueDate}
+        min={journalDate || undefined}
+        onChange={(e) => onChange(e.target.value)}
+        className={`${inputClass} w-40`}
+      />
+      <span className="min-w-0">{dueDate ? "" : defaultDueDate ? `空なら ${defaultDueDate}（目安）` : "空なら目安の日数"}</span>
+    </label>
+  );
 }
 
 // 認証切れ（BFF がトークン Cookie を破棄済み）の場合は、ログイン画面へ誘導する。
@@ -398,6 +461,18 @@ function extractErrorMessage(error: unknown, isEdit: boolean): string {
 
     if (data?.error === "installment_fee_account_not_found") {
       return "分割払いの手数料を入れる費用科目「手数料」が見つかりません。「設定」の「科目」で、名前が「手数料」の費用科目を作ってください。";
+    }
+
+    if (data?.error === "pay_later_already_paid") {
+      return "払った登録のある後払いのお買い物は、直せません。先に「後払いの請求」で払った登録の仕訳を消してください。";
+    }
+
+    if (data?.error === "invalid_due_date") {
+      return "後払いの期日は、買った日以降の日付にしてください。";
+    }
+
+    if (data?.error === "pay_later_setting_not_found") {
+      return "後払いのサービスの請求の仕方が見つかりません。「設定」の「カード」で、後払いのサービスを確かめてください。";
     }
 
     if (data?.error === "revolving_not_set") {
@@ -780,7 +855,9 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
               // 分割払い（M49）。カード払いで 2 回以上のときだけ送る
               ...(count > 1 ? { installment_count: count, installment_fee: Number(line.installmentFee.trim() || 0) } : {}),
               // リボ払い（M50）にしたカード払いは、リボのまま作り直す
-              ...(line.revolving ? { revolving: true } : {})
+              ...(line.revolving ? { revolving: true } : {}),
+              // 買うごとに請求する後払い（M52）の期日。空なら API が買った日 + 目安の日数にする
+              ...(isPerPurchasePayLater(account) && line.dueDate ? { due_date: line.dueDate } : {})
             };
           }),
           ...(earnedPointLines.length > 0
@@ -1432,7 +1509,9 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
               <div className="flex items-center gap-2">
                 <select
                   value={line.paymentKey}
-                  onChange={(e) => updateCreditLine(line.key, { paymentKey: e.target.value, revolving: false })}
+                  onChange={(e) =>
+                    updateCreditLine(line.key, { paymentKey: e.target.value, revolving: false, dueDate: "" })
+                  }
                   required
                   className={`${lineInputClass} min-w-0 flex-1`}
                 >
@@ -1502,6 +1581,13 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                   onChange={(patch) => updateCreditLine(line.key, patch)}
                 />
               )}
+              <PayLaterDueDate
+                account={paymentAccounts.find((a) => paymentKey(a) === line.paymentKey)}
+                journalDate={date}
+                dueDate={line.dueDate}
+                inputClass={lineInputClass}
+                onChange={(dueDate) => updateCreditLine(line.key, { dueDate })}
+              />
             </div>
           ))}
         </div>

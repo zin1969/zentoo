@@ -14,16 +14,37 @@ class CreditEntryForm
   attribute :installment_fee
   # リボ払い（M50）にしたカード払い。修正で作り直すときに受け渡す（リボにするのは PUT /journals/:id/revolving）
   attribute :revolving
+  # 請求書の後払い（M52）の、買うごとに請求するサービスの期日（YYYY-MM-DD）。省略したら買った日 + 目安の日数。
+  # 月ごとに請求するサービスは、締め日と期日から決める（送っても使わない）
+  attribute :due_date
 
   MAX_INSTALLMENT_COUNT = 60
   PAYMENT_METHOD_CREDIT_CARD = 3
+  PAYMENT_METHOD_PAY_LATER = 4
 
   validates :element_type, :account_id, :amount, presence: true
   validate :validate_types
   validate :validate_installment
   validate :validate_revolving
+  validate :validate_due_date
 
   private
+
+  def validate_due_date
+    return if due_date.nil?
+
+    pay_later = element_type.is_a?(ElementType) && element_type.to_i == ElementType::LIABILITIES &&
+                payment_method_type == PAYMENT_METHOD_PAY_LATER
+    unless pay_later
+      errors.add(:due_date, "is only for pay later credits")
+      return
+    end
+
+    valid = due_date.is_a?(String) && due_date.match?(/\A\d{4}-\d{2}-\d{2}\z/) && Date.iso8601(due_date)
+    errors.add(:due_date, "must be a date (YYYY-MM-DD)") unless valid
+  rescue Date::Error
+    errors.add(:due_date, "must be a date (YYYY-MM-DD)")
+  end
 
   def validate_revolving
     return if revolving.nil? || revolving == false

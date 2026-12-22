@@ -43,6 +43,10 @@ module Journals
 
     rescue Journals::DirectDebitJournalNotDeletableError
       render json: { error: "direct_debit_journal_not_deletable" }, status: :unprocessable_content
+
+    rescue Journals::PayLaterAlreadyPaidError
+      # 払った登録のある後払い（M52）のお買い物。先に払った登録の仕訳を消す
+      render json: { error: "pay_later_already_paid" }, status: :unprocessable_content
     end
   end
 end

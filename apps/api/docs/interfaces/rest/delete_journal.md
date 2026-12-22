@@ -58,6 +58,14 @@ DELETE /journals/{id}
 }
 ```
 
+払った登録のある後払い（M52）のお買い物を指定した。先に払った登録の仕訳を消す（請求はまだ払っていないものに戻る）。
+
+```json
+{
+  "error": "pay_later_already_paid"
+}
+```
+
 ### Authorization Error (401 Unauthorized)
 
 ```json

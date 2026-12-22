@@ -4,6 +4,7 @@ module Journals
   class DeleteJournal
     class JournalNotFound < StandardError; end
     class DirectDebitJournalNotDeletable < StandardError; end
+    class PayLaterAlreadyPaid < StandardError; end
 
     def initialize(base: ActiveRecord::Base)
       @base = base
@@ -30,6 +31,9 @@ module Journals
         JournalNotFound.new
       when /direct debit journal cannot be deleted/
         DirectDebitJournalNotDeletable.new
+      # 払った登録のある後払い（M52）のお買い物
+      when /pay later already paid/
+        PayLaterAlreadyPaid.new
       else
         error
       end

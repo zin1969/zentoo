@@ -104,6 +104,14 @@ module Journals
         error: "revolving_not_set",
         next_token: next_token
       }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::PayLaterSettingNotFound
+      # 請求書の後払い（M52）のサービスに、請求の仕方の設定が無い
+      render json: { error: "pay_later_setting_not_found", next_token: next_token }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::InvalidDueDate
+      # 後払いの期日が、買った日より前（または後払いではない支払い方法に期日）
+      render json: { error: "invalid_due_date", next_token: next_token }, status: :unprocessable_content
     end
 
     # お買い物の仕訳を修正する。本文は登録と同じ。仕訳は作り直されるので、新しい journal_id を返す
@@ -173,6 +181,16 @@ module Journals
 
     rescue Journals::InsertJournalEntry::RevolvingNotSet
       render json: { error: "revolving_not_set", next_token: next_token }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::PayLaterSettingNotFound
+      render json: { error: "pay_later_setting_not_found", next_token: next_token }, status: :unprocessable_content
+
+    rescue Journals::InsertJournalEntry::InvalidDueDate
+      render json: { error: "invalid_due_date", next_token: next_token }, status: :unprocessable_content
+
+    rescue Journals::PayLaterAlreadyPaidError
+      # 払った登録のある後払い（M52）のお買い物は直せない
+      render json: { error: "pay_later_already_paid", next_token: next_token }, status: :unprocessable_content
     end
   end
 end

@@ -54,6 +54,14 @@ paths:
     $ref: './paths/accounts.yaml#/credit-cards'
   /credit-cards/{id}:
     $ref: './paths/accounts.yaml#/credit-card'
+  /pay-later-services:
+    $ref: './paths/pay_laters.yaml#/pay-later-services'
+  /pay-later-services/{id}:
+    $ref: './paths/pay_laters.yaml#/pay-later-service'
+  /pay-later-bills:
+    $ref: './paths/pay_laters.yaml#/pay-later-bills'
+  /pay-later-payments:
+    $ref: './paths/pay_laters.yaml#/pay-later-payments'
   /journals:
     $ref: './paths/journals.yaml#/journals'
   /journals/{id}:
@@ -168,6 +176,14 @@ components:
       $ref: './schemas/accounts.yaml#/CreditCard'
     CreditCardRequest:
       $ref: './schemas/accounts.yaml#/CreditCardRequest'
+    PayLaterService:
+      $ref: './schemas/pay_laters.yaml#/PayLaterService'
+    PayLaterServiceRequest:
+      $ref: './schemas/pay_laters.yaml#/PayLaterServiceRequest'
+    PayLaterBills:
+      $ref: './schemas/pay_laters.yaml#/PayLaterBills'
+    PayLaterPaymentRequest:
+      $ref: './schemas/pay_laters.yaml#/PayLaterPaymentRequest'
     ExpenseAccountRequest:
       $ref: './schemas/accounts.yaml#/ExpenseAccountRequest'
     AccountSavedResponse:

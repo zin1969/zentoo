@@ -4,6 +4,7 @@ module Reports
   # 次の給料日まで、本当に使えるお金（M41）。
   # 使えるお金 = すぐ使えるお金（現金・預金・電子マネー）− 未払いのカード − 期間の終わりまでの決まった支払い。
   # 未払いのカードからは、期間の後に引き落とされる分割の元金（M49）とリボの元金（M51）を除き、期間の中のリボの利息を足す。
+  # 請求書の後払い（M52）の、期間の終わりまでに期日が来る未払いの請求も引く。
   # すぐ使えるお金は、口座ごとに「残高 − 取り置き額（M47）」。残高が取り置き額を下回ったら、マイナスのまま引く。
   # 期間は今日から次の給料日の前日まで（給料日が分からなければ月末まで）。
   # 前の給料日から昨日までの使うペースと、そのペースで使えるお金が無くなる日も返す（M42）
@@ -19,13 +20,15 @@ module Reports
 
     def initialize(
       balances: AccountBalances.new, occurrences: PendingRecurringOccurrences.new, spending: SpendingPace.new,
-      installments: CardInstallments.new, revolvings: Revolvings::ScheduleService.new
+      installments: CardInstallments.new, revolvings: Revolvings::ScheduleService.new,
+      pay_later_bills: PayLaters::BillsService.new
     )
       @balances = balances
       @occurrences = occurrences
       @spending = spending
       @installments = installments
       @revolvings = revolvings
+      @pay_later_bills = pay_later_bills
     end
 
     def call(user:, today: Date.current)
@@ -69,7 +72,12 @@ module Reports
       spendable_total = spendable_rows.sum { |r| r[:available] }
       cards_total = card_rows.sum { |r| r[:amount] }
       recurring_total = recurring_rows.sum { |r| r[:withdrawal] - r[:deposit] }
-      available = spendable_total - cards_total - recurring_total
+      # 請求書の後払い（M52）: 期間の終わりまでに期日が来る、まだ払っていない請求（過ぎたものを含む）
+      pay_later_rows = @pay_later_bills.unpaid_bills(user, today).select { |bill| bill[:due_date] <= end_date }.map do |bill|
+        { service: bill[:service], due_date: bill[:due_date], amount: bill[:amount], status: bill[:status] }
+      end
+      pay_later_total = pay_later_rows.sum { |r| r[:amount] }
+      available = spendable_total - cards_total - recurring_total - pay_later_total
 
       {
         today: today,
@@ -99,6 +107,7 @@ module Reports
           accounts: card_rows
         },
         recurring: { total: recurring_total, items: recurring_rows },
+        pay_later: { total: pay_later_total, items: pay_later_rows },
         # 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46）
         today_spent: @spending.expenses_total(user_id: user.id, from: today, to: today),
         pace: pace(user, entries, spendable, today, end_date, available)

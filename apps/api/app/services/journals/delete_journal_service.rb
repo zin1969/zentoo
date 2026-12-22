@@ -14,6 +14,8 @@ module Journals
       raise JournalNotFoundError
     rescue DeleteJournal::DirectDebitJournalNotDeletable
       raise DirectDebitJournalNotDeletableError
+    rescue DeleteJournal::PayLaterAlreadyPaid
+      raise PayLaterAlreadyPaidError
     end
   end
 end

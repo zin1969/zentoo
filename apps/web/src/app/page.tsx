@@ -2,6 +2,7 @@ import Link from "next/link";
 import AppShell from "./components/AppShell";
 import AvailableMoneyCard from "./components/AvailableMoneyCard";
 import BalanceShortfallWarning from "./components/BalanceShortfallWarning";
+import PayLaterReminder from "./components/PayLaterReminder";
 import { MENU_SECTIONS } from "./components/menu";
 
 export default function Home() {
@@ -9,6 +10,8 @@ export default function Home() {
     <AppShell headerLeft={<h1 className="text-xl font-semibold text-foreground">Zentoo</h1>}>
       {/* 引き落としで預金口座の残高が足りなくなるときだけ出る（M38） */}
       <BalanceShortfallWarning />
+      {/* 請求書で払う後払いの、期日が過ぎた（赤）・7 日以内の（黄）請求（M52） */}
+      <PayLaterReminder />
       {/* 次の給料日まで、本当に使えるお金（M41） */}
       <AvailableMoneyCard />
       <nav className="flex flex-col gap-6">

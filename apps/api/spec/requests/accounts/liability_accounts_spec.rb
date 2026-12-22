@@ -23,6 +23,18 @@ RSpec.describe 'GET /liability-accounts', type: :request do
     jal = body.find { |a| a['name'] == 'JAL' }
     expect(jal['element_type']).to eq(2)
     expect(jal['payment_method_type']).to eq(3)
+    expect(jal['pay_later']).to be_nil
+  end
+
+  # 請求書の後払い（M52）のサービスは、支払い方法の種類が 4 で、請求の仕方を返す
+  it 'returns the billing type of a pay later service' do
+    paidy = create(:liability_account, user: user, liability_type: :pay_later, name: 'Paidy')
+    create(:pay_later_setting, user: user, liability_account: paidy, billing_type: :per_purchase, due_days: 14)
+
+    get '/liability-accounts', headers: headers
+
+    service = JSON.parse(response.body).find { |a| a['name'] == 'Paidy' }
+    expect(service).to include('payment_method_type' => 4, 'pay_later' => { 'billing_type' => 'per_purchase', 'due_days' => 14 })
   end
 
   it 'returns only the accounts of the authenticated user' do

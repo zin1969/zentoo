@@ -24,6 +24,7 @@ export const MENU_SECTIONS: MenuSection[] = [
       { href: "/account-balances", title: "残高", description: "口座・現金・カードの残高を確認する" },
       { href: "/bank-account-ledgers", title: "通帳", description: "預金口座の出入金と、これからの引き落とし予定を確認する" },
       { href: "/card-usages", title: "カードの週ごとの使用額", description: "週ごとに、カードで払った額を引き落とし口座ごと・カードごとに確認する。分割払い・リボ払いの残りも見る" },
+      { href: "/pay-later-bills", title: "後払いの請求", description: "請求書で払う後払い（Paidy・NP 後払いなど）の、払う期日と額を確かめて、払ったら登録する" },
       { href: "/monthly-expenses", title: "月次の収支", description: "月ごとの収入・支出を科目別に、収支と一緒に確認する" },
       { href: "/budgets", title: "予算", description: "科目・タグごとの週・月・年の予算と、使った額・残りを確認する（設定もここから）" },
       { href: "/tag-reports", title: "タグの集計", description: "タグ（目的）ごとの支出を、1 年分の月ごとに確認する" },
@@ -35,7 +36,7 @@ export const MENU_SECTIONS: MenuSection[] = [
     title: "設定",
     items: [
       { href: "/accounts/assets", title: "口座", description: "現金・預金・電子マネー・ポイント・証券・投資・立替金の口座を追加・変更する。種別ごとの残高も見られる" },
-      { href: "/accounts/cards", title: "カード", description: "クレジットカードと、締日・支払日・引き落とし口座を追加・変更する" },
+      { href: "/accounts/cards", title: "カード", description: "クレジットカードと、締日・支払日・引き落とし口座を追加・変更する。請求書で払う後払いのサービスもここで" },
       { href: "/accounts/categories", title: "科目", description: "費用科目（食費など）と収益科目（給料など）を追加・変更する" },
       { href: "/accounts/tags", title: "タグ", description: "明細に付けたタグ（目的）の名前を整理する" },
       { href: "/asset-opening-journals", title: "開始資産登録", description: "口座・現金の開始残高と、今持っている株（株数と平均取得単価）を登録する" },

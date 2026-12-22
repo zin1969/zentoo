@@ -103,6 +103,11 @@ POST /journal-entries
 
 カード払いの貸方の `revolving: true` は、リボ払い（M50）にしたカード払い。修正で作り直すときに受け渡すためのもので、引き落とし仕訳は作らない（1 回払いのカード払いだけ。リボにするのは [リボ払い API](revolvings.md)）。カードにリボの設定が無いと `revolving_not_set`（422）。
 
+請求書で払う後払い（M52）の貸方（`element_type` 2、`payment_method_type` 4）は、`due_date`（YYYY-MM-DD）で払う期日を渡せる（[後払い API](pay_laters.md)）。
+- 買うごとに請求するサービス: 渡した期日。省略したら買った日 + 目安の日数
+- 月ごとにまとめて請求するサービス: 締め日と期日から決める（渡しても使わない）
+- 買った日より前の期日・後払い以外の貸方の期日は `invalid_due_date`（422）、サービスに請求の仕方の設定が無いと `pay_later_setting_not_found`（422）
+
 ## Response
 
 ### Success (201 Created)

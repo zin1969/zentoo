@@ -25,6 +25,8 @@ Rails.application.routes.draw do
   get "/card-usages", to: "reports/card_usages#index"
   get "/card-installments", to: "reports/card_installments#index"
   get "/card-revolvings", to: "revolvings/schedules#index"
+  get "/pay-later-bills", to: "pay_laters/bills#index"
+  post "/pay-later-payments", to: "pay_laters/payments#create"
   post "/revolving-payments", to: "revolvings/payments#create"
   post "/revolving-opening-journals", to: "revolvings/opening_journals#create"
   put "/journals/:id/revolving", to: "revolvings/journal_revolvings#update", constraints: { id: /\d+/ }
@@ -84,4 +86,8 @@ Rails.application.routes.draw do
   post "/credit-cards", to: "accounts/credit_cards#create"
   put "/credit-cards/:id", to: "accounts/credit_cards#update", constraints: { id: /\d+/ }
   delete "/credit-cards/:id", to: "accounts/credit_cards#destroy", constraints: { id: /\d+/ }
+  get "/pay-later-services", to: "accounts/pay_later_services#index"
+  post "/pay-later-services", to: "accounts/pay_later_services#create"
+  put "/pay-later-services/:id", to: "accounts/pay_later_services#update", constraints: { id: /\d+/ }
+  delete "/pay-later-services/:id", to: "accounts/pay_later_services#destroy", constraints: { id: /\d+/ }
 end

@@ -152,7 +152,7 @@ journal:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '422':
-        description: 引き落とし仕訳は単独で削除できない（`direct_debit_journal_not_deletable`）
+        description: 引き落とし仕訳は単独で削除できない（`direct_debit_journal_not_deletable`）、払った登録のある後払い（M52）のお買い物（`pay_later_already_paid`。先に払った登録の仕訳を消す）
         content:
           application/json:
             schema:
@@ -256,7 +256,7 @@ journal-entries:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '422':
-        description: バリデーションエラー（errors）、貸借不一致（error が unbalanced_journal）、カード払いなのに引き落とし設定が無い（error が credit_card_setting_not_found）、費用以外の明細にタグがある（error が tags_only_for_expense_debits）、費用以外の明細に税率がある（error が tax_only_for_expense_debits）、費用以外の明細・費用の無い仕訳に値引きがある（error が discounts_only_for_expense_debits）、もらったポイントと収益の額が違う（error が earned_points_mismatch）、分割払いの回数・手数料が不正（error が invalid_installment）、または費用「手数料」が無い（error が installment_fee_account_not_found）
+        description: バリデーションエラー（errors）、貸借不一致（error が unbalanced_journal）、カード払いなのに引き落とし設定が無い（error が credit_card_setting_not_found）、費用以外の明細にタグがある（error が tags_only_for_expense_debits）、費用以外の明細に税率がある（error が tax_only_for_expense_debits）、費用以外の明細・費用の無い仕訳に値引きがある（error が discounts_only_for_expense_debits）、もらったポイントと収益の額が違う（error が earned_points_mismatch）、分割払いの回数・手数料が不正（error が invalid_installment）、または費用「手数料」が無い（error が installment_fee_account_not_found）、後払い（M52）のサービスに請求の仕方の設定が無い（error が pay_later_setting_not_found）、後払いの期日が買った日より前・後払い以外に期日がある（error が invalid_due_date）
         content:
           application/json:
             schema:
@@ -316,7 +316,8 @@ journal-entry:
           お買い物の仕訳ではない（`journal_not_editable`）、借方に費用・本人の立替金・本人のポイントの口座以外がある、または費用と立替金の明細が無い（`expense_debits_required`）、
           貸借不一致（`unbalanced_journal`）、カードの引き落とし設定が無い（`credit_card_setting_not_found`）、費用以外の明細にタグがある（`tags_only_for_expense_debits`）、費用以外の明細に税率がある（`tax_only_for_expense_debits`）、費用以外の明細・費用の無い仕訳に値引きがある（`discounts_only_for_expense_debits`）、
           もらったポイントと収益の額が違う（`earned_points_mismatch`）、分割払いの回数・手数料が不正（`invalid_installment`）、
-          費用「手数料」が無い（`installment_fee_account_not_found`）
+          費用「手数料」が無い（`installment_fee_account_not_found`）、後払い（M52）の設定が無い（`pay_later_setting_not_found`）、期日が不正（`invalid_due_date`）、
+          払った登録のある後払いのお買い物（`pay_later_already_paid`）
         content:
           application/json:
             schema:

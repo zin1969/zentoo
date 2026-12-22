@@ -1,8 +1,9 @@
 import Link from "next/link";
 import AppShell from "../../components/AppShell";
 import CreditCardsSection from "../components/CreditCardsSection";
+import PayLaterServicesSection from "../components/PayLaterServicesSection";
 
-// カードの管理（M45）。引き落とし口座は、先に「口座」で作っておく
+// カードの管理（M45）と、請求書で払う後払いのサービス（M52）。引き落とし口座は、先に「口座」で作っておく
 export default function Page() {
   return (
     <AppShell>
@@ -19,6 +20,7 @@ export default function Page() {
         </Link>{" "}
         で入れます。
       </p>
+      <PayLaterServicesSection />
     </AppShell>
   );
 }

@@ -1,0 +1,196 @@
+# 請求書で払う後払い（M52）
+
+PayLaterService:
+  type: object
+  required: [id, name, billing_type, cutoff_day, due_day, due_days, in_use]
+  properties:
+    id:
+      type: integer
+      description: 負債科目（後払い）の ID。支払い方法の `account_id` と同じ
+    name:
+      type: string
+      examples:
+        - Paidy
+    billing_type:
+      type: [string, 'null']
+      enum: [monthly, per_purchase, null]
+      description: monthly は月ごとにまとめて請求（締め日・期日）、per_purchase は買うごとに請求（期日までの日数の目安）
+    cutoff_day:
+      type: [integer, 'null']
+      description: 締め日（1〜31。月に無い日は月末）。monthly だけ
+    due_day:
+      type: [integer, 'null']
+      description: 締めた月の翌月の、払う期日（1〜31。月に無い日は月末）。monthly だけ
+    due_days:
+      type: [integer, 'null']
+      description: 買った日から期日までの日数の目安（0〜365）。per_purchase だけ
+    in_use:
+      type: boolean
+      description: 仕訳で使われている（削除できない）
+
+PayLaterServiceRequest:
+  type: object
+  required: [name, billing_type]
+  properties:
+    name:
+      type: string
+      maxLength: 50
+    billing_type:
+      type: string
+      enum: [monthly, per_purchase]
+    cutoff_day:
+      type: integer
+      minimum: 1
+      maximum: 31
+      description: monthly で必須
+    due_day:
+      type: integer
+      minimum: 1
+      maximum: 31
+      description: monthly で必須
+    due_days:
+      type: integer
+      minimum: 0
+      maximum: 365
+      description: per_purchase で必須
+
+PayLaterItem:
+  type: object
+  required: [journal_id, journal_date, store_name, amount]
+  properties:
+    journal_id:
+      type: integer
+      description: お買い物の仕訳の ID
+    journal_date:
+      type: string
+      format: date
+    store_name:
+      type: [string, 'null']
+    amount:
+      type: integer
+      description: このお買い物の、後払いで払う額
+
+PayLaterServiceRef:
+  type: object
+  required: [id, name]
+  properties:
+    id:
+      type: integer
+    name:
+      type: string
+
+PayLaterBill:
+  type: object
+  required: [service, billing_type, due_date, amount, status, credit_ids, items]
+  properties:
+    service:
+      $ref: '#/PayLaterServiceRef'
+    billing_type:
+      type: [string, 'null']
+      enum: [monthly, per_purchase, null]
+    due_date:
+      type: string
+      format: date
+      description: 払う期日
+    amount:
+      type: integer
+      description: 請求の額（手数料を含まない）
+    status:
+      type: string
+      enum: [overdue, soon, later]
+      description: overdue は期日を過ぎた、soon は期日まで 7 日以内、later はそれより先
+    credit_ids:
+      type: array
+      items:
+        type: integer
+      description: 払う登録（`POST /pay-later-payments`）に渡す、この請求の後払いの貸方の ID
+    items:
+      type: array
+      items:
+        $ref: '#/PayLaterItem'
+
+PaidPayLaterBill:
+  type: object
+  required: [journal_id, payment_date, service, due_date, amount, fee, late_fee, asset_account_name, items]
+  properties:
+    journal_id:
+      type: integer
+      description: 払った登録の仕訳の ID（消すと請求はまだ払っていないものに戻る）
+    payment_date:
+      type: string
+      format: date
+    service:
+      oneOf:
+        - $ref: '#/PayLaterServiceRef'
+        - type: 'null'
+    due_date:
+      type: [string, 'null']
+      format: date
+    amount:
+      type: integer
+    fee:
+      type: integer
+      description: コンビニ払いなどの手数料
+    late_fee:
+      type: integer
+      description: 延滞金
+    asset_account_name:
+      type: [string, 'null']
+      description: 払った口座
+    items:
+      type: array
+      items:
+        $ref: '#/PayLaterItem'
+
+PayLaterBills:
+  type: object
+  required: [today, unpaid_total, soon_total, bills, paid]
+  properties:
+    today:
+      type: string
+      format: date
+      description: 今日（日本時間）
+    unpaid_total:
+      type: integer
+      description: まだ払っていない請求の合計
+    soon_total:
+      type: integer
+      description: 期日まで 7 日以内と、期日を過ぎた請求の合計
+    bills:
+      type: array
+      description: まだ払っていない請求。期日の早い順
+      items:
+        $ref: '#/PayLaterBill'
+    paid:
+      type: array
+      description: 払った請求。払った日の新しいものから 20 件
+      items:
+        $ref: '#/PaidPayLaterBill'
+
+PayLaterPaymentRequest:
+  type: object
+  required: [credit_ids, payment_date, asset_account_id]
+  properties:
+    credit_ids:
+      type: array
+      minItems: 1
+      maxItems: 500
+      items:
+        type: integer
+        minimum: 1
+      description: 払う請求の `credit_ids`（1 つのサービスの、まだ払っていないものだけ）
+    payment_date:
+      type: string
+      format: date
+    asset_account_id:
+      type: integer
+      minimum: 1
+      description: 払った口座（本人の現金・預金・電子マネー）
+    fee:
+      type: integer
+      minimum: 0
+      description: 手数料。省略は 0
+    late_fee:
+      type: integer
+      minimum: 0
+      description: 延滞金。省略は 0

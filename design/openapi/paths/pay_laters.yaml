@@ -1,0 +1,215 @@
+# 請求書で払う後払い（M52）
+
+pay-later-services:
+  get:
+    tags: [accounts]
+    summary: 後払いのサービスの一覧
+    description: |
+      認証済みユーザーの、請求書で払う後払いのサービス（負債科目のうち後払い）と、その請求の仕方を返す。
+      新しいトークンはレスポンスヘッダ `X-Next-Token` で返す（本文に `next_token` は含めない）。
+    operationId: listPayLaterServices
+    security:
+      - bearerAuth: []
+    responses:
+      '200':
+        description: 後払いのサービスの配列
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '../schemas/pay_laters.yaml#/PayLaterService'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+  post:
+    tags: [accounts]
+    summary: 後払いのサービスの追加
+    description: |
+      後払いのサービス（負債科目。支払い方法の種類は 4）と、その請求の仕方を一緒に登録する。
+      401 以外では、本文に新しい `next_token` を返す。
+    operationId: createPayLaterService
+    security:
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/pay_laters.yaml#/PayLaterServiceRequest'
+    responses:
+      '201':
+        description: 追加した（`id` は負債科目の ID）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/accounts.yaml#/AccountSavedResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: バリデーションエラー（`errors`）、名前の重複（`duplicate_account_name`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
+pay-later-service:
+  put:
+    tags: [accounts]
+    summary: 後払いのサービスの変更
+    description: |
+      名前と請求の仕方を変える。使われているサービスも変えられる。登録済みのお買い物の期日は変えない（これから登録する分から使う）。
+      401 以外では、本文に新しい `next_token` を返す。
+    operationId: updatePayLaterService
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 負債科目（後払い）の ID
+        schema:
+          type: integer
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/pay_laters.yaml#/PayLaterServiceRequest'
+    responses:
+      '200':
+        description: 変更した
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/accounts.yaml#/AccountSavedResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '404':
+        description: サービスが無い・他ユーザーのサービス（`pay_later_service_not_found`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: バリデーションエラー（`errors`）、名前の重複（`duplicate_account_name`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+  delete:
+    tags: [accounts]
+    summary: 後払いのサービスの削除
+    description: |
+      仕訳で使われていないサービスを消す。本文は返さず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: deletePayLaterService
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    responses:
+      '204':
+        description: 削除した
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '404':
+        description: サービスが無い・他ユーザーのサービス（`pay_later_service_not_found`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: 仕訳で使われている（`pay_later_service_in_use`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
+pay-later-bills:
+  get:
+    tags: [reports]
+    summary: 後払いの請求
+    description: |
+      まだ払っていない後払いの請求（期日の早い順）と、最近払った請求を返す。
+      月ごとにまとめて請求するサービスは、同じ期日のお買い物を 1 つの請求にまとめる。買うごとに請求するサービスは、お買い物 1 つが 1 つの請求。
+      参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: getPayLaterBills
+    security:
+      - bearerAuth: []
+    responses:
+      '200':
+        description: 後払いの請求
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/pay_laters.yaml#/PayLaterBills'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
+pay-later-payments:
+  post:
+    tags: [journals]
+    summary: 後払いの請求を払った登録
+    description: |
+      1 つの請求を、まとめて払った仕訳を登録する（分けて払う登録はしない）。
+      借方 後払い（請求の額。品目名「後払い」）と費用「手数料」（品目名「後払いの手数料」「後払いの延滞金」）/ 貸方 払った口座。
+      費用「手数料」は本人が使える科目から名前で探す（手数料か延滞金があって、無いと `fee_account_not_found`）。
+      払った請求のお買い物は直せず、消せない（`pay_later_already_paid`）。払った登録の仕訳を消すと、請求はまだ払っていないものに戻る。
+    operationId: createPayLaterPayment
+    security:
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/pay_laters.yaml#/PayLaterPaymentRequest'
+    responses:
+      '201':
+        description: 登録した（`journal_id`、`next_token`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/journals.yaml#/JournalCreatedResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '404':
+        description: |
+          `pay_later_bill_not_found`（無い・他ユーザーの・払った・2 つのサービスのものが混じっている）、`asset_account_not_found`（本人の現金・預金・電子マネーではない）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: バリデーションエラー（`errors`）、`fee_account_not_found`
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'

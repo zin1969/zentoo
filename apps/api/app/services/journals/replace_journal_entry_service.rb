@@ -19,6 +19,8 @@ module Journals
       raise JournalNotEditableError
     rescue ReplaceJournalEntry::ExpenseDebitsRequired
       raise ExpenseDebitsRequiredError
+    rescue ReplaceJournalEntry::PayLaterAlreadyPaid
+      raise PayLaterAlreadyPaidError
     end
   end
 end

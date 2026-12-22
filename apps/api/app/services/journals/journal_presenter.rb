@@ -58,7 +58,10 @@ module Journals
             installment_count: credit.installment_count,
             installment_fee: credit.installment_fee,
             # リボ払い（M50）にしたカード払い（あとからリボ・リボの開始残高）
-            revolving: credit.revolving
+            revolving: credit.revolving,
+            # 請求書の後払い（M52）の払う期日と、払った登録の仕訳の ID（まだ払っていなければ null）。後払い以外は null
+            due_date: credit.due_date,
+            pay_later_paid_journal_id: credit.pay_later_paid_journal_id
           }
         end,
         # この仕訳が引き落とし仕訳の場合、元のカード払い仕訳の ID
@@ -70,6 +73,8 @@ module Journals
         installment_count: direct_debit_link&.installment_count,
         # リボ払いの毎月の引き落とし（M50）の仕訳か
         revolving_payment: result.revolving_payment_ids.include?(journal.id),
+        # 請求書の後払い（M52）を払った登録の仕訳か
+        pay_later_payment: result.pay_later_payment_ids.include?(journal.id),
         # この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）
         direct_debit_journal_id: original_links.first&.direct_debit_id,
         # この仕訳がカード払いの場合、引き落とし仕訳の ID の全部（分割払いでは何回目の順）

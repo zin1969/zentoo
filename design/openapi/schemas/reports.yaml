@@ -349,7 +349,7 @@ BalanceShortfalls:
 
 AvailableMoney:
   type: object
-  required: [today, payday, end_date, days, available, per_day, spendable, cards, recurring, reserve_shortfalls, today_spent, pace]
+  required: [today, payday, end_date, days, available, per_day, spendable, cards, recurring, pay_later, reserve_shortfalls, today_spent, pace]
   properties:
     today:
       type: string
@@ -453,6 +453,29 @@ AvailableMoney:
               amount:
                 type: integer
                 description: 使えるお金から引く額（balance − installments_later − revolving_later + revolving_interest）
+    pay_later:
+      type: object
+      required: [total, items]
+      description: 請求書の後払い（M52）の、期間の終わりまでに期日が来る、まだ払っていない請求（期日を過ぎたものを含む）。使えるお金から引く
+      properties:
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            type: object
+            required: [service, due_date, amount, status]
+            properties:
+              service:
+                $ref: './pay_laters.yaml#/PayLaterServiceRef'
+              due_date:
+                type: string
+                format: date
+              amount:
+                type: integer
+              status:
+                type: string
+                enum: [overdue, soon, later]
     recurring:
       type: object
       required: [total, items]

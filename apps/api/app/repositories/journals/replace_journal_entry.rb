@@ -6,6 +6,7 @@ module Journals
     class DirectDebitJournalNotEditable < StandardError; end
     class JournalNotEditable < StandardError; end
     class ExpenseDebitsRequired < StandardError; end
+    class PayLaterAlreadyPaid < StandardError; end
 
     def initialize(base: ActiveRecord::Base)
       @base = base
@@ -47,6 +48,12 @@ module Journals
         InsertJournalEntry::InvalidInstallment.new
       when /revolving not set for card|credit_revolving/
         InsertJournalEntry::RevolvingNotSet.new
+      when /pay later already paid/
+        PayLaterAlreadyPaid.new
+      when /pay_later setting not found/
+        InsertJournalEntry::PayLaterSettingNotFound.new
+      when /pay later due date before journal date|credit_pay_later/
+        InsertJournalEntry::InvalidDueDate.new
       when /account not found/
         InsertJournalEntry::AccountNotFound.new
       when /credit_card setting not found/

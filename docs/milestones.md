@@ -1209,9 +1209,16 @@
 - 使えるお金: 期間の終わりまでに期日が来る未払いの請求（過ぎたものを含む）を引く。後払いの残りはカードとは別の行に出す。
 - 通帳と残高不足の警告には入れない（口座から自動では引かれないため）。
 
-- [ ] DB・API: 後払いのサービスと設定、お買い物の支払い方法、請求、払う登録、知らせ、使えるお金、スペック、仕様書
-- [ ] Web: 設定、お買い物登録、「後払いの請求」の画面と払う登録、トップの知らせ、使えるお金
-- [ ] 使い方（`apps/web/content/help.md`。スマホ決済のあと払いはカードとして登録することも書く）
+**作り**（2026-12-22 の実装）:
+- DB: `liability_accounts.liability_type` に 4（後払い）。`pay_later_settings`（`billing_type` 1 = 月ごと・2 = 買うごと、`cutoff_day`・`due_day`・`due_days`）。`credits.due_date`（後払いの貸方の期日。BEFORE INSERT トリガー `credits_before_insert` が入れる。月ごとは `get_pay_later_due_date`）と `credits.pay_later_paid_journal_id`（払った登録の仕訳。仕訳を消すと NULL に戻る）。払う登録は `create_pay_later_payment_journal`。`delete_journal` は払った後払いのお買い物を消さない（`pay later already paid`）。修正（作り直し）も同じ理由で断る。
+- 期日はお買い物の貸方に持つので、サービスの設定を変えても登録済みの期日は変わらない。お買い物を直すと、作り直しで期日も決め直す（買うごとのサービスは画面の期日を受け渡す）。
+- API: `GET/POST/PUT/DELETE /pay-later-services`、`GET /pay-later-bills`（未払いの請求と、最近払った 20 件）、`POST /pay-later-payments`。`GET /liability-accounts` に `pay_later`。使えるお金に `pay_later`。仕訳の貸方に `due_date`・`pay_later_paid_journal_id`、仕訳に `pay_later_payment`。
+- Web: 「カード」の画面の下に後払いのサービス、お買い物登録の「払う期日」、「後払いの請求」の画面（メニューの「確かめる」）、トップの知らせ（`PayLaterReminder`。残高不足の警告の下）、使えるお金の内訳、仕訳一覧の印。
+
+- [x] DB・API: 後払いのサービスと設定、お買い物の支払い方法、請求、払う登録、知らせ、使えるお金、スペック、仕様書
+- [x] Web: 設定、お買い物登録、「後払いの請求」の画面と払う登録、トップの知らせ、使えるお金
+- [x] 使い方（`apps/web/content/help.md`。スマホ決済のあと払いはカードとして登録することも書く）
+- [ ] RSpec・rubocop・brakeman・tsc・lint を通す、開発環境の画面で確かめる
 - [ ] 本番にデプロイし、確かめる（DB を変えるので、先に手動でバックアップを取る）
 
 **完了条件**: 本番で、請求書の後払いのサービスを登録してお買い物を後払いにすると、「後払いの請求」に期日と額が出る。期日の 7 日前からトップに知らせが出る。手数料を入れて払った登録をすると、未払いから消え、手数料が費用になる。使えるお金から、期間の中の請求が引かれる。

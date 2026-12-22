@@ -55,8 +55,19 @@ LiabilityAccount:
       description: 要素種別（2 = 負債）
     payment_method_type:
       type: integer
-      enum: [1, 2, 3]
-      description: 1 = 借入金, 2 = キャッシング, 3 = クレジットカード払い
+      enum: [1, 2, 3, 4]
+      description: 1 = 借入金, 2 = キャッシング, 3 = クレジットカード払い, 4 = 請求書で払う後払い（M52）
+    pay_later:
+      type: [object, 'null']
+      description: 後払い（M52）の請求の仕方。後払い以外は null
+      required: [billing_type, due_days]
+      properties:
+        billing_type:
+          type: [string, 'null']
+          enum: [monthly, per_purchase, null]
+        due_days:
+          type: [integer, 'null']
+          description: 買うごとに請求するサービスの、買った日から期日までの日数の目安（お買い物登録の期日の初期値）
 
 ExpenseAccount:
   type: object
