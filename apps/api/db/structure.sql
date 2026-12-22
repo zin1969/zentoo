@@ -1298,6 +1298,7 @@ DECLARE
   v_number INT;
   v_principal INT;
   v_fee_amount INT;
+  v_given_payment_date TEXT;
   ELEMENT_ASSETS CONSTANT INT := 1;
   ELEMENT_LIABILITIES CONSTANT INT := 2;
   ELEMENT_EXPENSES CONSTANT INT := 5;
@@ -1323,15 +1324,22 @@ BEGIN
     RAISE EXCEPTION 'credit_card setting not found: liability_account_id=%', NEW.account_id;
   END IF;
 
-  -- 引き落とし口座の種別を、貸方の支払方法にそのまま使うため取得する
-  SELECT aa.asset_type
-    INTO v_bank_asset_type
-    FROM asset_accounts aa
-   WHERE aa.id = v_credit_card.bank_account_id
-  ;
+  -- 引き落とし先がカードのカード（M53。キャリア決済など）は、分割払いにしない
+  IF v_credit_card.payment_card_id IS NOT NULL AND COALESCE(NEW.installment_count, 1) > 1 THEN
+    RAISE EXCEPTION 'card paid by card cannot be installments: liability_account_id=%', NEW.account_id;
+  END IF;
 
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'credit_card setting not found: bank_account_id=%', v_credit_card.bank_account_id;
+  -- 引き落とし口座の種別を、貸方の支払方法にそのまま使うため取得する（引き落とし先がカードなら要らない）
+  IF v_credit_card.payment_card_id IS NULL THEN
+    SELECT aa.asset_type
+      INTO v_bank_asset_type
+      FROM asset_accounts aa
+     WHERE aa.id = v_credit_card.bank_account_id
+    ;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'credit_card setting not found: bank_account_id=%', v_credit_card.bank_account_id;
+    END IF;
   END IF;
 
   -- リボ払い（M50）の分は、引き落とし仕訳を作らずカードのリボの残高に積む。リボの設定のあるカードだけ
@@ -1378,6 +1386,15 @@ BEGIN
       v_payment_date := NULLIF(current_setting(DIRECT_DEBIT_PAYMENT_DATE_SETTING, TRUE), '')::DATE;
     END IF;
 
+    -- 引き落とし先がカードなら、そのカードに請求される日（土日・祝日でずらさない）
+    IF v_payment_date IS NULL AND v_credit_card.payment_card_id IS NOT NULL THEN
+      v_payment_date := get_card_charge_date(
+        v_credit_card.cutoff_day,
+        v_credit_card.payment_day,
+        v_original_journal.journal_dt
+      );
+    END IF;
+
     IF v_payment_date IS NULL THEN
       v_payment_date := get_installment_payment_date(
         v_credit_card.cutoff_day,
@@ -1412,19 +1429,7 @@ BEGIN
       CASE WHEN v_count > 1 THEN v_count END
     );
 
-    -- 貸方: 引き落とし口座（元金 + 手数料）
-    INSERT INTO credits (
-      journal_id, element_type, payment_method_type, account_id, amount, user_id
-    ) VALUES (
-      v_direct_debit_journal_id,
-      ELEMENT_ASSETS,
-      v_bank_asset_type,
-      v_credit_card.bank_account_id,
-      v_principal + v_fee_amount,
-      v_original_journal.user_id
-    );
-
-    -- 借方: カード（負債）の支払い（元金）
+    -- 借方: カード（負債）の支払い（元金）。貸方より先に入れる（貸方が払うカードなら、そこから次の引き落とし仕訳ができる）
     INSERT INTO debits (
       journal_id, element_type, account_id, item_name, amount, user_id
     ) VALUES (
@@ -1448,6 +1453,38 @@ BEGIN
         v_fee_amount,
         v_original_journal.user_id
       );
+    END IF;
+
+    IF v_credit_card.payment_card_id IS NULL THEN
+      -- 貸方: 引き落とし口座（元金 + 手数料）
+      INSERT INTO credits (
+        journal_id, element_type, payment_method_type, account_id, amount, user_id
+      ) VALUES (
+        v_direct_debit_journal_id,
+        ELEMENT_ASSETS,
+        v_bank_asset_type,
+        v_credit_card.bank_account_id,
+        v_principal + v_fee_amount,
+        v_original_journal.user_id
+      );
+    ELSE
+      -- 貸方: 払うカードの 1 回払い（M53）。このトリガーが続けて、払うカードの締め日・支払日で口座の引き落とし仕訳を作る。
+      -- 呼び出し元が指定した引き落とし日は、この段（請求される日）で使ったので、次の段には渡さない
+      v_given_payment_date := current_setting(DIRECT_DEBIT_PAYMENT_DATE_SETTING, TRUE);
+      PERFORM set_config(DIRECT_DEBIT_PAYMENT_DATE_SETTING, '', TRUE);
+
+      INSERT INTO credits (
+        journal_id, element_type, payment_method_type, account_id, amount, user_id
+      ) VALUES (
+        v_direct_debit_journal_id,
+        ELEMENT_LIABILITIES,
+        PAYMENT_METHOD_CREDIT_CARD,
+        v_credit_card.payment_card_id,
+        v_principal + v_fee_amount,
+        v_original_journal.user_id
+      );
+
+      PERFORM set_config(DIRECT_DEBIT_PAYMENT_DATE_SETTING, COALESCE(v_given_payment_date, ''), TRUE);
     END IF;
   END LOOP;
 
@@ -1548,15 +1585,19 @@ BEGIN
     RAISE EXCEPTION 'pay later already paid: %', journal_id;
   END IF;
 
-  -- 元の仕訳と、そのカード払いで自動で作られた引き落とし仕訳をまとめて消す
-  v_journal_ids := ARRAY[delete_journal.journal_id::BIGINT] || ARRAY(
+  -- 元の仕訳と、そのカード払いで自動で作られた引き落とし仕訳をまとめて消す。
+  -- 引き落とし先がカードのカード（M53）では、引き落とし仕訳（払うカードへの請求）から、さらに口座の引き落とし仕訳ができている
+  WITH RECURSIVE chain(id) AS (
+    SELECT delete_journal.journal_id::BIGINT
+    UNION
     SELECT ddj.direct_debit_id
       FROM direct_debit_journals ddj
-     WHERE ddj.original_id = delete_journal.journal_id
-  );
+      JOIN chain ON ddj.original_id = chain.id
+  )
+  SELECT ARRAY_AGG(chain.id) INTO v_journal_ids FROM chain;
 
   DELETE FROM direct_debit_journals ddj
-   WHERE ddj.original_id = delete_journal.journal_id
+   WHERE ddj.original_id = ANY(v_journal_ids)
   ;
 
   DELETE FROM debits d
@@ -1969,6 +2010,44 @@ BEGIN
     ) p
    WHERE b.user_id = get_budget_report.user_id
    ORDER BY b.period_type, b.id;
+END;
+$$;
+
+
+--
+-- Name: get_card_charge_date(integer, integer, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_card_charge_date(cutoff_day integer, payment_day integer, journal_date date) RETURNS date
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_first_date_of_month DATE;
+  v_cutoff_date DATE;
+  v_months_ahead INT;
+  v_payment_month DATE;
+BEGIN
+  -- カードで払うカード（M53。キャリア決済など）の、払うカードに請求される日。
+  -- 締め日・支払日の決め方は get_payment_date と同じだが、銀行の引き落としではないので、土日・祝日でずらさない
+  v_first_date_of_month := DATE_TRUNC('month', journal_date)::DATE;
+
+  v_cutoff_date := LEAST(
+    v_first_date_of_month + (cutoff_day - 1),
+    get_last_date_of_month(EXTRACT(YEAR FROM journal_date)::INT, EXTRACT(MONTH FROM journal_date)::INT)
+  );
+
+  IF cutoff_day < payment_day THEN
+    v_months_ahead := CASE WHEN journal_date <= v_cutoff_date THEN 0 ELSE 1 END;
+  ELSE
+    v_months_ahead := CASE WHEN journal_date <= v_cutoff_date THEN 1 ELSE 2 END;
+  END IF;
+
+  v_payment_month := (v_first_date_of_month + (v_months_ahead * INTERVAL '1 month'))::DATE;
+
+  RETURN LEAST(
+    v_payment_month + (payment_day - 1),
+    get_last_date_of_month(EXTRACT(YEAR FROM v_payment_month)::INT, EXTRACT(MONTH FROM v_payment_month)::INT)
+  );
 END;
 $$;
 
@@ -2387,6 +2466,25 @@ BEGIN
    ) pay
    WHERE p.credit_element_type = ELEMENT_LIABILITIES
      AND cc.bank_account_id = get_recurring_account_movements.asset_account_id
+     AND pay.payment_date <= get_recurring_account_movements.to_date
+  UNION ALL
+  -- 引き落とし先がカードのカード（M53。キャリア決済など）: 請求される日に払うカードの払いになり、
+  -- 払うカードの締め日・支払日に、その引き落とし口座から出る
+  SELECT pay.payment_date, p.id, p.credit_account_id::BIGINT, p.name, 0::BIGINT, p.amount::BIGINT
+    FROM pending p
+    JOIN credit_cards cc
+      ON cc.liability_account_id = p.credit_account_id
+     AND cc.user_id = p.user_id
+    JOIN credit_cards pc
+      ON pc.liability_account_id = cc.payment_card_id
+     AND pc.user_id = p.user_id
+   CROSS JOIN LATERAL (
+     SELECT get_payment_date(
+       pc.cutoff_day, pc.payment_day, get_card_charge_date(cc.cutoff_day, cc.payment_day, p.scheduled_date)
+     ) AS payment_date
+   ) pay
+   WHERE p.credit_element_type = ELEMENT_LIABILITIES
+     AND pc.bank_account_id = get_recurring_account_movements.asset_account_id
      AND pay.payment_date <= get_recurring_account_movements.to_date;
 END;
 $$;
@@ -3355,7 +3453,10 @@ BEGIN
      AND c.payment_method_type = PAYMENT_METHOD_CREDIT_CARD
   ;
 
-  IF v_card_count <> 1 THEN
+  -- 払うカードへの請求（M53。引き落とし仕訳）は、1 回払いのまま扱う
+  IF v_card_count <> 1 OR EXISTS (
+    SELECT 1 FROM direct_debit_journals ddj WHERE ddj.direct_debit_id = set_journal_revolving.journal_id
+  ) THEN
     RAISE EXCEPTION 'journal must have one card payment: %', journal_id;
   END IF;
 
@@ -3481,6 +3582,16 @@ BEGIN
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'journal is not a direct debit journal: %', journal_id;
+  END IF;
+
+  -- 払うカードへの請求（M53。貸方がカード）の日は変えない。変えると、そこから作った口座の引き落としとずれる
+  IF EXISTS (
+    SELECT 1
+      FROM credits c
+     WHERE c.journal_id = update_direct_debit_date.journal_id
+       AND c.element_type = 2
+  ) THEN
+    RAISE EXCEPTION 'card charge date cannot be changed: %', journal_id;
   END IF;
 
   -- 買う前（開始負債なら開始日より前）に引き落とされることはない。
@@ -3694,6 +3805,10 @@ CREATE TABLE public.credit_cards (
     revolving_method integer,
     revolving_monthly_amount integer,
     revolving_annual_rate numeric(5,2),
+    payment_card_id bigint,
+    CONSTRAINT credit_card_paid_by_card_revolving CHECK (((payment_card_id IS NULL) OR (revolving_method IS NULL))),
+    CONSTRAINT credit_card_payment_card_not_self CHECK (((payment_card_id IS NULL) OR (payment_card_id <> liability_account_id))),
+    CONSTRAINT credit_card_payment_destination CHECK (((bank_account_id IS NULL) OR (payment_card_id IS NULL))),
     CONSTRAINT credit_card_revolving CHECK ((((revolving_method IS NULL) AND (revolving_monthly_amount IS NULL) AND (revolving_annual_rate IS NULL)) OR ((revolving_method = ANY (ARRAY[1, 2])) AND (revolving_monthly_amount > 0) AND (revolving_annual_rate >= (0)::numeric) AND (revolving_annual_rate <= (100)::numeric)))),
     CONSTRAINT credit_cards_cutoff_day_check CHECK (((cutoff_day >= 1) AND (cutoff_day <= 31))),
     CONSTRAINT credit_cards_payment_day_check CHECK (((payment_day >= 1) AND (payment_day <= 31)))
@@ -4903,6 +5018,13 @@ CREATE INDEX index_credit_cards_on_liability_account_id ON public.credit_cards U
 
 
 --
+-- Name: index_credit_cards_on_payment_card_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_credit_cards_on_payment_card_id ON public.credit_cards USING btree (payment_card_id);
+
+
+--
 -- Name: index_credit_cards_on_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5338,6 +5460,14 @@ ALTER TABLE ONLY public.recurring_entry_occurrences
 
 
 --
+-- Name: credit_cards fk_rails_26cf637174; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.credit_cards
+    ADD CONSTRAINT fk_rails_26cf637174 FOREIGN KEY (payment_card_id) REFERENCES public.liability_accounts(id);
+
+
+--
 -- Name: direct_debit_journals fk_rails_29f8d7e878; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5584,6 +5714,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261223120000'),
 ('20261222130000'),
 ('20261222120000'),
 ('20261217120000'),

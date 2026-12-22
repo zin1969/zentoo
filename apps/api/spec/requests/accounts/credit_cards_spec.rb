@@ -114,7 +114,8 @@ RSpec.describe 'Managing credit cards', type: :request do
         "Name can't be blank",
         'Cutoff day must be an integer between 1 and 31',
         'Payment day must be an integer between 1 and 31',
-        'Bank account must be a positive integer'
+        # 引き落とし先は預金口座かカード（M53）のどちらか 1 つ
+        'Either bank account id or payment card id must be given'
       )
     end
   end
