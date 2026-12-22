@@ -47,12 +47,14 @@ GET /revenue-accounts
 
 ```json
 [
-  { "id": 1, "name": "JAL", "element_type": 2, "payment_method_type": 3, "pay_later": null },
-  { "id": 5, "name": "NP後払い", "element_type": 2, "payment_method_type": 4, "pay_later": { "billing_type": "per_purchase", "due_days": 14 } }
+  { "id": 1, "name": "JAL", "element_type": 2, "payment_method_type": 3, "pay_later": null, "paid_by_card": false },
+  { "id": 5, "name": "NP後払い", "element_type": 2, "payment_method_type": 4, "pay_later": { "billing_type": "per_purchase", "due_days": 14 }, "paid_by_card": false }
 ]
 ```
 
 `payment_method_type`: 1 = 借入金, 2 = キャッシング, 3 = クレジットカード払い, 4 = 請求書で払う後払い（M52）
+
+`paid_by_card`: 引き落とし先がカードのカード（M53。キャリア決済など）。分割払い・リボ払いにできない
 
 `pay_later`: 後払いの請求の仕方（[後払い API](pay_laters.md)）。`billing_type` は `monthly`（月ごとにまとめて請求）か `per_purchase`（買うごとに請求）、`due_days` は買うごとに請求するサービスの、期日までの日数の目安。後払い以外は `null`
 

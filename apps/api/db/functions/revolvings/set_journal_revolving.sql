@@ -33,7 +33,10 @@ BEGIN
      AND c.payment_method_type = PAYMENT_METHOD_CREDIT_CARD
   ;
 
-  IF v_card_count <> 1 THEN
+  -- 払うカードへの請求（M53。引き落とし仕訳）は、1 回払いのまま扱う
+  IF v_card_count <> 1 OR EXISTS (
+    SELECT 1 FROM direct_debit_journals ddj WHERE ddj.direct_debit_id = set_journal_revolving.journal_id
+  ) THEN
     RAISE EXCEPTION 'journal must have one card payment: %', journal_id;
   END IF;
 

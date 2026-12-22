@@ -16,6 +16,8 @@ module Journals
       raise NotDirectDebitJournalError
     rescue UpdateDirectDebitDate::PaymentDateBeforeJournalDate
       raise PaymentDateBeforeJournalDateError
+    rescue UpdateDirectDebitDate::CardChargeDateNotEditable
+      raise CardChargeDateNotEditableError
     end
   end
 end

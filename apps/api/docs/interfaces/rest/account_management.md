@@ -80,6 +80,8 @@ GET    /me
     "payment_day": 27,
     "bank_account_id": 2,
     "bank_account_name": "三菱UFJ銀行 用賀出張所",
+    "payment_card_id": null,
+    "payment_card_name": null,
     "revolving_method": "principal_fixed",
     "revolving_monthly_amount": 10000,
     "revolving_annual_rate": 15.0,
@@ -107,7 +109,8 @@ GET    /me
 | name            | Yes      | カードの名前。本人の負債科目の中で重ならないこと |
 | cutoff_day      | Yes      | 締め日（1〜31）。月に無い日は月末として扱う |
 | payment_day     | Yes      | 支払日（1〜31）。月に無い日は月末として扱い、土日・祝日は翌営業日にずらす |
-| bank_account_id | Yes      | 引き落とし口座。本人の預金口座だけ |
+| bank_account_id | どちらか 1 つ | 引き落とし口座。本人の預金口座だけ |
+| payment_card_id | どちらか 1 つ | 引き落とし先のカード（M53。キャリア決済を携帯料金を払うカードにつなぐなど）。本人のカードで、自分の引き落とし先が預金口座のものだけ |
 | revolving_method | No      | リボ払い（M50）の方式。`principal_fixed`（元金定額）、`total_fixed`（元利定額）、`null`（設定なし）。本文に無ければリボの設定は変えない |
 | revolving_monthly_amount | revolving_method があれば Yes | 毎月の額（1 以上の整数）。元金定額は元金、元利定額は利息込み |
 | revolving_annual_rate | revolving_method があれば Yes | 年率（%、0〜100、小数 2 桁まで） |
@@ -116,6 +119,12 @@ GET    /me
 - 変更のとき引き落とし設定が無ければ作る
 - 未払いの残高は [開始負債登録 API](liability_opening_journals.md) で登録する。リボ払いの残高は [リボ払い API](revolvings.md) の開始残高で登録する
 - リボの設定があるカードだけ、リボ払いを使える。リボにしたカード払い（開始残高も）があるカードは、リボの設定を外せない（`revolving_in_use`）
+
+#### 引き落とし先がカードのカード（M53）
+- キャリア決済のように、ほかのカードに請求されるもの。支払日（`payment_day`）は、そのカードに請求される日（土日・祝日でずらさない）
+- カードで払うと、支払日に「借方 このカード / 貸方 払うカード（1 回払い）」の引き落とし仕訳ができ、そこから払うカードの締め日・支払日で口座の引き落とし仕訳ができる（2 段）。元の仕訳を直したり消したりすると、2 段ともそろって作り直す・消える
+- 引き落とし先に選べるのは、引き落とし先が預金口座のカードだけ（違うと 404 `payment_card_not_found`。自分自身も）。ほかのカードの引き落とし先になっているカードは、引き落とし先をカードにできない（422 `payment_card_in_use`）。引き落とし先になっているカードは削除できない（`credit_card_in_use`）
+- 分割払い・リボ払いにできない（`revolving_method` は null だけ。変更で引き落とし先をカードにすると、リボの設定は外す）。払うカードへの請求の引き落とし仕訳も、リボにしたり日付を変えたりできない
 
 ## 費用科目・収益科目
 

@@ -31,7 +31,7 @@ GET  /card-revolvings
 
 - `true`: 1 回払いのカード払いをリボにする。引き落とし仕訳を消し、カード払いにリボの印を付ける。引き落とし日が今日以前なら `direct_debit_already_paid`
 - `false`: 1 回払いに戻す。締め日・支払日から引き落とし仕訳を作り直す。買った日以降の毎月の引き落としを登録していたら `revolving_payment_already_registered`
-- カード払いがちょうど 1 つで、開始負債・分割払いでない仕訳だけ（`card_payment_required`）
+- カード払いがちょうど 1 つで、開始負債・分割払いでない仕訳だけ（`card_payment_required`）。払うカードへの請求（M53）の引き落とし仕訳もリボにできない
 - すでにそうなっていれば何もしない
 
 ```json

@@ -16,10 +16,20 @@ export type CardUsageBank = {
   cards: CardUsageCard[];
 };
 
+// 引き落とし先がカードのカード（M53。キャリア決済など）を、払うカードごとにまとめたもの。
+// 払うカードの使用額には、請求された日の週に入る
+export type CardUsagePaidByCard = {
+  payment_card_id: number;
+  payment_card_name: string | null;
+  amount: number;
+  cards: CardUsageCard[];
+};
+
 export type CardUsage = {
   week_start: string;
   week_end: string;
   banks: CardUsageBank[];
+  paid_by_cards: CardUsagePaidByCard[];
   total: number;
 };
 

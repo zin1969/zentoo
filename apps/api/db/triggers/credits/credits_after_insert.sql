@@ -13,6 +13,7 @@ DECLARE
   v_number INT;
   v_principal INT;
   v_fee_amount INT;
+  v_given_payment_date TEXT;
   ELEMENT_ASSETS CONSTANT INT := 1;
   ELEMENT_LIABILITIES CONSTANT INT := 2;
   ELEMENT_EXPENSES CONSTANT INT := 5;
@@ -38,15 +39,22 @@ BEGIN
     RAISE EXCEPTION 'credit_card setting not found: liability_account_id=%', NEW.account_id;
   END IF;
 
-  -- 引き落とし口座の種別を、貸方の支払方法にそのまま使うため取得する
-  SELECT aa.asset_type
-    INTO v_bank_asset_type
-    FROM asset_accounts aa
-   WHERE aa.id = v_credit_card.bank_account_id
-  ;
+  -- 引き落とし先がカードのカード（M53。キャリア決済など）は、分割払いにしない
+  IF v_credit_card.payment_card_id IS NOT NULL AND COALESCE(NEW.installment_count, 1) > 1 THEN
+    RAISE EXCEPTION 'card paid by card cannot be installments: liability_account_id=%', NEW.account_id;
+  END IF;
 
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'credit_card setting not found: bank_account_id=%', v_credit_card.bank_account_id;
+  -- 引き落とし口座の種別を、貸方の支払方法にそのまま使うため取得する（引き落とし先がカードなら要らない）
+  IF v_credit_card.payment_card_id IS NULL THEN
+    SELECT aa.asset_type
+      INTO v_bank_asset_type
+      FROM asset_accounts aa
+     WHERE aa.id = v_credit_card.bank_account_id
+    ;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'credit_card setting not found: bank_account_id=%', v_credit_card.bank_account_id;
+    END IF;
   END IF;
 
   -- リボ払い（M50）の分は、引き落とし仕訳を作らずカードのリボの残高に積む。リボの設定のあるカードだけ
@@ -93,6 +101,15 @@ BEGIN
       v_payment_date := NULLIF(current_setting(DIRECT_DEBIT_PAYMENT_DATE_SETTING, TRUE), '')::DATE;
     END IF;
 
+    -- 引き落とし先がカードなら、そのカードに請求される日（土日・祝日でずらさない）
+    IF v_payment_date IS NULL AND v_credit_card.payment_card_id IS NOT NULL THEN
+      v_payment_date := get_card_charge_date(
+        v_credit_card.cutoff_day,
+        v_credit_card.payment_day,
+        v_original_journal.journal_dt
+      );
+    END IF;
+
     IF v_payment_date IS NULL THEN
       v_payment_date := get_installment_payment_date(
         v_credit_card.cutoff_day,
@@ -127,19 +144,7 @@ BEGIN
       CASE WHEN v_count > 1 THEN v_count END
     );
 
-    -- 貸方: 引き落とし口座（元金 + 手数料）
-    INSERT INTO credits (
-      journal_id, element_type, payment_method_type, account_id, amount, user_id
-    ) VALUES (
-      v_direct_debit_journal_id,
-      ELEMENT_ASSETS,
-      v_bank_asset_type,
-      v_credit_card.bank_account_id,
-      v_principal + v_fee_amount,
-      v_original_journal.user_id
-    );
-
-    -- 借方: カード（負債）の支払い（元金）
+    -- 借方: カード（負債）の支払い（元金）。貸方より先に入れる（貸方が払うカードなら、そこから次の引き落とし仕訳ができる）
     INSERT INTO debits (
       journal_id, element_type, account_id, item_name, amount, user_id
     ) VALUES (
@@ -163,6 +168,38 @@ BEGIN
         v_fee_amount,
         v_original_journal.user_id
       );
+    END IF;
+
+    IF v_credit_card.payment_card_id IS NULL THEN
+      -- 貸方: 引き落とし口座（元金 + 手数料）
+      INSERT INTO credits (
+        journal_id, element_type, payment_method_type, account_id, amount, user_id
+      ) VALUES (
+        v_direct_debit_journal_id,
+        ELEMENT_ASSETS,
+        v_bank_asset_type,
+        v_credit_card.bank_account_id,
+        v_principal + v_fee_amount,
+        v_original_journal.user_id
+      );
+    ELSE
+      -- 貸方: 払うカードの 1 回払い（M53）。このトリガーが続けて、払うカードの締め日・支払日で口座の引き落とし仕訳を作る。
+      -- 呼び出し元が指定した引き落とし日は、この段（請求される日）で使ったので、次の段には渡さない
+      v_given_payment_date := current_setting(DIRECT_DEBIT_PAYMENT_DATE_SETTING, TRUE);
+      PERFORM set_config(DIRECT_DEBIT_PAYMENT_DATE_SETTING, '', TRUE);
+
+      INSERT INTO credits (
+        journal_id, element_type, payment_method_type, account_id, amount, user_id
+      ) VALUES (
+        v_direct_debit_journal_id,
+        ELEMENT_LIABILITIES,
+        PAYMENT_METHOD_CREDIT_CARD,
+        v_credit_card.payment_card_id,
+        v_principal + v_fee_amount,
+        v_original_journal.user_id
+      );
+
+      PERFORM set_config(DIRECT_DEBIT_PAYMENT_DATE_SETTING, COALESCE(v_given_payment_date, ''), TRUE);
     END IF;
   END LOOP;
 

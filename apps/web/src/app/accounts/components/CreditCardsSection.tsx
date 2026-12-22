@@ -41,10 +41,14 @@ function errorMessage(error: unknown) {
         return "カードが見つかりません。画面を再読み込みしてください。";
       case "revolving_in_use":
         return "リボ払いにした支払いがあるため、リボの設定を外せません。";
+      case "payment_card_not_found":
+        return "引き落とし先のカードが使えません。引き落とし口座が預金口座のカードを選んでください。";
+      case "payment_card_in_use":
+        return "ほかのカードの引き落とし先になっているため、このカードの引き落とし先をカードにはできません。";
     }
 
     if (error.data?.errors?.length) {
-      return `名前（${MAX_NAME_LENGTH} 文字まで）、締め日、支払日、引き落とし口座を入力してください。リボ払いは、毎月の額（1 円以上）と年率（0〜100%、小数 2 桁まで）を入れてください。`;
+      return `名前（${MAX_NAME_LENGTH} 文字まで）、締め日、支払日、引き落とし先を入力してください。リボ払いは、毎月の額（1 円以上）と年率（0〜100%、小数 2 桁まで）を入れてください。`;
     }
   }
 
@@ -53,6 +57,11 @@ function errorMessage(error: unknown) {
 
 function settingSummary(card: CreditCard) {
   if (card.cutoff_day === null || card.payment_day === null) return null;
+
+  // 引き落とし先がカード（M53。キャリア決済など）なら、そのカードに請求される日
+  if (card.payment_card_id !== null) {
+    return `${card.cutoff_day} 日締め・${card.payment_day} 日に「${card.payment_card_name ?? "(不明なカード)"}」に請求`;
+  }
 
   const setting = `${card.cutoff_day} 日締め・${card.payment_day} 日払い・${card.bank_account_name ?? "(不明な口座)"}`;
   if (!card.revolving_method) return setting;
@@ -65,17 +74,29 @@ const RATE_PATTERN = /^\d{1,3}(\.\d{1,2})?$/;
 type CardFormProps = {
   initial?: CreditCard;
   bankAccounts: AssetAccount[];
+  // 引き落とし先に選べるカード（M53。引き落とし先が預金口座のカード）
+  paymentCards: CreditCard[];
   submitLabel: string;
   busy: boolean;
   onSubmit: (input: CreditCardInput) => void;
   onCancel?: () => void;
 };
 
-function CardForm({ initial, bankAccounts, submitLabel, busy, onSubmit, onCancel }: CardFormProps) {
+// 引き落とし先の選択肢の値。"bank-<ID>" は預金口座、"card-<ID>" はカード（M53）
+function destinationOf(card: CreditCard | undefined) {
+  if (card?.payment_card_id) return `card-${card.payment_card_id}`;
+  if (card?.bank_account_id) return `bank-${card.bank_account_id}`;
+
+  return "";
+}
+
+function CardForm({ initial, bankAccounts, paymentCards, submitLabel, busy, onSubmit, onCancel }: CardFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [cutoffDay, setCutoffDay] = useState(String(initial?.cutoff_day ?? ""));
   const [paymentDay, setPaymentDay] = useState(String(initial?.payment_day ?? ""));
-  const [bankAccountId, setBankAccountId] = useState(String(initial?.bank_account_id ?? ""));
+  const [destination, setDestination] = useState(destinationOf(initial));
+  const paidByCard = destination.startsWith("card-");
+  const destinationId = Number(destination.split("-")[1]);
   const [revolvingMethod, setRevolvingMethod] = useState<RevolvingMethod | "">(initial?.revolving_method ?? "");
   const [monthlyAmount, setMonthlyAmount] = useState(String(initial?.revolving_monthly_amount ?? ""));
   const [annualRate, setAnnualRate] = useState(String(initial?.revolving_annual_rate ?? ""));
@@ -83,7 +104,7 @@ function CardForm({ initial, bankAccounts, submitLabel, busy, onSubmit, onCancel
   const revolvingComplete =
     !revolvingMethod ||
     (/^\d+$/.test(monthlyAmount) && Number(monthlyAmount) > 0 && RATE_PATTERN.test(annualRate) && Number(annualRate) <= 100);
-  const isComplete = name.trim() && cutoffDay && paymentDay && bankAccountId && revolvingComplete;
+  const isComplete = name.trim() && cutoffDay && paymentDay && destination && (paidByCard || revolvingComplete);
 
   return (
     <form
@@ -94,8 +115,9 @@ function CardForm({ initial, bankAccounts, submitLabel, busy, onSubmit, onCancel
           name: name.trim(),
           cutoff_day: Number(cutoffDay),
           payment_day: Number(paymentDay),
-          bank_account_id: Number(bankAccountId),
-          ...(revolvingMethod
+          ...(paidByCard ? { payment_card_id: destinationId } : { bank_account_id: destinationId }),
+          // 引き落とし先がカードのカードは、リボの設定を持たない
+          ...(revolvingMethod && !paidByCard
             ? {
                 revolving_method: revolvingMethod,
                 revolving_monthly_amount: Number(monthlyAmount),
@@ -137,39 +159,57 @@ function CardForm({ initial, bankAccounts, submitLabel, busy, onSubmit, onCancel
           required
           className={`${inputClass} flex-1`}
         >
-          <option value="">支払日</option>
+          <option value="">{paidByCard ? "請求される日" : "支払日"}</option>
           {DAYS.map((day) => (
             <option key={day} value={day}>
-              {day} 日払い
+              {paidByCard ? `${day} 日に請求` : `${day} 日払い`}
             </option>
           ))}
         </select>
       </div>
       <select
-        aria-label="引き落とし口座"
-        value={bankAccountId}
-        onChange={(e) => setBankAccountId(e.target.value)}
+        aria-label="引き落とし先"
+        value={destination}
+        onChange={(e) => setDestination(e.target.value)}
         required
         className={inputClass}
       >
-        <option value="">引き落とし口座を選択</option>
-        {bankAccounts.map((account) => (
-          <option key={account.id} value={account.id}>
-            {account.name}
-          </option>
-        ))}
+        <option value="">引き落とし先を選択</option>
+        <optgroup label="預金口座">
+          {bankAccounts.map((account) => (
+            <option key={account.id} value={`bank-${account.id}`}>
+              {account.name}
+            </option>
+          ))}
+        </optgroup>
+        {/* キャリア決済など、ほかのカードに請求されるもの（M53） */}
+        <optgroup label="カード（キャリア決済など）">
+          {paymentCards
+            .filter((card) => card.id !== initial?.id)
+            .map((card) => (
+              <option key={card.id} value={`card-${card.id}`}>
+                {card.name}
+              </option>
+            ))}
+        </optgroup>
       </select>
-      <select
-        aria-label="リボ払い"
-        value={revolvingMethod}
-        onChange={(e) => setRevolvingMethod(e.target.value as RevolvingMethod | "")}
-        className={inputClass}
-      >
-        <option value="">リボ払いは使わない</option>
-        <option value="principal_fixed">リボ払い：元金定額（決まった元金 + 利息）</option>
-        <option value="total_fixed">リボ払い：元利定額（利息込みで決まった額）</option>
-      </select>
-      {revolvingMethod && (
+      {paidByCard ? (
+        <p className="text-xs text-black/55 dark:text-white/55">
+          請求される日に選んだカードの払いになり、そのカードの締め日・支払日で口座から引き落とされます。分割払い・リボ払いにはできません。
+        </p>
+      ) : (
+        <select
+          aria-label="リボ払い"
+          value={revolvingMethod}
+          onChange={(e) => setRevolvingMethod(e.target.value as RevolvingMethod | "")}
+          className={inputClass}
+        >
+          <option value="">リボ払いは使わない</option>
+          <option value="principal_fixed">リボ払い：元金定額（決まった元金 + 利息）</option>
+          <option value="total_fixed">リボ払い：元利定額（利息込みで決まった額）</option>
+        </select>
+      )}
+      {revolvingMethod && !paidByCard && (
         <div className="flex items-center gap-2">
           <label className="flex flex-1 items-center gap-1 text-sm">
             <span className="shrink-0">毎月</span>
@@ -273,6 +313,9 @@ export default function CreditCardsSection() {
     }
   };
 
+  // 引き落とし先に選べるカード（M53）: 引き落とし先が預金口座のカード
+  const paymentCards = (cards ?? []).filter((card) => card.bank_account_id !== null);
+
   const remove = (card: CreditCard) => {
     if (!window.confirm(`カード「${card.name}」を削除しますか？`)) return;
 
@@ -295,6 +338,7 @@ export default function CreditCardsSection() {
                 <CardForm
                   initial={card}
                   bankAccounts={bankAccounts}
+                  paymentCards={paymentCards}
                   submitLabel="保存"
                   busy={busy}
                   onSubmit={(input) => run(() => updateCreditCard(card.id, input), () => setEditingId(null))}
@@ -347,12 +391,13 @@ export default function CreditCardsSection() {
         <CardForm
           key={addFormKey}
           bankAccounts={bankAccounts}
+          paymentCards={paymentCards}
           submitLabel="追加"
           busy={busy}
           onSubmit={(input) => run(() => createCreditCard(input), () => setAddFormKey((n) => n + 1))}
         />
         <p className={noteClass}>
-          締め日・支払日を変えても、登録済みの引き落としの日付は変わりません（これから登録する分から使います）。月に無い日（31 日など）は月末として扱います。未払いの残高は「開始負債登録」で登録します。リボ払いを使うカードは、リボの方式・毎月の額・年率を入れてください（カード会社のアプリや明細に書いてあります）。
+          締め日・支払日を変えても、登録済みの引き落としの日付は変わりません（これから登録する分から使います）。月に無い日（31 日など）は月末として扱います。未払いの残高は「開始負債登録」で登録します。リボ払いを使うカードは、リボの方式・毎月の額・年率を入れてください（カード会社のアプリや明細に書いてあります）。キャリア決済（携帯料金とまとめて払う買い物）は、引き落とし先に携帯料金を払うカードを選び、締め日と、そのカードに請求される日を入れます。
         </p>
       </div>
     </section>

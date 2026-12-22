@@ -52,11 +52,13 @@ RSpec.describe 'Managing credit cards', type: :request do
         tcard.id => {
           'id' => tcard.id, 'name' => 'tcard', 'cutoff_day' => 10, 'payment_day' => 27,
           'bank_account_id' => bank.id, 'bank_account_name' => '三菱UFJ銀行 用賀出張所',
+          'payment_card_id' => nil, 'payment_card_name' => nil,
           'revolving_method' => nil, 'revolving_monthly_amount' => nil, 'revolving_annual_rate' => nil, 'in_use' => true
         },
         no_setting.id => {
           'id' => no_setting.id, 'name' => 'PayPay', 'cutoff_day' => nil, 'payment_day' => nil,
           'bank_account_id' => nil, 'bank_account_name' => nil,
+          'payment_card_id' => nil, 'payment_card_name' => nil,
           'revolving_method' => nil, 'revolving_monthly_amount' => nil, 'revolving_annual_rate' => nil, 'in_use' => false
         }
       )

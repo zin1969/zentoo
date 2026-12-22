@@ -24,6 +24,7 @@ RSpec.describe 'GET /liability-accounts', type: :request do
     expect(jal['element_type']).to eq(2)
     expect(jal['payment_method_type']).to eq(3)
     expect(jal['pay_later']).to be_nil
+    expect(jal['paid_by_card']).to be(false)
   end
 
   # 請求書の後払い（M52）のサービスは、支払い方法の種類が 4 で、請求の仕方を返す

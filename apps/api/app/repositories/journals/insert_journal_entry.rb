@@ -42,7 +42,7 @@ module Journals
       # 「account not found」より先に見る（手数料の科目が無いときの文言にも含まれるため）
       when /installment fee expense account not found/
         InstallmentFeeAccountNotFound.new
-      when /credit_installment/
+      when /credit_installment|card paid by card cannot be installments/
         InvalidInstallment.new
       # リボ払い（M50）にしたカード払いを、リボの設定の無いカードに変えた
       when /revolving not set for card|credit_revolving/

@@ -11,6 +11,8 @@ class CreditCardForm
   attribute :cutoff_day
   attribute :payment_day
   attribute :bank_account_id
+  # 引き落とし先のカード（M53。キャリア決済など）。bank_account_id とどちらか 1 つ
+  attribute :payment_card_id
   # リボ払い（M50）の設定。revolving_method は "principal_fixed"（元金定額）か "total_fixed"（元利定額）か null（設定なし）。
   # 本文に revolving_method が無ければ、リボの設定は変えない（revolving_given? が false）
   attribute :revolving_method
@@ -76,9 +78,16 @@ class CreditCardForm
     errors.add(:revolving_annual_rate, "must be a number between 0 and #{MAX_REVOLVING_RATE} with up to 2 decimal places")
   end
 
+  # 引き落とし先は、預金口座かカードのどちらか 1 つ。カードが引き落とし先なら、リボの設定は持たない
   def validate_bank_account_id
-    return if bank_account_id.is_a?(Integer) && bank_account_id.positive?
+    ids = { bank_account_id: bank_account_id, payment_card_id: payment_card_id }.compact
+    unless ids.size == 1
+      errors.add(:base, "Either bank account id or payment card id must be given")
+      return
+    end
 
-    errors.add(:bank_account_id, "must be a positive integer")
+    attribute, value = ids.first
+    errors.add(attribute, "must be a positive integer") unless value.is_a?(Integer) && value.positive?
+    errors.add(:revolving_method, "must be null for a card paid by card") if payment_card_id && revolving_method
   end
 end

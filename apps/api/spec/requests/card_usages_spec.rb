@@ -84,6 +84,7 @@ RSpec.describe 'GET /card-usages', type: :request do
         { 'account_id' => nil, 'account_name' => nil, 'amount' => 0,
           'cards' => [ { 'account_id' => no_setting.id, 'account_name' => '設定なしカード', 'amount' => 0 } ] }
       ],
+      'paid_by_cards' => [],
       'total' => 6_500
     )
   end

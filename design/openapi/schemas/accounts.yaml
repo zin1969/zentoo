@@ -57,6 +57,9 @@ LiabilityAccount:
       type: integer
       enum: [1, 2, 3, 4]
       description: 1 = 借入金, 2 = キャッシング, 3 = クレジットカード払い, 4 = 請求書で払う後払い（M52）
+    paid_by_card:
+      type: boolean
+      description: 引き落とし先がカードのカード（M53。キャリア決済など）。分割払い・リボ払いにできない
     pay_later:
       type: [object, 'null']
       description: 後払い（M52）の請求の仕方。後払い以外は null
@@ -131,6 +134,8 @@ CreditCard:
     - payment_day
     - bank_account_id
     - bank_account_name
+    - payment_card_id
+    - payment_card_name
     - revolving_method
     - revolving_monthly_amount
     - revolving_annual_rate
@@ -154,6 +159,11 @@ CreditCard:
       description: 引き落とし口座（預金口座）の ID。引き落とし設定の無いカードは null
     bank_account_name:
       type: [string, 'null']
+    payment_card_id:
+      type: [integer, 'null']
+      description: 引き落とし先のカード（M53。キャリア決済など）。引き落とし先が預金口座・引き落とし設定の無いカードは null
+    payment_card_name:
+      type: [string, 'null']
     revolving_method:
       type: [string, 'null']
       enum: [principal_fixed, total_fixed, null]
@@ -174,7 +184,6 @@ CreditCardRequest:
     - name
     - cutoff_day
     - payment_day
-    - bank_account_id
   properties:
     name:
       type: string
@@ -193,7 +202,15 @@ CreditCardRequest:
     bank_account_id:
       type: integer
       minimum: 1
-      description: 引き落とし口座。本人の預金口座だけ
+      description: 引き落とし口座。本人の預金口座だけ。`payment_card_id` とどちらか 1 つ
+    payment_card_id:
+      type: integer
+      minimum: 1
+      description: |
+        引き落とし先のカード（M53。キャリア決済を携帯料金を払うカードにつなぐなど）。`bank_account_id` とどちらか 1 つ。
+        本人のカードで、自分の引き落とし先が預金口座のものだけ（カード → カード → 口座 の 1 段まで）。
+        支払日にそのカードに請求され（土日・祝日でずらさない）、そのカードの締め日・支払日で口座から引き落とされる。
+        引き落とし先がカードのカードは、分割払い・リボ払いにできない（`revolving_method` は null だけ）
     revolving_method:
       type: [string, 'null']
       enum: [principal_fixed, total_fixed, null]

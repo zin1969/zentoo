@@ -93,6 +93,8 @@ type PaymentAccount = {
   category: "asset" | "liability";
   // 請求書の後払い（M52）の請求の仕方。後払い以外は null か無し
   pay_later?: LiabilityAccount["pay_later"];
+  // 引き落とし先がカードのカード（M53）。分割にできない
+  paid_by_card?: boolean;
 };
 
 const CASH_PAYMENT_METHOD_TYPE = 1;
@@ -156,8 +158,13 @@ function emptyCreditLine(): CreditLine {
   };
 }
 
+// 分割払いにできるカード。引き落とし先がカードのカード（M53。キャリア決済など）は分割にしない
 function isCardAccount(account: PaymentAccount | undefined) {
-  return account?.category === "liability" && account.payment_method_type === CREDIT_CARD_PAYMENT_METHOD_TYPE;
+  return (
+    account?.category === "liability" &&
+    account.payment_method_type === CREDIT_CARD_PAYMENT_METHOD_TYPE &&
+    !account.paid_by_card
+  );
 }
 
 function isPayLaterAccount(account: PaymentAccount | undefined) {

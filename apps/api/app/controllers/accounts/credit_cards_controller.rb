@@ -15,6 +15,16 @@ module Accounts
       render_error("bank_account_not_found", :not_found)
     end
 
+    rescue_from Accounts::CreditCardsService::PaymentCardNotFound do
+      # 存在しないカード・他ユーザーのカード・引き落とし先が口座ではないカード・自分自身は区別しない（M53）
+      render_error("payment_card_not_found", :not_found)
+    end
+
+    rescue_from Accounts::CreditCardsService::PaymentCardInUse do
+      # ほかのカードの引き落とし先になっているカードは、引き落とし先をカードにできない（M53。1 段まで）
+      render_error("payment_card_in_use", :unprocessable_content)
+    end
+
     rescue_from Accounts::CreditCardsService::InUse do
       render_error("credit_card_in_use", :unprocessable_content)
     end
@@ -38,6 +48,9 @@ module Accounts
           payment_day: card.setting&.payment_day,
           bank_account_id: card.setting&.bank_account_id,
           bank_account_name: card.setting&.bank_account&.name,
+          # 引き落とし先のカード（M53。キャリア決済など）。引き落とし先が口座なら null
+          payment_card_id: card.setting&.payment_card_id,
+          payment_card_name: card.setting&.payment_card&.name,
           # リボ払いの設定（M50）。設定の無いカードは null
           revolving_method: card.setting&.revolving_method,
           revolving_monthly_amount: card.setting&.revolving_monthly_amount,
@@ -79,7 +92,7 @@ module Accounts
 
     def permitted_params
       params.permit(
-        :name, :cutoff_day, :payment_day, :bank_account_id,
+        :name, :cutoff_day, :payment_day, :bank_account_id, :payment_card_id,
         :revolving_method, :revolving_monthly_amount, :revolving_annual_rate
       ).to_h.merge(revolving_given: params.key?(:revolving_method))
     end
@@ -90,6 +103,7 @@ module Accounts
         cutoff_day: form.cutoff_day,
         payment_day: form.payment_day,
         bank_account_id: form.bank_account_id,
+        payment_card_id: form.payment_card_id,
         # 本文に revolving_method が無ければ変えない（:keep）
         revolving: form.revolving_given? ? form.revolving : :keep
       }

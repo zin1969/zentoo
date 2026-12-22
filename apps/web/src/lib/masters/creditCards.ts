@@ -8,6 +8,9 @@ export type CreditCard = {
   payment_day: number | null;
   bank_account_id: number | null;
   bank_account_name: string | null;
+  // 引き落とし先のカード（M53。キャリア決済など）。引き落とし先が預金口座なら null
+  payment_card_id: number | null;
+  payment_card_name: string | null;
   // リボ払いの設定（M50）。設定の無いカードは null（リボ払いを使えない）
   revolving_method: RevolvingMethod | null;
   revolving_monthly_amount: number | null;
@@ -28,7 +31,9 @@ export type CreditCardInput = {
   name: string;
   cutoff_day: number;
   payment_day: number;
-  bank_account_id: number;
+  // 引き落とし先は、預金口座（bank_account_id）かカード（payment_card_id。M53）のどちらか
+  bank_account_id?: number;
+  payment_card_id?: number;
   // null はリボの設定なし
   revolving_method: RevolvingMethod | null;
   revolving_monthly_amount?: number;

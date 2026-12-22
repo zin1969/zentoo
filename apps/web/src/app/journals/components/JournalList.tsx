@@ -93,7 +93,20 @@ function deleteConfirmMessage(journal: Journal) {
   return lines.join("\n");
 }
 
+// 払うカードへの請求（M53。引き落とし先がカードのカードの引き落とし仕訳）。貸方がカード
+function isCardCharge(journal: Journal) {
+  return journal.original_journal_id !== null && journal.credits.some((credit) => credit.element_type === 2);
+}
+
 function DirectDebitBadge({ journal }: { journal: Journal }) {
+  if (isCardCharge(journal)) {
+    return (
+      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+        カードへの請求（元の仕訳 #{journal.original_journal_id}）
+      </span>
+    );
+  }
+
   if (journal.original_journal_id) {
     return (
       <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
@@ -257,6 +270,9 @@ function CreditLines({ journal }: { journal: Journal }) {
 function JournalActions({ journal, deleting, onDelete, onChanged }: JournalRowProps) {
   const path = journalPath(journal);
   const copyable = !isSettlementJournal(journal);
+
+  // 払うカードへの請求（M53）の日付は変えない（元のカード払いの仕訳を直す）
+  if (isCardCharge(journal)) return null;
 
   if (journal.original_journal_id !== null) {
     return <DirectDebitDateEditor journal={journal} onChanged={onChanged} />;

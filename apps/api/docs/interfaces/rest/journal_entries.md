@@ -99,6 +99,7 @@ POST /journal-entries
 - 手数料は引き落としの日の費用になる（買った日には入らない）。カードの使用額は元金だけ
 - `direct_debit_journals` に何回目か（`installment_number`）・何回払いか（`installment_count`）を持つ（1 回払いは `null`）
 - 2 回以上はカード払いの貸方だけ。1 回払いの手数料は 0 だけ。違反は `errors`（422）、DB の制約に当たると `invalid_installment`（422）
+- 引き落とし先がカードのカード（M53。キャリア決済など）は分割にできない（`invalid_installment`）
 - 費用「手数料」が無いと `installment_fee_account_not_found`（422）
 
 カード払いの貸方の `revolving: true` は、リボ払い（M50）にしたカード払い。修正で作り直すときに受け渡すためのもので、引き落とし仕訳は作らない（1 回払いのカード払いだけ。リボにするのは [リボ払い API](revolvings.md)）。カードにリボの設定が無いと `revolving_not_set`（422）。

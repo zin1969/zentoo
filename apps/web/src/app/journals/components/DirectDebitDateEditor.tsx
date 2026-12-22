@@ -11,6 +11,10 @@ function errorMessage(error: unknown) {
       return "買った日より前の日付にはできません。";
     }
 
+    if (error.data?.error === "card_charge_date_not_editable") {
+      return "カードへの請求の日付は変えられません。";
+    }
+
     if (error.status === 404) {
       return "この仕訳は見つかりませんでした。すでに削除されている可能性があります。";
     }

@@ -468,7 +468,7 @@ direct-debit-journal:
       '422':
         description: |
           バリデーションエラー（`errors`）、引き落とし仕訳ではない（`not_direct_debit_journal`）、
-          元の仕訳の日付より前（`payment_date_before_journal_date`）
+          元の仕訳の日付より前（`payment_date_before_journal_date`）、払うカードへの請求（M53）の日付（`card_charge_date_not_editable`）
         content:
           application/json:
             schema:
@@ -906,7 +906,7 @@ journal-revolving:
       1 回払いのカード払いの仕訳をリボ払い（M50）にする（`revolving: true`）か、1 回払いに戻す（`false`）。
       リボにすると引き落とし仕訳を消し、カードのリボの残高に積む。引き落とし日が今日以前なら 422（`direct_debit_already_paid`）。
       1 回払いに戻すと、締め日・支払日から引き落とし仕訳を作り直す。買った日以降の毎月の引き落としを登録していたら 422（`revolving_payment_already_registered`）。
-      カード払いがちょうど 1 つの、開始負債・分割払いでない仕訳だけ（`card_payment_required`）。カードにリボの設定が無いと 422（`revolving_not_set`）。
+      カード払いがちょうど 1 つの、開始負債・分割払いでない仕訳だけ（`card_payment_required`。払うカードへの請求（M53）の引き落とし仕訳も）。カードにリボの設定が無いと 422（`revolving_not_set`）。
       すでにそうなっていれば何もしない。
     operationId: setJournalRevolving
     security:

@@ -112,7 +112,7 @@ export default function CardUsageView() {
             <span className="text-2xl font-semibold tabular-nums">{formatYen(data.total)}</span>
           </div>
 
-          {data.banks.length === 0 && (
+          {data.banks.length === 0 && data.paid_by_cards.length === 0 && (
             <p className="rounded-xl border border-dashed border-black/15 px-4 py-8 text-center text-sm text-black/50 dark:border-white/15 dark:text-white/50">
               カードがありません。
             </p>
@@ -146,6 +146,36 @@ export default function CardUsageView() {
                     引き落とし設定の無いカードです。「口座・カード・科目・タグの管理」で設定できます。
                   </p>
                 )}
+              </section>
+            ))}
+            {/* 引き落とし先がカードのカード（M53。キャリア決済など）は、払うカードごとに出す */}
+            {data.paid_by_cards.map((group) => (
+              <section
+                key={`card-${group.payment_card_id}`}
+                className="flex flex-col rounded-xl border border-black/10 bg-white shadow-sm dark:border-white/10 dark:bg-black/20"
+              >
+                <div className="flex items-baseline justify-between gap-2 border-b border-black/10 px-4 py-3 dark:border-white/10">
+                  <span className="min-w-0 truncate text-sm font-medium">
+                    {group.payment_card_name ?? "カード"}で払う
+                  </span>
+                  <span className="tabular-nums font-medium">{formatYen(group.amount)}</span>
+                </div>
+                <ul className="flex flex-col divide-y divide-black/10 dark:divide-white/10">
+                  {group.cards.map((card) => (
+                    <li key={card.account_id}>
+                      <Link
+                        href={journalsHref(card.account_id)}
+                        className="flex items-baseline justify-between gap-2 px-4 py-2.5 hover:bg-black/5 dark:hover:bg-white/5"
+                      >
+                        <span className="min-w-0 truncate text-sm">└ {card.account_name}</span>
+                        <span className="text-sm tabular-nums">{formatYen(card.amount)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <p className={`${hintClass} px-4 pb-3`}>
+                  請求される日に{group.payment_card_name ?? "払うカード"}の払いになり、その週の使用額に入ります。
+                </p>
               </section>
             ))}
           </div>

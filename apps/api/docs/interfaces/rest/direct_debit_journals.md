@@ -77,6 +77,7 @@ PUT /direct-debit-journals/{id}
 | `errors` | `payment_date` が無い、または日付ではない |
 | `not_direct_debit_journal` | 引き落とし仕訳ではない仕訳を指定した |
 | `payment_date_before_journal_date` | 元の仕訳の日付より前の日付を指定した |
+| `card_charge_date_not_editable` | 払うカードへの請求（M53。引き落とし先がカードのカード）の引き落とし仕訳。日付を変えると、そこから作った口座の引き落としとずれる |
 
 ```json
 {

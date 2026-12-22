@@ -389,7 +389,7 @@ credit-cards:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '404':
-        description: 引き落とし口座が本人の預金口座ではない（`bank_account_not_found`）
+        description: 引き落とし口座が本人の預金口座ではない（`bank_account_not_found`）、引き落とし先のカードが本人のカードで引き落とし先が預金口座のものではない（`payment_card_not_found`。M53）
         content:
           application/json:
             schema:
@@ -440,13 +440,13 @@ credit-card:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '404':
-        description: カードが存在しない、他ユーザーのカード、クレジットカードではない負債科目（`credit_card_not_found`）、または引き落とし口座が本人の預金口座ではない（`bank_account_not_found`）
+        description: カードが存在しない、他ユーザーのカード、クレジットカードではない負債科目（`credit_card_not_found`）、引き落とし口座が本人の預金口座ではない（`bank_account_not_found`）、または引き落とし先のカードが使えない（`payment_card_not_found`。自分自身・引き落とし先がカードのカードを含む）
         content:
           application/json:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '422':
-        description: バリデーションエラー（`errors`）、名前の重複（`duplicate_account_name`）
+        description: バリデーションエラー（`errors`）、名前の重複（`duplicate_account_name`）、ほかのカードの引き落とし先になっているカードの引き落とし先をカードにした（`payment_card_in_use`）
         content:
           application/json:
             schema:
@@ -484,7 +484,7 @@ credit-card:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '422':
-        description: 仕訳か決まった支払いで使われているカード（`credit_card_in_use`）
+        description: 仕訳か決まった支払いで使われているカード、ほかのカードの引き落とし先になっているカード（`credit_card_in_use`）
         content:
           application/json:
             schema:

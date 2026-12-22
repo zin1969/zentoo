@@ -1,6 +1,8 @@
 class CreditCard < ApplicationRecord
   belongs_to :liability_account
-  belongs_to :bank_account, class_name: "AssetAccount"
+  # 引き落とし先は預金口座（bank_account）か、カード（payment_card。M53。キャリア決済など）のどちらか
+  belongs_to :bank_account, class_name: "AssetAccount", optional: true
+  belongs_to :payment_card, class_name: "LiabilityAccount", optional: true
   belongs_to :user
 
   # リボ払い（M50）の方式。設定の無いカードは nil

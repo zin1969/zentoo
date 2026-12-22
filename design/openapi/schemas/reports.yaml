@@ -50,7 +50,7 @@ AccountBalances:
 
 CardUsage:
   type: object
-  required: [week_start, week_end, banks, total]
+  required: [week_start, week_end, banks, paid_by_cards, total]
   properties:
     week_start:
       type: string
@@ -91,6 +91,33 @@ CardUsage:
                 amount:
                   type: integer
                   description: その週（買った日）にカードで払った額。お買い物と電子マネーへのチャージ。開始負債は入らない
+    paid_by_cards:
+      type: array
+      description: |
+        引き落とし先がカードのカード（M53。キャリア決済など）を、払うカードごとにまとめたもの（払うカードの ID 順）。`banks` には入らない。
+        払うカードの `banks` の使用額には、請求された日の週に、請求の額が入る
+      items:
+        type: object
+        required: [payment_card_id, payment_card_name, amount, cards]
+        properties:
+          payment_card_id:
+            type: integer
+          payment_card_name:
+            type: [string, 'null']
+          amount:
+            type: integer
+          cards:
+            type: array
+            items:
+              type: object
+              required: [account_id, account_name, amount]
+              properties:
+                account_id:
+                  type: integer
+                account_name:
+                  type: string
+                amount:
+                  type: integer
     total:
       type: integer
       description: 全カードの合計

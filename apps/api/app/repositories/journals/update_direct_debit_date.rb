@@ -5,6 +5,7 @@ module Journals
     class JournalNotFound < StandardError; end
     class NotDirectDebitJournal < StandardError; end
     class PaymentDateBeforeJournalDate < StandardError; end
+    class CardChargeDateNotEditable < StandardError; end
 
     def initialize(base: ActiveRecord::Base)
       @base = base
@@ -33,6 +34,9 @@ module Journals
         NotDirectDebitJournal.new
       when /payment date must not be before journal date/
         PaymentDateBeforeJournalDate.new
+      # 払うカードへの請求（M53）の日は変えない
+      when /card charge date cannot be changed/
+        CardChargeDateNotEditable.new
       else
         error
       end

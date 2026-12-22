@@ -40,6 +40,10 @@ module Journals
 
     rescue Journals::PaymentDateBeforeJournalDateError
       render json: { error: "payment_date_before_journal_date", next_token: next_token }, status: :unprocessable_content
+
+    rescue Journals::CardChargeDateNotEditableError
+      # 払うカードへの請求（M53）。日付を変えると、そこから作った口座の引き落としとずれる
+      render json: { error: "card_charge_date_not_editable", next_token: next_token }, status: :unprocessable_content
     end
   end
 end

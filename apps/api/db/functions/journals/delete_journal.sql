@@ -38,15 +38,19 @@ BEGIN
     RAISE EXCEPTION 'pay later already paid: %', journal_id;
   END IF;
 
-  -- 元の仕訳と、そのカード払いで自動で作られた引き落とし仕訳をまとめて消す
-  v_journal_ids := ARRAY[delete_journal.journal_id::BIGINT] || ARRAY(
+  -- 元の仕訳と、そのカード払いで自動で作られた引き落とし仕訳をまとめて消す。
+  -- 引き落とし先がカードのカード（M53）では、引き落とし仕訳（払うカードへの請求）から、さらに口座の引き落とし仕訳ができている
+  WITH RECURSIVE chain(id) AS (
+    SELECT delete_journal.journal_id::BIGINT
+    UNION
     SELECT ddj.direct_debit_id
       FROM direct_debit_journals ddj
-     WHERE ddj.original_id = delete_journal.journal_id
-  );
+      JOIN chain ON ddj.original_id = chain.id
+  )
+  SELECT ARRAY_AGG(chain.id) INTO v_journal_ids FROM chain;
 
   DELETE FROM direct_debit_journals ddj
-   WHERE ddj.original_id = delete_journal.journal_id
+   WHERE ddj.original_id = ANY(v_journal_ids)
   ;
 
   DELETE FROM debits d

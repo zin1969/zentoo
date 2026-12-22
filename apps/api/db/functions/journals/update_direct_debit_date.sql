@@ -30,6 +30,16 @@ BEGIN
     RAISE EXCEPTION 'journal is not a direct debit journal: %', journal_id;
   END IF;
 
+  -- 払うカードへの請求（M53。貸方がカード）の日は変えない。変えると、そこから作った口座の引き落としとずれる
+  IF EXISTS (
+    SELECT 1
+      FROM credits c
+     WHERE c.journal_id = update_direct_debit_date.journal_id
+       AND c.element_type = 2
+  ) THEN
+    RAISE EXCEPTION 'card charge date cannot be changed: %', journal_id;
+  END IF;
+
   -- 買う前（開始負債なら開始日より前）に引き落とされることはない。
   -- それ以外は明細の日付をそのまま使い、営業日にはずらさない
   IF payment_date < v_original_date THEN

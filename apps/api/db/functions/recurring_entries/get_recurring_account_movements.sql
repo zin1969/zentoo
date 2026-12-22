@@ -63,6 +63,25 @@ BEGIN
    ) pay
    WHERE p.credit_element_type = ELEMENT_LIABILITIES
      AND cc.bank_account_id = get_recurring_account_movements.asset_account_id
+     AND pay.payment_date <= get_recurring_account_movements.to_date
+  UNION ALL
+  -- 引き落とし先がカードのカード（M53。キャリア決済など）: 請求される日に払うカードの払いになり、
+  -- 払うカードの締め日・支払日に、その引き落とし口座から出る
+  SELECT pay.payment_date, p.id, p.credit_account_id::BIGINT, p.name, 0::BIGINT, p.amount::BIGINT
+    FROM pending p
+    JOIN credit_cards cc
+      ON cc.liability_account_id = p.credit_account_id
+     AND cc.user_id = p.user_id
+    JOIN credit_cards pc
+      ON pc.liability_account_id = cc.payment_card_id
+     AND pc.user_id = p.user_id
+   CROSS JOIN LATERAL (
+     SELECT get_payment_date(
+       pc.cutoff_day, pc.payment_day, get_card_charge_date(cc.cutoff_day, cc.payment_day, p.scheduled_date)
+     ) AS payment_date
+   ) pay
+   WHERE p.credit_element_type = ELEMENT_LIABILITIES
+     AND pc.bank_account_id = get_recurring_account_movements.asset_account_id
      AND pay.payment_date <= get_recurring_account_movements.to_date;
 END;
 $$;
