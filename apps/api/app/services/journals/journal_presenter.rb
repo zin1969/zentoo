@@ -61,7 +61,10 @@ module Journals
             revolving: credit.revolving,
             # 請求書の後払い（M52）の払う期日と、払った登録の仕訳の ID（まだ払っていなければ null）。後払い以外は null
             due_date: credit.due_date,
-            pay_later_paid_journal_id: credit.pay_later_paid_journal_id
+            pay_later_paid_journal_id: credit.pay_later_paid_journal_id,
+            # 引き落とし先がカードのカード（M53。キャリア決済など）での払い。分割・リボにできない
+            paid_by_card: credit.element_type.to_i == ElementType::LIABILITIES &&
+                          result.paid_by_card_ids.include?(credit.account_id)
           }
         end,
         # この仕訳が引き落とし仕訳の場合、元のカード払い仕訳の ID

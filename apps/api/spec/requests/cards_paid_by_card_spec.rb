@@ -122,7 +122,20 @@ RSpec.describe 'Cards paid by a card', type: :request do
       expect(response).to have_http_status(:unprocessable_content)
       expect(body['error']).to eq('invalid_installment')
 
-      charge, bank_debit = chain_of(buy(date: '2026-10-05', amount: 1_000))
+      purchase_id = buy(date: '2026-10-05', amount: 1_000)
+      charge, bank_debit = chain_of(purchase_id)
+
+      # 仕訳の貸方に、引き落とし先がカードのカードでの払いかが出る（画面は「リボにする」を出さない）
+      get "/journals/#{purchase_id}", headers: headers
+      expect(body['credits'].sole).to include('account_id' => carrier.id, 'paid_by_card' => true)
+      get "/journals/#{bank_debit.id}", headers: headers
+      expect(body['credits'].sole['paid_by_card']).to be(false)
+
+      travel_to(Time.zone.local(2026, 10, 10, 12)) do
+        put "/journals/#{purchase_id}/revolving", params: { revolving: true }.to_json, headers: headers
+      end
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(body['error']).to eq('revolving_not_set')
 
       travel_to(Time.zone.local(2026, 10, 10, 12)) do
         put "/journals/#{charge.id}/revolving", params: { revolving: true }.to_json, headers: headers

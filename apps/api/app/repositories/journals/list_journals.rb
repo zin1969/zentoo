@@ -3,7 +3,7 @@
 module Journals
   class ListJournals
     Result = Struct.new(:journals, :total_count, :account_names, :direct_debit_links, :asset_types, :account_totals,
-                        :revolving_payment_ids, :pay_later_payment_ids, keyword_init: true)
+                        :revolving_payment_ids, :pay_later_payment_ids, :paid_by_card_ids, keyword_init: true)
 
     # 費用科目・収益科目は、親の科目を指定すると子科目の仕訳も含める
     TWO_LEVEL_MODELS = {
@@ -40,6 +40,7 @@ module Journals
         direct_debit_links: direct_debit_links_for(journals, user_id),
         revolving_payment_ids: revolving_payment_ids_for(journals, user_id),
         pay_later_payment_ids: pay_later_payment_ids_for(journals, user_id),
+        paid_by_card_ids: paid_by_card_ids_for(user_id),
         asset_types: asset_types_for(journals),
         account_totals: account && account_totals_for(scope, user_id, account)
       )
@@ -57,6 +58,7 @@ module Journals
         direct_debit_links: direct_debit_links_for([ journal ], user_id),
         revolving_payment_ids: revolving_payment_ids_for([ journal ], user_id),
         pay_later_payment_ids: pay_later_payment_ids_for([ journal ], user_id),
+        paid_by_card_ids: paid_by_card_ids_for(user_id),
         asset_types: asset_types_for([ journal ]),
         account_totals: nil
       )
@@ -152,12 +154,17 @@ module Journals
       end
     end
 
-    # 表示する仕訳のうち、リボ払いの毎月の引き落とし（M50）の仕訳の ID
     # 表示する仕訳のうち、請求書の後払い（M52）を払った登録の仕訳の ID
     def pay_later_payment_ids_for(journals, user_id)
       Credit.where(user_id: user_id, pay_later_paid_journal_id: journals.map(&:id)).distinct.pluck(:pay_later_paid_journal_id).to_set
     end
 
+    # 引き落とし先がカードのカード（M53。キャリア決済など）の負債科目の ID
+    def paid_by_card_ids_for(user_id)
+      CreditCard.where(user_id: user_id).where.not(payment_card_id: nil).pluck(:liability_account_id).to_set
+    end
+
+    # 表示する仕訳のうち、リボ払いの毎月の引き落とし（M50）の仕訳の ID
     def revolving_payment_ids_for(journals, user_id)
       RevolvingPayment.where(user_id: user_id, journal_id: journals.map(&:id)).pluck(:journal_id).to_set
     end

@@ -38,6 +38,8 @@ export type JournalCredit = {
   // 請求書の後払い（M52）の払う期日と、払った登録の仕訳の ID（まだ払っていなければ null）。後払い以外は null
   due_date: string | null;
   pay_later_paid_journal_id: number | null;
+  // 引き落とし先がカードのカード（M53。キャリア決済など）での払い。分割・リボにできない
+  paid_by_card: boolean;
 };
 
 export type Journal = {
@@ -207,6 +209,8 @@ export function revolvableCredit(journal: Journal) {
       credit.element_type === LIABILITY_ELEMENT_TYPE && credit.payment_method_type === CREDIT_CARD_PAYMENT_METHOD_TYPE
   );
   if (cards.length !== 1 || cards[0].installment_count > 1) return null;
+  // キャリア決済など、引き落とし先がカードのカード（M53）はリボにできない
+  if (cards[0].paid_by_card) return null;
   if (journal.debits.some((debit) => debit.element_type === EQUITY_ELEMENT_TYPE)) return null;
 
   return cards[0];

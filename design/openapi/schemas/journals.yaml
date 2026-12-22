@@ -484,7 +484,7 @@ Journal:
       type: array
       items:
         type: object
-        required: [element_type, payment_method_type, account_id, account_name, amount, shares, installment_count, installment_fee, revolving]
+        required: [element_type, payment_method_type, account_id, account_name, amount, shares, installment_count, installment_fee, revolving, paid_by_card]
         properties:
           element_type:
             type: integer
@@ -515,6 +515,9 @@ Journal:
           pay_later_paid_journal_id:
             type: [integer, 'null']
             description: 後払いを払った登録の仕訳の ID。まだ払っていない・後払い以外は null
+          paid_by_card:
+            type: boolean
+            description: 引き落とし先がカードのカード（M53。キャリア決済など）での払い。分割・リボにできない（画面は「リボにする」を出さない）
     original_journal_id:
       type: [integer, 'null']
       description: この仕訳が引き落とし仕訳の場合、元のカード払い仕訳の ID

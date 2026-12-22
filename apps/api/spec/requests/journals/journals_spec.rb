@@ -47,7 +47,7 @@ RSpec.describe 'GET /journals', type: :request do
           'entered_amount' => nil, 'shares' => nil, 'tags' => [] } ],
       'credits' => [ { 'element_type' => 1, 'payment_method_type' => 1, 'account_id' => cash.id, 'account_name' => '現金', 'amount' => 108,
           'shares' => nil, 'installment_count' => 1, 'installment_fee' => 0, 'revolving' => false,
-          'due_date' => nil, 'pay_later_paid_journal_id' => nil } ],
+          'due_date' => nil, 'pay_later_paid_journal_id' => nil, 'paid_by_card' => false } ],
       'original_journal_id' => nil,
       'installment_number' => nil,
       'installment_count' => nil,
