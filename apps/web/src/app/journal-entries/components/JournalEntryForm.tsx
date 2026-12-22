@@ -22,6 +22,7 @@ import { defaultTax } from "@/lib/journals/consumptionTax";
 import { computeReceipt, type DiscountUnit } from "@/lib/journals/receiptDiscounts";
 import { localToday } from "@/lib/dates/localToday";
 import { addDays } from "@/lib/dates/addDays";
+import { journalSubmitButton } from "@/app/components/JournalFormMode";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -914,8 +915,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
   };
 
   const isSubmitting = status === "submitting";
-  const actionLabel = isEdit ? "修正" : "登録";
-  const submitLabel = isSubmitting ? `${actionLabel}中...` : actionLabel;
+  const submitButton = journalSubmitButton(isEdit ? "edit" : copy ? "copy" : undefined, isSubmitting);
   const inputClass =
     "rounded-md border border-black/15 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-white/15 dark:bg-black/20";
   const lineInputClass =
@@ -1644,9 +1644,9 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
         <button
           type="submit"
           disabled={isSubmitting || !isBalanced}
-          className="inline-flex shrink-0 items-center justify-center rounded-md bg-blue-600 px-6 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className={`inline-flex shrink-0 items-center justify-center rounded-md px-6 py-2 text-sm font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${submitButton.color}`}
         >
-          {submitLabel}
+          {submitButton.label}
         </button>
       </div>
     </form>

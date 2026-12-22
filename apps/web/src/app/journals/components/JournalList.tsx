@@ -266,7 +266,7 @@ function CreditLines({ journal }: { journal: Journal }) {
   );
 }
 
-// コピー・修正・削除のボタン。引き落とし仕訳は自動で作られたものなので、日付だけを変えられる（修正・削除は元のカード払いの仕訳から）
+// コピー・修正・削除のボタン。コピー（緑）と修正（琥珀色）は、開いた画面の帯・登録ボタンと同じ色にして見分けやすくする。引き落とし仕訳は自動で作られたものなので、日付だけを変えられる（修正・削除は元のカード払いの仕訳から）
 function JournalActions({ journal, deleting, onDelete, onChanged }: JournalRowProps) {
   const path = journalPath(journal);
   const copyable = !isSettlementJournal(journal);
@@ -286,14 +286,14 @@ function JournalActions({ journal, deleting, onDelete, onChanged }: JournalRowPr
           {copyable && (
             <Link
               href={`${path}/copy`}
-              className="rounded-md border border-black/15 px-3 py-1.5 text-sm text-foreground dark:border-white/15"
+              className="rounded-md border border-emerald-400 px-3 py-1.5 text-sm text-emerald-700 dark:border-emerald-700 dark:text-emerald-300"
             >
               コピー
             </Link>
           )}
           <Link
             href={`${path}/edit`}
-            className="rounded-md border border-black/15 px-3 py-1.5 text-sm text-foreground dark:border-white/15"
+            className="rounded-md border border-amber-400 px-3 py-1.5 text-sm text-amber-700 dark:border-amber-700 dark:text-amber-300"
           >
             修正
           </Link>

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/apiFetch";
 import { getJournal, isTransferJournal, type Journal } from "@/lib/journals/journals";
 import TransferJournalForm from "./TransferJournalForm";
+import { JournalFormModeNotice } from "@/app/components/JournalFormMode";
 
 type Loaded = {
   journal?: Journal;
@@ -79,11 +80,11 @@ export default function EditTransferJournal({ journalId, copy = false }: { journ
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-black/60 dark:text-white/60">
-        {copy
-          ? "コピーした内容で、新しく登録します（日付は今日）。違うところを直してから登録してください。"
-          : "修正すると、仕訳は新しい内容で作り直されます。カードからのチャージは、引き落とし仕訳も作り直します。"}
-      </p>
+      <JournalFormModeNotice
+        mode={copy ? "copy" : "edit"}
+        journal={shown.journal}
+        note="カードからのチャージは、引き落とし仕訳も作り直します。"
+      />
       <TransferJournalForm journal={shown.journal} copy={copy} />
     </div>
   );

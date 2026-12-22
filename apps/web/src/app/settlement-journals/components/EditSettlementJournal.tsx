@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/apiFetch";
 import { getJournal, isSettlementJournal, type Journal } from "@/lib/journals/journals";
 import SettlementJournalForm from "./SettlementJournalForm";
+import { JournalFormModeNotice } from "@/app/components/JournalFormMode";
 
 type Loaded = {
   journal?: Journal;
@@ -76,7 +77,7 @@ export default function EditSettlementJournal({ journalId }: { journalId: string
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-black/60 dark:text-white/60">修正すると、仕訳は新しい内容で作り直されます。</p>
+      <JournalFormModeNotice mode="edit" journal={shown.journal} />
       <SettlementJournalForm journal={shown.journal} />
     </div>
   );

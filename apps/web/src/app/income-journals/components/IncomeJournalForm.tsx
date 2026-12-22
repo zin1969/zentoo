@@ -9,6 +9,7 @@ import { getRevenueAccounts, type RevenueAccount } from "@/lib/masters/revenueAc
 import { createIncomeJournal, updateIncomeJournal } from "@/lib/journals/incomeJournals";
 import type { Journal } from "@/lib/journals/journals";
 import { localToday } from "@/lib/dates/localToday";
+import { journalSubmitButton } from "@/app/components/JournalFormMode";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -151,7 +152,7 @@ export default function IncomeJournalForm({ journal, copy = false }: Props = {})
   };
 
   const isSubmitting = status === "submitting";
-  const actionLabel = isEdit ? "修正" : "登録";
+  const submitButton = journalSubmitButton(isEdit ? "edit" : copy ? "copy" : undefined, isSubmitting);
   const inputClass =
     "rounded-md border border-black/15 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-white/15 dark:bg-black/20";
   const labelClass = "text-sm font-medium text-foreground";
@@ -289,9 +290,9 @@ export default function IncomeJournalForm({ journal, copy = false }: Props = {})
       <button
         type="submit"
         disabled={isSubmitting || !revenueAccountId}
-        className="mt-2 inline-flex items-center justify-center rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+        className={`mt-2 inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${submitButton.color}`}
       >
-        {isSubmitting ? `${actionLabel}中...` : actionLabel}
+        {submitButton.label}
       </button>
     </form>
   );
