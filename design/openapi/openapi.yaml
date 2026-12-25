@@ -28,6 +28,8 @@ tags:
     description: 予算（費用科目かタグごとの、週・月・年の額）
   - name: recurring_entries
     description: 決まった支払い（回ごとに確かめてから登録する）
+  - name: loans
+    description: ローンの返済（住宅ローン・教育ローンなど）
 
 paths:
   /login:
@@ -62,6 +64,12 @@ paths:
     $ref: './paths/pay_laters.yaml#/pay-later-bills'
   /pay-later-payments:
     $ref: './paths/pay_laters.yaml#/pay-later-payments'
+  /loans:
+    $ref: './paths/loans.yaml#/loans'
+  /loans/{id}:
+    $ref: './paths/loans.yaml#/loan'
+  /loan-payments:
+    $ref: './paths/loans.yaml#/loan-payments'
   /journals:
     $ref: './paths/journals.yaml#/journals'
   /journals/{id}:
@@ -184,6 +192,12 @@ components:
       $ref: './schemas/pay_laters.yaml#/PayLaterBills'
     PayLaterPaymentRequest:
       $ref: './schemas/pay_laters.yaml#/PayLaterPaymentRequest'
+    Loans:
+      $ref: './schemas/loans.yaml#/Loans'
+    LoanRequest:
+      $ref: './schemas/loans.yaml#/LoanRequest'
+    LoanPaymentRequest:
+      $ref: './schemas/loans.yaml#/LoanPaymentRequest'
     ExpenseAccountRequest:
       $ref: './schemas/accounts.yaml#/ExpenseAccountRequest'
     AccountSavedResponse:

@@ -111,6 +111,7 @@ RSpec.describe 'User isolation', type: :request do
         [ '/card-revolvings', {} ],
         [ '/pay-later-bills', {} ],
         [ '/pay-later-services', {} ],
+        [ '/loans', {} ],
         [ '/asset-accounts', {} ],
         [ '/liability-accounts', {} ],
         [ '/credit-cards', {} ],

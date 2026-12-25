@@ -78,6 +78,8 @@ module Journals
         revolving_payment: result.revolving_payment_ids.include?(journal.id),
         # 請求書の後払い（M52）を払った登録の仕訳か
         pay_later_payment: result.pay_later_payment_ids.include?(journal.id),
+        # ローンの毎月の返済（M54）の仕訳か。直せない（消して登録し直す）
+        loan_payment: result.loan_payment_ids.include?(journal.id),
         # この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）
         direct_debit_journal_id: original_links.first&.direct_debit_id,
         # この仕訳がカード払いの場合、引き落とし仕訳の ID の全部（分割払いでは何回目の順）

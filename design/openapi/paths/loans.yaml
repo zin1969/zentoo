@@ -1,0 +1,192 @@
+# ローンの返済（M54）
+
+loans:
+  get:
+    tags: [loans]
+    summary: ローンの残りと返済の予定
+    description: |
+      ローンごとの、設定・返済条件・残りの元金・登録した返済・これからの予定を返す。
+      新しいトークンはレスポンスヘッダ `X-Next-Token` で返す（本文に `next_token` は含めない）。
+    operationId: listLoans
+    security:
+      - bearerAuth: []
+    responses:
+      '200':
+        description: ローン
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/loans.yaml#/Loans'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+  post:
+    tags: [loans]
+    summary: ローンの追加
+    description: |
+      負債科目（借入金）・設定・返済条件・開始残高の仕訳を一緒に登録する。
+      401 以外では、本文に新しい `next_token` を返す。
+    operationId: createLoan
+    security:
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/loans.yaml#/LoanRequest'
+    responses:
+      '201':
+        description: 追加した
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/accounts.yaml#/AccountSavedResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: バリデーションエラー（`errors`）、名前の重複（`duplicate_account_name`）、口座・費用科目が無い（`bank_account_not_found`・`expense_account_not_found`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
+loan:
+  put:
+    tags: [loans]
+    summary: ローンの変更
+    description: |
+      設定を変え、返済条件を全部入れ替える。登録した返済の仕訳は変えない。
+      401 以外では、本文に新しい `next_token` を返す。
+    operationId: updateLoan
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ローンの ID
+        schema:
+          type: integer
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/loans.yaml#/LoanRequest'
+    responses:
+      '200':
+        description: 変更した
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/accounts.yaml#/AccountSavedResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '404':
+        description: ローンが無い（`loan_not_found`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: バリデーションエラー（`errors`）、名前の重複（`duplicate_account_name`）、口座・費用科目が無い（`bank_account_not_found`・`expense_account_not_found`）、登録した返済と合わない（`loan_conflicts_with_payments`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+  delete:
+    tags: [loans]
+    summary: ローンの削除
+    description: |
+      開始残高の仕訳も消す。新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: deleteLoan
+    security:
+      - bearerAuth: []
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ローンの ID
+        schema:
+          type: integer
+    responses:
+      '204':
+        description: 削除した
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '404':
+        description: ローンが無い（`loan_not_found`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: 返済を登録してある（`loan_in_use`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
+loan-payments:
+  post:
+    tags: [loans]
+    summary: ローンの毎月の返済の登録
+    description: |
+      1 つの回の返済を、明細の通りの元金と利息で登録する。
+      401 以外では、本文に新しい `next_token` を返す。
+    operationId: createLoanPayment
+    security:
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/loans.yaml#/LoanPaymentRequest'
+    responses:
+      '201':
+        description: 登録した
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/journals.yaml#/JournalCreatedResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '404':
+        description: ローンが無い（`loan_not_found`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '409':
+        description: その回は登録してある（`loan_payment_already_registered`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: バリデーションエラー（`errors`）、期間の外の月（`loan_payment_month_out_of_range`）、残りの元金を超える（`loan_payment_exceeds_balance`）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'

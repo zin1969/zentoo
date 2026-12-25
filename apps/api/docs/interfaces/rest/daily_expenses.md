@@ -30,7 +30,7 @@ GET /daily-expenses?month=YYYY-MM
 ## 数え方
 - 本人の費用の明細（借方が費用科目）を、仕訳日ごとに合計する。カード払いも使った日で数える
 - `spent`: ふだんの支出（決まった収支から登録していない仕訳）。[使えるお金](available_money.md)の使うペース（M42）と同じ数え方
-- `recurring`: [決まった収支](recurring_entries.md)から登録した仕訳（`recurring_entry_occurrences` に `journal_id` があるもの。家賃・サブスクなど）
+- `recurring`: [決まった収支](recurring_entries.md)から登録した仕訳（`recurring_entry_occurrences` に `journal_id` があるもの。家賃・サブスクなど）と、[ローンの返済](loans.md)（M54）の利息
 - `days` は月のすべての日を、支出の無い日も 0 で返す（日付の順）
 - `average_spent`: ふだんの支出の 1 日の平均（円未満は切り捨て）。今月は 1 日から今日までの日数、過ぎた月はその月の日数で割る。先の月は `null`
 

@@ -38,6 +38,15 @@ BEGIN
     RAISE EXCEPTION 'pay later already paid: %', journal_id;
   END IF;
 
+  -- ローン（M54）の開始残高は、消すと残りの元金が分からなくなる。額はローンの設定で直し、やめるならローンごと消す
+  IF EXISTS (
+    SELECT 1
+      FROM loans l
+     WHERE l.opening_journal_id = delete_journal.journal_id
+  ) THEN
+    RAISE EXCEPTION 'loan opening journal cannot be deleted: %', journal_id;
+  END IF;
+
   -- 元の仕訳と、そのカード払いで自動で作られた引き落とし仕訳をまとめて消す。
   -- 引き落とし先がカードのカード（M53）では、引き落とし仕訳（払うカードへの請求）から、さらに口座の引き落とし仕訳ができている
   WITH RECURSIVE chain(id) AS (

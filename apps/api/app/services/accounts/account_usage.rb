@@ -14,7 +14,8 @@ module Accounts
     def used(element_type:, ids:, user_id: nil)
       used_in_journals(element_type: element_type, ids: ids, user_id: user_id) |
         used_in_recurring_entries(element_type: element_type, ids: ids, user_id: user_id) |
-        used_in_budgets(element_type: element_type, ids: ids, user_id: user_id)
+        used_in_budgets(element_type: element_type, ids: ids, user_id: user_id) |
+        used_in_loans(element_type: element_type, ids: ids, user_id: user_id)
     end
 
     # そのユーザー以外の人が、仕訳か決まった支払いか予算で使っている科目（共通の科目を自分だけにできるかを見る。M27）
@@ -34,11 +35,24 @@ module Accounts
                   entries.where(credit_element_type: element_type, credit_account_id: ids).pluck(:credit_account_id)
 
       budgets = []
+      loans = []
       if element_type == ElementType::EXPENSES
         budgets = Budget.where.not(user_id: except_user_id).where(expense_account_id: ids).pluck(:expense_account_id)
+        loans = Loan.where.not(user_id: except_user_id).where(interest_expense_account_id: ids).pluck(:interest_expense_account_id)
       end
 
-      (journals + recurring + budgets).to_set
+      (journals + recurring + budgets + loans).to_set
+    end
+
+    # ローン（M54）の引き落とし口座と、利息の費用科目（外部キーがあるので、使っている科目は DB でも消せない）
+    #
+    # @return [Set<Integer>] ids のうち、ローンの設定で使われている科目の ID
+    def used_in_loans(element_type:, ids:, user_id: nil)
+      column = { ElementType::ASSETS => :bank_account_id, ElementType::EXPENSES => :interest_expense_account_id }[element_type]
+      return Set.new if ids.empty? || column.nil?
+
+      loans = user_id ? Loan.where(user_id: user_id) : Loan.all
+      loans.where(column => ids).distinct.pluck(column).to_set
     end
 
     # 予算の対象は費用科目だけ（外部キーがあるので、使っている科目は DB でも消せない）

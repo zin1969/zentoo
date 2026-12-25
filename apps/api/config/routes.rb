@@ -27,6 +27,11 @@ Rails.application.routes.draw do
   get "/card-revolvings", to: "revolvings/schedules#index"
   get "/pay-later-bills", to: "pay_laters/bills#index"
   post "/pay-later-payments", to: "pay_laters/payments#create"
+  get "/loans", to: "loans/loans#index"
+  post "/loans", to: "loans/loans#create"
+  put "/loans/:id", to: "loans/loans#update", constraints: { id: /\d+/ }
+  delete "/loans/:id", to: "loans/loans#destroy", constraints: { id: /\d+/ }
+  post "/loan-payments", to: "loans/payments#create"
   post "/revolving-payments", to: "revolvings/payments#create"
   post "/revolving-opening-journals", to: "revolvings/opening_journals#create"
   put "/journals/:id/revolving", to: "revolvings/journal_revolvings#update", constraints: { id: /\d+/ }

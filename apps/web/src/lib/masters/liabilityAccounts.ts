@@ -14,6 +14,13 @@ export type LiabilityAccount = {
 // 支払い方法の種類: 4 は請求書で払う後払い（M52）
 export const PAYMENT_METHOD_PAY_LATER = 4;
 
+// 支払い方法の種類: 1 はローン（M54）。お買い物・決まった収支の支払い方法には使わない（返済はローンの画面で登録する）
+const PAYMENT_METHOD_LOAN = 1;
+
+export function isPayableLiability(account: LiabilityAccount) {
+  return account.payment_method_type !== PAYMENT_METHOD_LOAN;
+}
+
 export async function getLiabilityAccounts() {
   return apiFetch<LiabilityAccount[]>("/accounts/liability-accounts");
 }

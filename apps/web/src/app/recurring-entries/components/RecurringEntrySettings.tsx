@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/apiFetch";
 import { getAssetAccounts } from "@/lib/masters/assetAccounts";
 import { getExpenseAccounts } from "@/lib/masters/expenseAccounts";
-import { getLiabilityAccounts } from "@/lib/masters/liabilityAccounts";
+import { getLiabilityAccounts, isPayableLiability } from "@/lib/masters/liabilityAccounts";
 import { getRevenueAccounts } from "@/lib/masters/revenueAccounts";
 import {
   KIND_LABELS,
@@ -87,7 +87,7 @@ export default function RecurringEntrySettings() {
 
     Promise.all([getExpenseAccounts(), getRevenueAccounts(), getAssetAccounts(), getLiabilityAccounts()])
       .then(([expense, revenue, asset, liability]) => {
-        if (!cancelled) setAccounts({ expense, revenue, asset, liability });
+        if (!cancelled) setAccounts({ expense, revenue, asset, liability: liability.filter(isPayableLiability) });
       })
       .catch((e) => {
         if (!cancelled) {

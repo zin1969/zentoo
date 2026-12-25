@@ -53,6 +53,7 @@ RSpec.describe 'GET /journals', type: :request do
       'installment_count' => nil,
       'revolving_payment' => false,
       'pay_later_payment' => false,
+      'loan_payment' => false,
       'direct_debit_journal_id' => nil,
       'direct_debit_journal_ids' => []
     )

@@ -152,7 +152,7 @@ journal:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
       '422':
-        description: 引き落とし仕訳は単独で削除できない（`direct_debit_journal_not_deletable`）、払った登録のある後払い（M52）のお買い物（`pay_later_already_paid`。先に払った登録の仕訳を消す）
+        description: 引き落とし仕訳は単独で削除できない（`direct_debit_journal_not_deletable`）、払った登録のある後払い（M52）のお買い物（`pay_later_already_paid`。先に払った登録の仕訳を消す）、ローン（M54）の開始残高（`loan_opening_not_deletable`。ローンの設定で直すか、ローンを消す）
         content:
           application/json:
             schema:

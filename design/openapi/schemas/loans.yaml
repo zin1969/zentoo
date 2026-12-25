@@ -1,0 +1,244 @@
+# ローンの返済（M54）
+
+LoanTerm:
+  type: object
+  required: [start_month, annual_rate, repayment_type, monthly_amount, used_monthly_amount, bonus_months, bonus_amount]
+  properties:
+    start_month:
+      type: string
+      description: 適用開始の月（YYYY-MM）
+    annual_rate:
+      type: number
+      description: 年率（%）
+    repayment_type:
+      type: string
+      enum: [level_payment, interest_only]
+      description: level_payment は元利均等、interest_only は利息だけ
+    monthly_amount:
+      type: [integer, 'null']
+      description: 入れた毎月の額。null は計算する
+    used_monthly_amount:
+      type: [integer, 'null']
+      description: 予定に使っている毎月の額。利息だけの条件と、もう使わない条件は null
+    bonus_months:
+      type: array
+      items:
+        type: integer
+    bonus_amount:
+      type: integer
+      description: ボーナス月に足す額。0 はボーナス払いなし
+
+LoanScheduleRow:
+  type: object
+  required: [payment_month, payment_date, principal, interest, payment, balance_after, bonus, overdue]
+  properties:
+    payment_month:
+      type: string
+      description: どの回か（YYYY-MM）
+    payment_date:
+      type: string
+      format: date
+      description: 返済日。休日は翌営業日
+    principal:
+      type: integer
+    interest:
+      type: integer
+    payment:
+      type: integer
+    balance_after:
+      type: integer
+    bonus:
+      type: boolean
+    overdue:
+      type: boolean
+      description: 返済日が今日までで、まだ登録していない
+
+LoanPayment:
+  type: object
+  required: [journal_id, payment_month, payment_date, principal, interest]
+  properties:
+    journal_id:
+      type: integer
+    payment_month:
+      type: string
+    payment_date:
+      type: string
+      format: date
+    principal:
+      type: integer
+    interest:
+      type: integer
+
+LoanAccountRef:
+  type: object
+  required: [id, name]
+  properties:
+    id:
+      type: integer
+    name:
+      type: string
+
+Loan:
+  type: object
+  required: [id, account_id, name, bank_account, interest_expense_account, payment_day, first_payment_month, payment_count,
+             principal, opening_date, terms, balance, paid_principal_total, paid_interest_total, payments, next, overdue_count,
+             remaining_count, remaining_interest_total, remaining_payment_total, payoff_date, interest_exceeds_payment,
+             large_final_payment, schedule]
+  properties:
+    id:
+      type: integer
+    account_id:
+      type: integer
+      description: 負債科目（借入金）の ID
+    name:
+      type: string
+    bank_account:
+      $ref: '#/LoanAccountRef'
+    interest_expense_account:
+      $ref: '#/LoanAccountRef'
+    payment_day:
+      type: integer
+    first_payment_month:
+      type: string
+    payment_count:
+      type: integer
+    principal:
+      type: integer
+      description: 登録したときの残りの元金
+    opening_date:
+      type: string
+      format: date
+    terms:
+      type: array
+      items:
+        $ref: '#/LoanTerm'
+    balance:
+      type: integer
+      description: 今の残りの元金
+    paid_principal_total:
+      type: integer
+    paid_interest_total:
+      type: integer
+    payments:
+      type: array
+      items:
+        $ref: '#/LoanPayment'
+    next:
+      oneOf:
+        - $ref: '#/LoanScheduleRow'
+        - type: 'null'
+    overdue_count:
+      type: integer
+    remaining_count:
+      type: integer
+    remaining_interest_total:
+      type: integer
+    remaining_payment_total:
+      type: integer
+    payoff_date:
+      type: [string, 'null']
+      format: date
+    interest_exceeds_payment:
+      type: boolean
+      description: 払う額が利息以下で、元金が減らない回がある
+    large_final_payment:
+      type: boolean
+      description: 最後の回の額が、ふだんの額より 1 割を超えて多い
+    schedule:
+      type: array
+      items:
+        $ref: '#/LoanScheduleRow'
+
+Loans:
+  type: object
+  required: [today, loans]
+  properties:
+    today:
+      type: string
+      format: date
+    loans:
+      type: array
+      items:
+        $ref: '#/Loan'
+
+LoanTermRequest:
+  type: object
+  required: [start_month, annual_rate, repayment_type]
+  properties:
+    start_month:
+      type: string
+    annual_rate:
+      type: number
+      minimum: 0
+      maximum: 100
+    repayment_type:
+      type: string
+      enum: [level_payment, interest_only]
+    monthly_amount:
+      type: [integer, 'null']
+      minimum: 1
+    bonus_months:
+      type: array
+      items:
+        type: integer
+        minimum: 1
+        maximum: 12
+    bonus_amount:
+      type: integer
+      minimum: 0
+
+LoanRequest:
+  type: object
+  required: [name, bank_account_id, interest_expense_account_id, payment_day, first_payment_month, payment_count, principal,
+             opening_date, terms]
+  properties:
+    name:
+      type: string
+      maxLength: 50
+    bank_account_id:
+      type: integer
+      description: 引き落とし口座（預金）
+    interest_expense_account_id:
+      type: integer
+      description: 利息を入れる費用科目
+    payment_day:
+      type: integer
+      minimum: 1
+      maximum: 31
+    first_payment_month:
+      type: string
+      description: 次の返済の月（YYYY-MM）
+    payment_count:
+      type: integer
+      minimum: 1
+      maximum: 600
+    principal:
+      type: integer
+      minimum: 1
+    opening_date:
+      type: string
+      format: date
+    terms:
+      type: array
+      minItems: 1
+      maxItems: 100
+      items:
+        $ref: '#/LoanTermRequest'
+
+LoanPaymentRequest:
+  type: object
+  required: [loan_id, payment_month, payment_date, principal, interest]
+  properties:
+    loan_id:
+      type: integer
+    payment_month:
+      type: string
+    payment_date:
+      type: string
+      format: date
+    principal:
+      type: integer
+      minimum: 0
+    interest:
+      type: integer
+      minimum: 0

@@ -66,6 +66,14 @@ DELETE /journals/{id}
 }
 ```
 
+[ローン](loans.md)（M54）の開始残高の仕訳を指定した。額はローンの設定で直し、やめるならローンを消す。
+
+```json
+{
+  "error": "loan_opening_not_deletable"
+}
+```
+
 ### Authorization Error (401 Unauthorized)
 
 ```json

@@ -98,6 +98,12 @@ BEGIN
         WHERE c.journal_id = replace_journal_entry.journal_id
           AND c.element_type = ELEMENT_ASSETS
           AND c.payment_method_type = ASSET_TYPE_RECEIVABLE
+     )
+     -- ローンの返済（M54）は、利息だけの回だと借方が費用だけになる。直すとどの回の返済か分からなくなるので、消して登録し直す
+     OR EXISTS (
+       SELECT 1
+         FROM loan_payments lp
+        WHERE lp.journal_id = replace_journal_entry.journal_id
      ) THEN
     RAISE EXCEPTION 'journal is not a shopping journal: %', journal_id;
   END IF;

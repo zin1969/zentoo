@@ -5,6 +5,7 @@ module Journals
     class JournalNotFound < StandardError; end
     class DirectDebitJournalNotDeletable < StandardError; end
     class PayLaterAlreadyPaid < StandardError; end
+    class LoanOpeningNotDeletable < StandardError; end
 
     def initialize(base: ActiveRecord::Base)
       @base = base
@@ -34,6 +35,9 @@ module Journals
       # 払った登録のある後払い（M52）のお買い物
       when /pay later already paid/
         PayLaterAlreadyPaid.new
+      # ローン（M54）の開始残高
+      when /loan opening journal cannot be deleted/
+        LoanOpeningNotDeletable.new
       else
         error
       end

@@ -536,6 +536,9 @@ Journal:
     pay_later_payment:
       type: boolean
       description: 請求書の後払い（M52）を払った登録の仕訳か
+    loan_payment:
+      type: boolean
+      description: ローンの毎月の返済（M54）の仕訳か。直せない（消して登録し直す）
     direct_debit_journal_id:
       type: [integer, 'null']
       description: この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）

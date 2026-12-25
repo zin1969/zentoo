@@ -25,6 +25,7 @@ export const MENU_SECTIONS: MenuSection[] = [
       { href: "/bank-account-ledgers", title: "通帳", description: "預金口座の出入金と、これからの引き落とし予定を確認する" },
       { href: "/card-usages", title: "カードの週ごとの使用額", description: "週ごとに、カードで払った額を引き落とし口座ごと・カードごとに確認する。分割払い・リボ払いの残りも見る" },
       { href: "/pay-later-bills", title: "後払いの請求", description: "請求書で払う後払い（Paidy・NP 後払いなど）の、払う期日と額を確かめて、払ったら登録する" },
+      { href: "/loans", title: "ローンの返済", description: "住宅ローン・教育ローンなどの残りと返済の予定を確かめて、毎月の返済を元金と利息に分けて登録する" },
       { href: "/monthly-expenses", title: "月次の収支", description: "月ごとの収入・支出を科目別に、収支と一緒に確認する" },
       { href: "/budgets", title: "予算", description: "科目・タグごとの週・月・年の予算と、使った額・残りを確認する（設定もここから）" },
       { href: "/tag-reports", title: "タグの集計", description: "タグ（目的）ごとの支出を、1 年分の月ごとに確認する" },

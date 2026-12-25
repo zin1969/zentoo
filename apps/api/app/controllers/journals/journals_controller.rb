@@ -47,6 +47,10 @@ module Journals
     rescue Journals::PayLaterAlreadyPaidError
       # 払った登録のある後払い（M52）のお買い物。先に払った登録の仕訳を消す
       render json: { error: "pay_later_already_paid" }, status: :unprocessable_content
+
+    rescue Journals::LoanOpeningNotDeletableError
+      # ローン（M54）の開始残高。額はローンの設定で直し、やめるならローンを消す
+      render json: { error: "loan_opening_not_deletable" }, status: :unprocessable_content
     end
   end
 end

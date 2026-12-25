@@ -72,6 +72,10 @@ function deleteErrorMessage(error: unknown) {
     return "払った登録のある後払いのお買い物は、削除できません。先に払った登録の仕訳を削除してください。";
   }
 
+  if (error instanceof ApiError && error.data?.error === "loan_opening_not_deletable") {
+    return "ローンの開始残高は削除できません。額は「ローンの返済」の画面の「変更」で直し、やめるときはローンを削除してください。";
+  }
+
   return "仕訳の削除に失敗しました。時間をおいて再度お試しください。";
 }
 
@@ -157,6 +161,14 @@ function DirectDebitBadge({ journal }: { journal: Journal }) {
     return (
       <span className="rounded bg-teal-100 px-1.5 py-0.5 text-xs text-teal-800 dark:bg-teal-900/30 dark:text-teal-300">
         後払いを払った
+      </span>
+    );
+  }
+
+  if (journal.loan_payment) {
+    return (
+      <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-xs text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300">
+        ローンの返済
       </span>
     );
   }

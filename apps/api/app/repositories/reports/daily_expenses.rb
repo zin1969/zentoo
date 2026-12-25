@@ -13,7 +13,8 @@ module Reports
     end
 
     # from から to まで（両端を含む）の、本人の費用の明細の仕訳日ごとの合計。支出の無い日は返さない。
-    # spent: ふだんの支出（決まった収支から登録していない仕訳）、recurring: 決まった収支から登録した仕訳
+    # spent: ふだんの支出（決まった収支から登録していない仕訳）、recurring: 決まった収支から登録した仕訳と、
+    # ローンの返済（M54）の利息
     #
     # @return [Array<Row>] 日付の順
     def list(user_id:, from:, to:)
@@ -23,7 +24,11 @@ module Reports
                COALESCE(SUM(d.amount) FILTER (WHERE o.journal_id IS NOT NULL), 0) AS recurring
           FROM debits d
           JOIN journals j ON j.id = d.journal_id
-          LEFT JOIN (SELECT DISTINCT journal_id FROM recurring_entry_occurrences WHERE journal_id IS NOT NULL) o
+          LEFT JOIN (
+                 SELECT journal_id FROM recurring_entry_occurrences WHERE journal_id IS NOT NULL
+                  UNION
+                 SELECT journal_id FROM loan_payments
+               ) o
             ON o.journal_id = j.id
          WHERE d.element_type = ?
            AND j.user_id = ?

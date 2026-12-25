@@ -14,7 +14,12 @@ import {
   type AssetAccount
 } from "@/lib/masters/assetAccounts";
 import { getRevenueAccounts, type RevenueAccount } from "@/lib/masters/revenueAccounts";
-import { getLiabilityAccounts, PAYMENT_METHOD_PAY_LATER, type LiabilityAccount } from "@/lib/masters/liabilityAccounts";
+import {
+  getLiabilityAccounts,
+  isPayableLiability,
+  PAYMENT_METHOD_PAY_LATER,
+  type LiabilityAccount
+} from "@/lib/masters/liabilityAccounts";
 import { ApiError, type ApiErrorBody } from "@/lib/api/apiFetch";
 import type { Journal } from "@/lib/journals/journals";
 import { createTag, getTags, type Tag } from "@/lib/masters/tags";
@@ -607,7 +612,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                 a.payment_method_type === POINT_ASSET_TYPE
             )
             .map((a) => ({ ...a, category: "asset" as const })),
-          ...liabilityAccounts.map((a) => ({ ...a, category: "liability" as const }))
+          ...liabilityAccounts.filter(isPayableLiability).map((a) => ({ ...a, category: "liability" as const }))
         ]);
       })
       .catch(handleMasterError("支払い方法の取得に失敗しました。時間をおいて再度お試しください。"));

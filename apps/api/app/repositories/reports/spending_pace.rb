@@ -11,7 +11,7 @@ module Reports
     end
 
     # from から to まで（両端を含む）の、本人の費用の明細の合計。
-    # 決まった収支から登録した仕訳（家賃・サブスクなど）は入れない
+    # 決まった収支から登録した仕訳（家賃・サブスクなど）と、ローンの返済（M54）の利息は入れない
     #
     # @return [Integer]
     def expenses_total(user_id:, from:, to:)
@@ -24,6 +24,9 @@ module Reports
            AND j.journal_dt BETWEEN ?::DATE AND ?::DATE
            AND NOT EXISTS (
              SELECT 1 FROM recurring_entry_occurrences o WHERE o.journal_id = j.id
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM loan_payments lp WHERE lp.journal_id = j.id
            )
       SQL
 

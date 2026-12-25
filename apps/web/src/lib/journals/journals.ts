@@ -63,6 +63,8 @@ export type Journal = {
   revolving_payment: boolean;
   // 請求書の後払い（M52）を払った登録の仕訳か
   pay_later_payment: boolean;
+  // ローンの毎月の返済（M54）の仕訳か。直せない（消して登録し直す）
+  loan_payment: boolean;
   // この仕訳がカード払いの場合、引き落とし仕訳の ID（分割払いでは 1 回目）
   direct_debit_journal_id: number | null;
   // この仕訳がカード払いの場合、引き落とし仕訳の ID の全部（分割払いでは何回目の順）
@@ -151,6 +153,8 @@ export function isEditableJournal(journal: Journal) {
 
   return (
     !journal.original_journal_id &&
+    // 利息だけの返済は、借方が費用だけになる
+    !journal.loan_payment &&
     !isSettlementJournal(journal) &&
     journal.debits.some(isShoppingDebit) &&
     journal.debits.every((debit) => isShoppingDebit(debit) || isEarnedPointDebit(debit, journal)) &&
