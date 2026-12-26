@@ -4100,7 +4100,7 @@ CREATE TABLE public.credits (
     due_date date,
     pay_later_paid_journal_id bigint,
     CONSTRAINT credit_element_type CHECK ((element_type = ANY (ARRAY[1, 2, 3, 4, 5]))),
-    CONSTRAINT credit_installment CHECK (((installment_count >= 1) AND (installment_count <= 60) AND ((installment_count = 1) OR ((element_type = 2) AND (payment_method_type = 3))) AND (installment_fee >= 0) AND ((installment_count > 1) OR (installment_fee = 0)))),
+    CONSTRAINT credit_installment CHECK ((((installment_count >= 1) AND (installment_count <= 60)) AND ((installment_count = 1) OR ((element_type = 2) AND (payment_method_type = 3))) AND (installment_fee >= 0) AND ((installment_count > 1) OR (installment_fee = 0)))),
     CONSTRAINT credit_pay_later CHECK ((((due_date IS NULL) AND (pay_later_paid_journal_id IS NULL)) OR ((element_type = 2) AND (payment_method_type = 4) AND (due_date IS NOT NULL)))),
     CONSTRAINT credit_payment_method_type CHECK ((((element_type = 1) AND (payment_method_type = ANY (ARRAY[1, 2, 3, 4, 5, 6, 7]))) OR ((element_type = 2) AND (payment_method_type = ANY (ARRAY[1, 2, 3, 4]))) OR ((element_type = ANY (ARRAY[3, 4, 5])) AND (payment_method_type = 0)))),
     CONSTRAINT credit_revolving CHECK (((NOT revolving) OR ((element_type = 2) AND (payment_method_type = 3) AND (installment_count = 1)))),
@@ -4223,7 +4223,7 @@ CREATE TABLE public.direct_debit_journals (
     payment_date_overridden boolean DEFAULT false NOT NULL,
     installment_number integer,
     installment_count integer,
-    CONSTRAINT direct_debit_journal_installment CHECK ((((installment_number IS NULL) AND (installment_count IS NULL)) OR ((installment_count >= 2) AND (installment_count <= 60) AND ((installment_number >= 1) AND (installment_number <= installment_count)))))
+    CONSTRAINT direct_debit_journal_installment CHECK ((((installment_number IS NULL) AND (installment_count IS NULL)) OR (((installment_count >= 2) AND (installment_count <= 60)) AND ((installment_number >= 1) AND (installment_number <= installment_count)))))
 );
 
 
