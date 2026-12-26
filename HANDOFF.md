@@ -97,7 +97,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-26�
 - 改善（2026-12-26、ユーザーの感想）: お買い物登録の店舗名・品目名に、一度に消す「×」（`src/app/components/ClearTextButton.tsx`）と、明細・レシート全体の「値引きを外す」を付けた。外すと、支払い方法が 1 つなら支払いの金額も外した後の合計にする（`JournalEntryForm` の `removeDiscounts`）。Web だけ。マイルストーンにはしない。開発環境の画面はユーザーが確かめた（2026-12-26）。本番にもデプロイして確かめた（2026-12-26）。
 - 改善（2026-12-26、ユーザーが候補から選んだ）: 仕訳一覧に期間のボタン（今月・先月・3 か月・今年・すべて）を付けた。「すべての期間」のチェックは「すべて」のボタンに変えた。計算は `src/lib/journals/periodPresets.ts`（URL の形は変えていない）。Web だけ。マイルストーンにはしない。本番にもデプロイして確かめた（2026-12-26）。
 - 改善（2026-12-26、家族の感想）: お買い物登録・収入登録で、子科目のある科目を選ぶと、子科目を「〇〇のまま」にする（前は毎回選ばないと登録できなかった）。Web だけ。マイルストーンにはしない。本番にもデプロイして確かめた（2026-12-26）。
-- 改善（2026-12-26、ユーザーが選んだ。M58 の続き）: ホームの「未分類の支出」の案内を、人ごとに消せるようにした（ホームの「この案内を出さない」。戻すのは予算の画面の「ホームにも案内を出す」）。`users.uncategorized_reminder_hidden`（マイグレーション `20261226150000`）、`PUT /uncategorized-reminder`、`spec/requests/uncategorized_reminders_spec.rb`。マイルストーンにはしない。RSpec・rubocop・brakeman・tsc・lint・画面・本番は、まだ確かめていない。
+- 改善（2026-12-26、ユーザーが選んだ。M58 の続き）: ホームの「未分類の支出」の案内を、人ごとに消せるようにした（ホームの「この案内を出さない」。戻すのは予算の画面の「ホームにも案内を出す」）。`users.uncategorized_reminder_hidden`（マイグレーション `20261226150000`）、`PUT /uncategorized-reminder`、`spec/requests/uncategorized_reminders_spec.rb`。マイルストーンにはしない。RSpec・rubocop・brakeman・tsc・lint は通り、開発環境の画面もユーザーが確かめた（2026-12-27）。本番はまだ。
 - **M58 お買い物登録を、金額・支払い方法・もらったポイントだけで登録できる**は 2026-12-26 に本番で確かめて完了（家族の感想。Web だけ）。tsc・lint は通り、開発環境の画面もユーザーが確かめた（2026-12-26）。家族の感想はこれから聞く。決めごとは `docs/milestones.md` の M58。
 - **M57 仕訳を、複数の言葉と種類で探せる**は 2026-12-26 に本番で確かめて完了（ユーザーが検索の案から選んだ）。作ったもの（`Journals::JournalKind`、`spec/requests/journals/journal_kinds_spec.rb`。DB は変えていない）。決めごとは `docs/milestones.md` の M57。
 - **M56 かんたん入力（金額と払い方だけの登録）**は 2026-12-26 に本番で確かめて完了（ユーザーが候補から選んだ）。作ったもの（マイグレーション `20261226140000_add_uncategorized_expense_account`、`GET /uncategorized-expenses`、`spec/requests/reports/uncategorized_expenses_spec.rb`、画面は `/quick-entry`）。RSpec・rubocop・brakeman・tsc・lint は通った（2026-12-26）。決めごとと作りは `docs/milestones.md` の M56。ほかの候補は「買う前の試算」「カード明細の CSV 取り込み」。
@@ -161,7 +161,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-26�
 - **本番で `db:seed` をやり直さない**（管理画面で消した口座・カードが復活する）。本番に足すデータはマイグレーションで入れる（例: 収益科目の初期値は `20261121120000_create_revenue_accounts`）。
 - `db:prepare` は DB を**新しく作ったときだけ** seed する。entrypoint が、パスワードを持つユーザーがいなければ seed を再実行して補っている。
 - 本番は全 gem のモデルを eager load する。使っていない gem（Solid*）が余計な DB を要求する。
-- `db:migrate` は開発 DB から `structure.sql` を書き直す。差分を確認してからコミットする。
+- `db:migrate` は開発 DB から `structure.sql` を書き直す。差分を確認してからコミットする。`credit_installment` と `direct_debit_journal_installment` の 2 行が括弧だけ違う差分は、意味が同じなので `git restore` で戻す（2026-12-27）。
 - DB 関数の `CREATE OR REPLACE` を使うマイグレーションは不可逆（`down` で `IrreversibleMigration`）。規約は `docs/rules/rails_db_logic_coding_standards.md`。
 - macOS の BSD `sed` は置換に `\n` を使えない。Edit ツールを使う。
 - `find /` は実行しない。
