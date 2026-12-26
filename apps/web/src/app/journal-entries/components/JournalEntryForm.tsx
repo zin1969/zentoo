@@ -389,13 +389,12 @@ type PayLaterDueDateProps = {
   account: PaymentAccount | undefined;
   journalDate: string;
   dueDate: string;
-  inputClass: string;
   onChange: (dueDate: string) => void;
 };
 
 // 請求書の後払い（M52）の期日。買うごとに請求するサービスは請求書の期日を入れる（空なら買った日 + 目安の日数）。
 // 月ごとにまとめて請求するサービスは、締め日・期日から決まる
-function PayLaterDueDate({ account, journalDate, dueDate, inputClass, onChange }: PayLaterDueDateProps) {
+function PayLaterDueDate({ account, journalDate, dueDate, onChange }: PayLaterDueDateProps) {
   if (!isPayLaterAccount(account)) return null;
 
   if (!isPerPurchasePayLater(account)) {
@@ -1596,7 +1595,6 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                 account={paymentAccounts.find((a) => paymentKey(a) === line.paymentKey)}
                 journalDate={date}
                 dueDate={line.dueDate}
-                inputClass={lineInputClass}
                 onChange={(dueDate) => updateCreditLine(line.key, { dueDate })}
               />
             </div>
