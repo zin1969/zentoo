@@ -8,6 +8,7 @@ import DateInput from "@/app/components/DateInput";
 import { createJournalEntry } from "@/app/journal-entries/actions/createJournalEntry";
 import { ApiError } from "@/lib/api/apiFetch";
 import { localToday } from "@/lib/dates/localToday";
+import { journalListUrlOfDay } from "@/lib/journals/journalListUrl";
 import { getJournal } from "@/lib/journals/journals";
 import { getAssetAccounts, POINT_ASSET_TYPE } from "@/lib/masters/assetAccounts";
 import { getExpenseAccounts, type ExpenseAccount } from "@/lib/masters/expenseAccounts";
@@ -42,6 +43,7 @@ type Masters = {
 
 type Saved = {
   journalId: number;
+  date: string;
   amount: number;
   paymentName: string;
   // カード払いの引き落とし日（取れたときだけ）
@@ -215,7 +217,7 @@ export default function QuickEntryForm() {
       });
 
       rememberPayment(payment.key);
-      setSaved({ journalId, amount: amountValue, paymentName: payment.name, paymentDate: null });
+      setSaved({ journalId, date, amount: amountValue, paymentName: payment.name, paymentDate: null });
       // 払い方と日付は、続けて入れるときのために残す
       setAmount("");
       setStoreName("");
@@ -269,6 +271,9 @@ export default function QuickEntryForm() {
               </button>
               <Link href={`/journal-entries/${saved.journalId}/edit`} className="font-medium underline underline-offset-2">
                 くわしく直す
+              </Link>
+              <Link href={journalListUrlOfDay(saved.date)} className="font-medium underline underline-offset-2">
+                この日の仕訳を見る
               </Link>
             </div>
           </section>

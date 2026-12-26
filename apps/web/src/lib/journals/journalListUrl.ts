@@ -35,6 +35,11 @@ export function journalListUrl(query: JournalListQuery): string {
   return search ? `${DEFAULT_URL}?${search}` : DEFAULT_URL;
 }
 
+// その日の仕訳だけの一覧。登録した直後に、登録した仕訳を確かめるため
+export function journalListUrlOfDay(date: string): string {
+  return journalListUrl({ from: date, to: date, all: false, q: "", account: "", tag: "", page: 1 });
+}
+
 export function rememberJournalListUrl(url: string) {
   try {
     window.sessionStorage.setItem(STORAGE_KEY, url);

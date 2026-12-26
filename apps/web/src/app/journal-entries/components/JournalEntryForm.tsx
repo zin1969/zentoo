@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { lastJournalListUrl } from "@/lib/journals/journalListUrl";
+import { journalListUrlOfDay, lastJournalListUrl } from "@/lib/journals/journalListUrl";
 import { createJournalEntry } from "../actions/createJournalEntry";
 import { updateJournalEntry } from "../actions/updateJournalEntry";
 import { ExpenseAccount, getExpenseAccounts } from "@/lib/masters/expenseAccounts";
@@ -564,6 +565,8 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
   const [paymentAccounts, setPaymentAccounts] = useState<PaymentAccount[]>([]);
 
   const [status, setStatus] = useState<Status>("idle");
+  // 登録したばかりの仕訳（登録のあとの知らせから、その仕訳へ移れるように）
+  const [saved, setSaved] = useState<{ journalId: number; date: string; amount: number } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // 明細ごとの品目名の欄（明細を足したときに、その欄へ移るため）
   const itemNameInputs = useRef(new Map<string, HTMLInputElement>());
@@ -936,8 +939,9 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
         return;
       }
 
-      await createJournalEntry(body);
+      const { journal_id: journalId } = await createJournalEntry(body);
 
+      setSaved({ journalId, date, amount: debitTotal });
       setStatus("success");
       setDate(localToday());
       setStoreName("");
@@ -975,10 +979,24 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
       onSubmit={handleSubmit}
       className="flex w-full flex-col gap-5 rounded-xl border border-black/10 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-black/20"
     >
-      {status === "success" && (
-        <p className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-900/30 dark:text-green-300">
-          登録しました。
-        </p>
+      {status === "success" && saved && (
+        <div
+          role="status"
+          className="flex flex-col gap-2 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-900/30 dark:text-green-300"
+        >
+          <p>
+            登録しました: {saved.date.replaceAll("-", "/")}{" "}
+            <span className="font-semibold tabular-nums">¥{saved.amount.toLocaleString("ja-JP")}</span>
+          </p>
+          <div className="flex flex-wrap gap-4">
+            <Link href={`/journal-entries/${saved.journalId}/edit`} className="font-medium underline underline-offset-2">
+              くわしく直す
+            </Link>
+            <Link href={journalListUrlOfDay(saved.date)} className="font-medium underline underline-offset-2">
+              この日の仕訳を見る
+            </Link>
+          </div>
+        </div>
       )}
 
       {errorMessage && (

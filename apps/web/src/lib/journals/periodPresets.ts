@@ -1,5 +1,5 @@
 // 仕訳一覧の期間のボタン。今日は端末のローカル日付で見る。
-// 終わりは月末・年末まで（先の日付のカードの引き落としなども出すため）
+// 「今日」のほかは、終わりは月末・年末まで（先の日付のカードの引き落としなども出すため）
 
 export type Period = { from: string; to: string };
 
@@ -23,7 +23,11 @@ export function currentMonth(today = new Date()): Period {
 }
 
 export function periodPresets(today = new Date()): { label: string; period: Period }[] {
+  const todayText = formatDate(today);
+
   return [
+    // 今日の日付の仕訳だけ（先の引き落としに埋もれず、今日の買い物を見つけるため）
+    { label: "今日", period: { from: todayText, to: todayText } },
     { label: "今月", period: currentMonth(today) },
     { label: "先月", period: months(today, -1, -1) },
     // 今月と、その前の 2 か月
