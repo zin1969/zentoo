@@ -5,6 +5,7 @@ module Reports
   # 使えるお金 = すぐ使えるお金（現金・預金・電子マネー）− 未払いのカード − 期間の終わりまでの決まった支払い。
   # 未払いのカードからは、期間の後に引き落とされる分割の元金（M49）とリボの元金（M51）を除き、期間の中のリボの利息を足す。
   # 請求書の後払い（M52）の、期間の終わりまでに期日が来る未払いの請求も引く。
+  # ローン（M55）は、期間の終わりまでの返済の予定（元金 + 利息）だけを引く。残りの元金は引かない。
   # すぐ使えるお金は、口座ごとに「残高 − 取り置き額（M47）」。残高が取り置き額を下回ったら、マイナスのまま引く。
   # 期間は今日から次の給料日の前日まで（給料日が分からなければ月末まで）。
   # 前の給料日から昨日までの使うペースと、そのペースで使えるお金が無くなる日も返す（M42）
@@ -21,7 +22,7 @@ module Reports
     def initialize(
       balances: AccountBalances.new, occurrences: PendingRecurringOccurrences.new, spending: SpendingPace.new,
       installments: CardInstallments.new, revolvings: Revolvings::ScheduleService.new,
-      pay_later_bills: PayLaters::BillsService.new
+      pay_later_bills: PayLaters::BillsService.new, loans: Loans::OverviewService.new
     )
       @balances = balances
       @occurrences = occurrences
@@ -29,6 +30,7 @@ module Reports
       @installments = installments
       @revolvings = revolvings
       @pay_later_bills = pay_later_bills
+      @loans = loans
     end
 
     def call(user:, today: Date.current)
@@ -77,7 +79,9 @@ module Reports
         { service: bill[:service], due_date: bill[:due_date], amount: bill[:amount], status: bill[:status] }
       end
       pay_later_total = pay_later_rows.sum { |r| r[:amount] }
-      available = spendable_total - cards_total - recurring_total - pay_later_total
+      loan_rows = loan_payments(user, today, end_date)
+      loans_total = loan_rows.sum { |r| r[:amount] }
+      available = spendable_total - cards_total - recurring_total - pay_later_total - loans_total
 
       {
         today: today,
@@ -108,6 +112,7 @@ module Reports
         },
         recurring: { total: recurring_total, items: recurring_rows },
         pay_later: { total: pay_later_total, items: pay_later_rows },
+        loans: { total: loans_total, items: loan_rows },
         # 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46）
         today_spent: @spending.expenses_total(user_id: user.id, from: today, to: today),
         pace: pace(user, entries, spendable, today, end_date, available)
@@ -115,6 +120,14 @@ module Reports
     end
 
     private
+
+    # 期間の終わりまでの、まだ登録していないローンの返済（M55）。返済日を過ぎて未登録の回も入れる（口座からはもう引かれているはず）
+    def loan_payments(user, today, end_date)
+      @loans.planned_payments(user: user, today: today)
+            .select { |row| row[:payment_date] <= end_date }
+            .sort_by { |row| [ row[:payment_date], row[:loan_id] ] }
+            .map { |row| { loan_id: row[:loan_id], name: row[:name], date: row[:payment_date], amount: row[:payment], overdue: row[:overdue] } }
+    end
 
     # リボの設定のあるカードごとの、期間の終わりの日より後に払う予定の元金と、期間の中の予定の利息（M51）。
     # 引き落とし日を過ぎて未登録の回は、期間の中（今日）に払うものとして扱う

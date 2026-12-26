@@ -240,17 +240,19 @@ LedgerEntry:
     - card_account_id
     - journal_ids
     - recurring_entry_id
+    - loan_id
     - planned_date
     - overdue
     - items
   properties:
     row_type:
       type: string
-      enum: [carried_over, journal, card_payment, recurring, revolving]
+      enum: [carried_over, journal, card_payment, recurring, revolving, loan]
       description: |
         carried_over = 繰越（1 行目）、journal = 1 つの仕訳、card_payment = 同じ日・同じカードの引き落としのまとめ、
         recurring = 決まった収支でまだ登録していない今日以降の予定（M40）、
-        revolving = リボ払いのまだ登録していない回の予定（M51。見込みの元金 + 利息。引き落とし日を過ぎた回は今日の日付）
+        revolving = リボ払いのまだ登録していない回の予定（M51。見込みの元金 + 利息。引き落とし日を過ぎた回は今日の日付）、
+        loan = ローンのまだ登録していない返済の予定（M55。返済日を過ぎた回は今日の日付）
     date:
       type: string
       format: date
@@ -269,20 +271,23 @@ LedgerEntry:
       description: この行のあとの残高。マイナスは残高の不足
     scheduled:
       type: boolean
-      description: 今日（日本時間）より後の、まだ引き落とされていない予定。決まった収支の予定・リボの予定の行は今日の分も true
+      description: 今日（日本時間）より後の、まだ引き落とされていない予定。決まった収支・リボ・ローンの予定の行は今日の分も true
     card_account_id:
       type: [integer, 'null']
       description: カードの行・リボの予定の行と、カード払いの決まった収支の予定の行の、カード（負債科目）の ID。それ以外は null
     planned_date:
       type: [string, 'null']
       format: date
-      description: リボの予定の行の、本来の引き落とし日。それ以外は null
+      description: リボ・ローンの予定の行の、本来の引き落とし日。それ以外は null
     overdue:
       type: boolean
-      description: リボの予定の行で、引き落とし日を過ぎてまだ登録していない回（今日の日付で入れている）。それ以外は false
+      description: リボ・ローンの予定の行で、引き落とし日・返済日を過ぎてまだ登録していない回（今日の日付で入れている）。それ以外は false
     recurring_entry_id:
       type: [integer, 'null']
       description: 決まった収支の予定の行の、決まった収支の ID。それ以外は null
+    loan_id:
+      type: [integer, 'null']
+      description: ローンの予定の行の、ローンの ID（M55）。それ以外は null
     journal_ids:
       type: array
       items:
@@ -363,8 +368,8 @@ BalanceShortfalls:
               properties:
                 row_type:
                   type: string
-                  enum: [journal, card_payment, recurring, revolving]
-                  description: card_payment は同じ日・同じカードの引き落としのまとめ、recurring は決まった収支の予定（M40）、revolving はリボの予定（M51）
+                  enum: [journal, card_payment, recurring, revolving, loan]
+                  description: card_payment は同じ日・同じカードの引き落としのまとめ、recurring は決まった収支の予定（M40）、revolving はリボの予定（M51）、loan はローンの返済の予定（M55）
                 description:
                   type: [string, 'null']
                   description: 摘要（カードの名前か、明細の項目名・店舗名）
@@ -376,7 +381,7 @@ BalanceShortfalls:
 
 AvailableMoney:
   type: object
-  required: [today, payday, end_date, days, available, per_day, spendable, cards, recurring, pay_later, reserve_shortfalls, today_spent, pace]
+  required: [today, payday, end_date, days, available, per_day, spendable, cards, recurring, pay_later, loans, reserve_shortfalls, today_spent, pace]
   properties:
     today:
       type: string
@@ -503,6 +508,33 @@ AvailableMoney:
               status:
                 type: string
                 enum: [overdue, soon, later]
+    loans:
+      type: object
+      required: [total, items]
+      description: ローン（M55）の、期間の終わりまでの、まだ登録していない返済（返済日を過ぎたものを含む）。使えるお金から引く。残りの元金は引かない
+      properties:
+        total:
+          type: integer
+        items:
+          type: array
+          items:
+            type: object
+            required: [loan_id, name, date, amount, overdue]
+            properties:
+              loan_id:
+                type: integer
+              name:
+                type: string
+              date:
+                type: string
+                format: date
+                description: 本来の返済日
+              amount:
+                type: integer
+                description: 元金 + 利息の見込み
+              overdue:
+                type: boolean
+                description: 返済日を過ぎて、まだ登録していない
     recurring:
       type: object
       required: [total, items]

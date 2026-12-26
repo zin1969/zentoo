@@ -27,6 +27,22 @@ export default function LoansView() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  // 通帳から「#loan-<ローンの ID>」で開いたローン（M55）
+  const [targetLoanId] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+
+    const match = window.location.hash.match(/^#loan-(\d+)$/);
+    return match ? Number(match[1]) : null;
+  });
+  const loaded = data !== null;
+
+  // 読み込んだあと、通帳から開いたローンまでスクロールする（登録し直したあとは動かさない）
+  useEffect(() => {
+    if (!loaded || targetLoanId === null) return;
+
+    document.getElementById(`loan-${targetLoanId}`)?.scrollIntoView({ block: "start" });
+  }, [loaded, targetLoanId]);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -122,6 +138,7 @@ export default function LoansView() {
                 key={loan.id}
                 loan={loan}
                 busy={busy}
+                openPayment={loan.id === targetLoanId}
                 onPay={(input, onSaved) =>
                   run(
                     () => createLoanPayment(input),
@@ -161,7 +178,7 @@ export default function LoansView() {
         予定は見込みです。利息は 残りの元金 × 年率 ÷ 12 で計算し、ボーナス分の残高は分けないので、銀行の返済予定表と元金・利息の内訳が少しずれます。毎月の返済は明細の通りに直して登録してください。
       </p>
       <p className={noteClass}>
-        通帳・残高が足りなくなるときの警告・使えるお金には、ローンの予定はまだ入りません。返済を「決まった収支」に入れているときは、設定は残したまま、返済はこの画面で登録し、決まった収支のその回は「今回はなし」にしてください（両方で登録すると二重になります）。
+        まだ登録していない返済は、引き落とし口座の通帳・残高が足りなくなるときの警告・使えるお金に、予定として入ります。返済を「決まった収支」にも入れていると予定が二重に引かれるので、決まった収支の設定は削除してください（登録した仕訳は残ります）。
       </p>
     </div>
   );

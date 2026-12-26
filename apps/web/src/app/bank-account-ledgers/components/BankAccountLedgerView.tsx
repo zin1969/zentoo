@@ -67,8 +67,20 @@ function RevolvingBadge({ entry }: { entry: LedgerEntry }) {
   );
 }
 
+// ローンのまだ登録していない返済の予定（M55）の印。押すと、「ローンの返済」のそのローンの登録欄を開く
+function LoanBadge({ entry }: { entry: LedgerEntry }) {
+  return (
+    <Link
+      href={`/loans#loan-${entry.loan_id}`}
+      className="shrink-0 rounded bg-teal-100 px-1.5 py-0.5 text-xs text-teal-800 dark:bg-teal-900/30 dark:text-teal-300"
+    >
+      {entry.overdue && entry.planned_date ? `ローン・${formatDate(entry.planned_date)} 分が未登録` : "ローン・登録"}
+    </Link>
+  );
+}
+
 function entryKey(entry: LedgerEntry, index: number) {
-  return `${entry.row_type}-${entry.date}-${entry.card_account_id ?? ""}-${entry.journal_ids[0] ?? entry.recurring_entry_id ?? entry.planned_date ?? index}`;
+  return `${entry.row_type}-${entry.date}-${entry.card_account_id ?? entry.loan_id ?? ""}-${entry.journal_ids[0] ?? entry.recurring_entry_id ?? entry.planned_date ?? index}`;
 }
 
 type EntryRowProps = {
@@ -93,6 +105,7 @@ function EntryRow({ entry, open, onToggle }: EntryRowProps) {
         </span>
         {entry.row_type === "recurring" && <RecurringBadge />}
             {entry.row_type === "revolving" && <RevolvingBadge entry={entry} />}
+            {entry.row_type === "loan" && <LoanBadge entry={entry} />}
         {entry.scheduled && (
           <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
             予定
@@ -167,6 +180,7 @@ function EntryTableRows({ entry, open, onToggle }: EntryRowProps) {
             )}
             {entry.row_type === "recurring" && <RecurringBadge />}
             {entry.row_type === "revolving" && <RevolvingBadge entry={entry} />}
+            {entry.row_type === "loan" && <LoanBadge entry={entry} />}
             {entry.scheduled && (
               <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
                 予定

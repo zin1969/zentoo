@@ -206,6 +206,24 @@ export default function AvailableMoneyCard() {
               ))}
             </>
           )}
+          {/* ローンの返済（M55）。この期間の返済（未登録のまま過ぎたものも）だけを引く。残りの元金は引かない */}
+          {data.loans.items.length > 0 && (
+            <>
+              <BreakdownRow label="ローンの返済（まだ登録していない分）" amount={data.loans.total} sign="−" />
+              {data.loans.items.map((item) => (
+                <li
+                  key={`l-${item.loan_id}-${item.date}`}
+                  className="flex items-baseline justify-between gap-2 pl-3 text-xs opacity-80"
+                >
+                  <span className="min-w-0 truncate">
+                    {formatDate(item.date)} {item.name}
+                    {item.overdue && "（未登録）"}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{formatYen(item.amount)}</span>
+                </li>
+              ))}
+            </>
+          )}
         </ul>
         <p className="mt-2 text-xs opacity-70">
           残高は {formatDate(data.end_date)} の時点（先の日付で登録してある分を含む）です。取り置き額（「口座」の画面で設定）は除いています。カードは引き落とし日に関わらず全額を引いています。決まった支払いの金額は目安です。

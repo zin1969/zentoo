@@ -5,9 +5,9 @@ module Reports
   # 通帳（get_bank_account_ledger）と同じく、登録してある仕訳と決まった収支の予定（M40）の日付順に残高を積み上げて、
   # 今日から「口座の最後の予定日」と「来月末」の遅いほうまでで、1 日の終わりの残高が最初にマイナスになる日を口座ごとに探す
   class BalanceShortfallsService
-    def initialize(repository: BankAccountLedger.new, revolvings: RevolvingLedgerRows.new)
+    def initialize(repository: BankAccountLedger.new, planned: PlannedLedgerRows.new)
       @repository = repository
-      @revolvings = revolvings
+      @planned = planned
     end
 
     def call(user:)
@@ -24,8 +24,8 @@ module Reports
       last_date = @repository.last_entry_date(user_id: user.id, asset_account_id: account.id)
       to = [ today.next_month.end_of_month, last_date ].compact.max
       rows = @repository.list(user_id: user.id, asset_account_id: account.id, from: today, to: to, today: today)
-      # リボの予定（M51）も入れる。引き落とし日を過ぎて未登録の回は今日の出金
-      rows = @revolvings.merge(user: user, asset_account_id: account.id, rows: rows, from: today, to: to, today: today)
+      # リボの予定（M51）とローンの返済の予定（M55）も入れる。引き落とし日を過ぎて未登録の回は今日の出金
+      rows = @planned.merge(user: user, asset_account_id: account.id, rows: rows, from: today, to: to, today: today)
 
       date, balance = first_negative_day(rows, today)
       return nil unless date
@@ -53,7 +53,7 @@ module Reports
 
     def present_withdrawal(row)
       {
-        # journal・card_payment・recurring（決まった収支の予定。M40）・revolving（リボの予定。M51）
+        # journal・card_payment・recurring（決まった収支の予定。M40）・revolving（リボの予定。M51）・loan（ローンの返済の予定。M55）
         row_type: row.row_type,
         description: row.description,
         amount: row.withdrawal,

@@ -40,14 +40,16 @@ function Figure({ label, value }: { label: string; value: string }) {
 type LoanPanelProps = {
   loan: Loan;
   busy: boolean;
+  // 登録欄を開いておく（通帳から開いたとき）
+  openPayment: boolean;
   onPay: (input: LoanPaymentInput, onSaved: () => void) => void;
   onEdit: () => void;
   onDelete: () => void;
 };
 
 // ローン 1 つの、残り・次の返済・見通し・返済予定表・登録した返済
-export default function LoanPanel({ loan, busy, onPay, onEdit, onDelete }: LoanPanelProps) {
-  const [paying, setPaying] = useState(false);
+export default function LoanPanel({ loan, busy, openPayment, onPay, onEdit, onDelete }: LoanPanelProps) {
+  const [paying, setPaying] = useState(openPayment);
   const [showAll, setShowAll] = useState(false);
   const [showAllPayments, setShowAllPayments] = useState(false);
 
@@ -57,7 +59,7 @@ export default function LoanPanel({ loan, busy, onPay, onEdit, onDelete }: LoanP
   const payments = showAllPayments ? loan.payments : loan.payments.slice(0, PREVIEW);
 
   return (
-    <li className={sectionClass}>
+    <li id={`loan-${loan.id}`} className={`${sectionClass} scroll-mt-4`}>
       <div className="flex flex-col gap-0.5">
         <h2 className="text-base font-semibold text-foreground">{loan.name}</h2>
         <span className={noteClass}>

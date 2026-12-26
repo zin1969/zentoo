@@ -16,13 +16,37 @@ module Loans
       { today: today, loans: loans.map { |loan| overview(loan, today) } }
     end
 
+    # まだ登録していない返済の予定（M55。通帳・残高不足の警告・使えるお金に入れる）
+    #
+    # @param bank_account_id [Integer, nil] 指定すると、その口座から返すローンだけ
+    # @return [Array<Hash>] ローンの順、その中は回の順。schedule の行に loan_id と name を足したもの
+    def planned_payments(user:, today:, bank_account_id: nil)
+      loans = user.loans.includes(:liability_account, :loan_terms, opening_journal: :credits).order(:id)
+      loans = loans.where(bank_account_id: bank_account_id) if bank_account_id
+
+      loans.flat_map do |loan|
+        result = schedule_of(loan, @repository.payments(loan: loan))
+        schedule_rows(loan, result.rows, today).map { |row| row.merge(loan_id: loan.id, name: loan.liability_account.name) }
+      end
+    end
+
     private
+
+    def schedule_of(loan, payments)
+      balance = principal_of(loan) - payments.sum(&:principal)
+      Schedule.new(balance: balance, months: unregistered_months(loan, payments), terms: terms(loan)).call
+    end
+
+    # 登録したときの残りの元金
+    def principal_of(loan)
+      loan.opening_journal.credits.sum { |credit| credit.amount.to_i }
+    end
 
     def overview(loan, today)
       payments = @repository.payments(loan: loan)
-      principal = loan.opening_journal.credits.sum { |credit| credit.amount.to_i }
+      principal = principal_of(loan)
       balance = principal - payments.sum(&:principal)
-      result = Schedule.new(balance: balance, months: unregistered_months(loan, payments), terms: terms(loan)).call
+      result = schedule_of(loan, payments)
       rows = schedule_rows(loan, result.rows, today)
 
       {

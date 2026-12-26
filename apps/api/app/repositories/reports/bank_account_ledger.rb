@@ -8,10 +8,11 @@ module Reports
     #           "recurring"（決まった収支でまだ登録していない今日以降の回。M40）
     # journal_ids: カードの行は元のお買い物の仕訳、それ以外はその仕訳（予定の行は空）
     # recurring_entry_id: 予定の行の、決まった収支の ID。それ以外は nil
-    # planned_date・overdue: リボの予定の行（"revolving"。M51 で Ruby が差し込む）の、本来の引き落とし日と、それが今日以前で未登録か
+    # loan_id: ローンの予定の行（"loan"。M55 で Ruby が差し込む）の、ローンの ID。それ以外は nil
+    # planned_date・overdue: リボの予定の行（"revolving"。M51 で Ruby が差し込む）とローンの予定の行の、本来の引き落とし日と、それが今日以前で未登録か
     Row = Struct.new(
       :row_type, :entry_date, :card_account_id, :description, :deposit, :withdrawal, :balance, :journal_ids,
-      :recurring_entry_id, :planned_date, :overdue,
+      :recurring_entry_id, :loan_id, :planned_date, :overdue,
       keyword_init: true
     )
 

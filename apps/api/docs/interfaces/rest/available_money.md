@@ -25,7 +25,7 @@ GET /available-money
 パラメータは無い。
 
 ## 計算のしかた
-- **使えるお金 = すぐ使えるお金 − 未払いのカード − 期間の終わりまでの決まった支払い − 期間の終わりまでの後払いの請求**
+- **使えるお金 = すぐ使えるお金 − 未払いのカード − 期間の終わりまでの決まった支払い − 期間の終わりまでの後払いの請求 − 期間の終わりまでのローンの返済**
 - 期間: 今日（日本時間）から、次の給料日の前日まで
   - 次の給料日: [決まった収支](recurring_entries.md)の収入で、借方がすぐ使えるお金の口座のもののうち、今日より後で、まだ登録も「今回はなし」もしていない最初の回の日（来月末まで見る）
   - 見つからなければ、今月末まで（`payday` は `null`）
@@ -38,6 +38,7 @@ GET /available-money
   - すぐ使えるお金どうしの振替（預金 → 電子マネーのチャージなど）は差し引きゼロなので入れない。証券・投資への積立は出金
   - 金額は決まった収支の目安の額
 - 後払いの請求（M52）: [請求書で払う後払い](pay_laters.md)の、まだ払っていない請求のうち、期日が期間の終わりまでのもの（期日を過ぎたものを含む）
+- ローンの返済（M55）: [ローン](loans.md)のまだ登録していない返済（元金 + 利息の見込み）のうち、返済日が期間の終わりまでのもの（返済日を過ぎたものを含む）。ローンの残りの元金は引かない
 - 1 日あたり = 使えるお金 ÷ 期間の日数（今日を含む）。円未満は切り捨て。使えるお金がマイナスなら `null`
 
 ### 使うペース（M42）
@@ -92,6 +93,7 @@ GET /available-money
       { "service": { "id": 7, "name": "Paidy" }, "due_date": "2026-10-27", "amount": 5000, "status": "soon" }
     ]
   },
+  "loans": { "total": 0, "items": [] },
   "reserve_shortfalls": [],
   "today_spent": 1000,
   "pace": {
@@ -117,6 +119,7 @@ GET /available-money
 | `cards` | 未払いのカード。`accounts` はカード（負債科目）ごとに、期間の終わりの残高（`balance`）、そのうち期間の後に引き落とされる分割払いの元金（`installments_later`。M49）、リボ払いの、期間の後に払う予定の元金（`revolving_later`。M51）と期間の中の予定の利息（`revolving_interest`。引き落とし日を過ぎて未登録の回を含む）、使えるお金から引く額（`amount` = `balance` − `installments_later` − `revolving_later` + `revolving_interest`）。`total` は `amount` の合計、`installments_later_total`・`revolving_later_total`・`revolving_interest_total` はそれぞれの合計 |
 | `recurring` | 決まった支払い。`total` は出金 − 入金。`items` は予定日の順で、`card` はカード払いの回 |
 | `pay_later` | 期間の終わりまでに期日が来る、まだ払っていない後払いの請求（M52）。`items` は期日の順で、`status` は `overdue`（期日を過ぎた）・`soon`（期日まで 7 日以内）・`later` |
+| `loans` | 期間の終わりまでの、まだ登録していないローンの返済（M55）。`items` は返済日の順で、`loan_id`・`name`・`date`・`amount`・`overdue` を持つ。`date` は本来の返済日、`overdue` は返済日を過ぎた回 |
 | `today_spent` | 今日のふだんの支出（決まった収支から登録した仕訳は入れない。M46） |
 | `pace` | 使うペース（M42）。`start_date` は期間の初め（前の給料日か今月の 1 日）、`days` は期間の初めから昨日までの日数、`spent` はその支出、`per_day` は 1 日あたり、`run_out_date` はこのペースで使えるお金が無くなる日（給料日まで持つか、すでに足りなければ `null`）。出せないときは `null` |
 

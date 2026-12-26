@@ -29,6 +29,7 @@ GET /balance-shortfalls
 - 1 日の終わりの残高が最初にマイナスになる日を、その口座の不足として返す。同じ日の入金で足りれば不足にしない
 - 昨日までの残高がすでにマイナスなら、今日として返す。今日より前に足りなくなって、もう戻っている不足は返さない
 - 登録してある仕訳と、[決まった収支](recurring_entries.md)でまだ登録していない今日以降の予定（給料・家賃など。M40）で計算する。予定の金額は決まった収支の目安の額
+- 通帳と同じく、リボ払いの予定（M51）と[ローンの返済](loans.md)の予定（M55）も入れる
 - 足りなくなる口座が無ければ、`shortfalls` は空配列
 - `shortfalls` は日付の早い順（同じ日は口座の ID 順）
 
@@ -60,7 +61,7 @@ GET /balance-shortfalls
 | `date` | 1 日の終わりの残高が最初にマイナスになる日 |
 | `balance` | その日の終わりの残高（マイナス） |
 | `shortfall` | 足りない額（`-balance`） |
-| `withdrawals` | その日の出金。`row_type` は通帳と同じ（`card_payment` は同じカードの引き落としのまとめ、`journal` は 1 つの仕訳、`recurring` は決まった収支の予定、`revolving` はリボ払いの予定。M51）。`description` は摘要（カードの名前か、明細の項目名・店舗名）。`card_account_id` はカードの行・リボの予定の行のカード（負債科目）の ID、それ以外は `null`。昨日までにマイナスになっていて、今日の出金が無いときは空 |
+| `withdrawals` | その日の出金。`row_type` は通帳と同じ（`card_payment` は同じカードの引き落としのまとめ、`journal` は 1 つの仕訳、`recurring` は決まった収支の予定、`revolving` はリボ払いの予定。M51、`loan` はローンの返済の予定。M55）。`description` は摘要（カードの名前か、明細の項目名・店舗名）。`card_account_id` はカードの行・リボの予定の行のカード（負債科目）の ID、それ以外は `null`。昨日までにマイナスになっていて、今日の出金が無いときは空 |
 
 ### Authorization Error (401 Unauthorized)
 
