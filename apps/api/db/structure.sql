@@ -177,6 +177,169 @@ $$;
 
 
 --
+-- Name: create_loan_opening_journal(date, integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.create_loan_opening_journal(journal_date date, liability_account_id integer, amount integer, user_id integer) RETURNS integer
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_loan_name TEXT;
+  v_equity_account_id BIGINT;
+  v_new_journal_id INT;
+  OPENING_ITEM_NAME CONSTANT TEXT := 'ローンの開始残高';
+  EQUITY_NAME CONSTANT TEXT := '元入金';
+  ELEMENT_LIABILITIES CONSTANT INT := 2;
+  ELEMENT_EQUITY CONSTANT INT := 3;
+  LIABILITY_TYPE_LOAN CONSTANT INT := 1;
+  PAYMENT_METHOD_LOAN CONSTANT INT := 1;
+BEGIN
+  -- ローン（M54）の今の残りの元金。借方 元入金 / 貸方 ローン
+  IF amount <= 0 THEN
+    RAISE EXCEPTION 'amount must be greater than 0';
+  END IF;
+
+  -- 本人のローンだけ。存在しない科目・他ユーザーの科目・ローンではない科目は区別しない
+  SELECT la.name
+    INTO v_loan_name
+    FROM liability_accounts la
+   WHERE la.id = create_loan_opening_journal.liability_account_id
+     AND la.user_id = create_loan_opening_journal.user_id
+     AND la.liability_type = LIABILITY_TYPE_LOAN
+  ;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'liability_account not found: %', liability_account_id;
+  END IF;
+
+  -- 元入金科目（共通科目を優先し、無ければ本人の科目）
+  SELECT ea.id
+    INTO v_equity_account_id
+    FROM equity_accounts ea
+   WHERE ea.name = EQUITY_NAME
+     AND (ea.user_id IS NULL OR ea.user_id = create_loan_opening_journal.user_id)
+   ORDER BY ea.user_id NULLS FIRST
+   LIMIT 1
+  ;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'equity account not found: %', EQUITY_NAME;
+  END IF;
+
+  INSERT INTO journals (journal_dt, store_name, user_id)
+  VALUES (journal_date, v_loan_name, create_loan_opening_journal.user_id)
+  RETURNING id INTO v_new_journal_id;
+
+  INSERT INTO debits (journal_id, element_type, account_id, item_name, amount, user_id)
+  VALUES (
+    v_new_journal_id, ELEMENT_EQUITY, v_equity_account_id, OPENING_ITEM_NAME, amount,
+    create_loan_opening_journal.user_id
+  );
+
+  INSERT INTO credits (journal_id, element_type, payment_method_type, account_id, amount, user_id)
+  VALUES (
+    v_new_journal_id, ELEMENT_LIABILITIES, PAYMENT_METHOD_LOAN, liability_account_id, amount,
+    create_loan_opening_journal.user_id
+  );
+
+  RETURN v_new_journal_id;
+END;
+$$;
+
+
+--
+-- Name: create_loan_payment_journal(bigint, date, date, integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.create_loan_payment_journal(loan_id bigint, payment_month date, payment_date date, principal integer, interest integer, user_id integer) RETURNS integer
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_loan loans%ROWTYPE;
+  v_loan_name TEXT;
+  v_bank_asset_type INT;
+  v_new_journal_id INT;
+  PRINCIPAL_ITEM_NAME CONSTANT TEXT := 'ローンの返済';
+  INTEREST_ITEM_NAME CONSTANT TEXT := 'ローンの利息';
+  ELEMENT_ASSETS CONSTANT INT := 1;
+  ELEMENT_LIABILITIES CONSTANT INT := 2;
+  ELEMENT_EXPENSES CONSTANT INT := 5;
+BEGIN
+  -- ローン（M54）の毎月の返済。明細の通りの元金と利息で登録する。
+  -- 借方 ローン（元金）と利息の費用科目（利息）/ 貸方 引き落とし口座（元金 + 利息）
+  IF principal < 0 OR interest < 0 OR principal::BIGINT + interest <= 0 THEN
+    RAISE EXCEPTION 'invalid loan payment: principal=%, interest=%', principal, interest;
+  END IF;
+
+  -- 存在しないローン・他ユーザーのローンは区別しない。同時に 2 つ登録して元金を超えないよう、行をロックする
+  SELECT l.*
+    INTO v_loan
+    FROM loans l
+   WHERE l.id = create_loan_payment_journal.loan_id
+     AND l.user_id = create_loan_payment_journal.user_id
+     FOR UPDATE
+  ;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'loan not found: %', loan_id;
+  END IF;
+
+  IF payment_month < v_loan.first_payment_month
+     OR payment_month >= v_loan.first_payment_month + v_loan.payment_count * INTERVAL '1 month' THEN
+    RAISE EXCEPTION 'loan payment month out of range: %', payment_month;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM loan_payments lp
+     WHERE lp.loan_id = v_loan.id
+       AND lp.payment_month = create_loan_payment_journal.payment_month
+  ) THEN
+    RAISE EXCEPTION 'loan payment already registered: %', payment_month;
+  END IF;
+
+  IF principal > get_loan_balance(v_loan.id) THEN
+    RAISE EXCEPTION 'loan payment exceeds balance: principal=%', principal;
+  END IF;
+
+  SELECT la.name INTO v_loan_name FROM liability_accounts la WHERE la.id = v_loan.liability_account_id;
+  SELECT aa.asset_type INTO v_bank_asset_type FROM asset_accounts aa WHERE aa.id = v_loan.bank_account_id;
+
+  INSERT INTO journals (journal_dt, store_name, user_id)
+  VALUES (payment_date, v_loan_name, create_loan_payment_journal.user_id)
+  RETURNING id INTO v_new_journal_id;
+
+  IF principal > 0 THEN
+    INSERT INTO debits (journal_id, element_type, account_id, item_name, amount, user_id)
+    VALUES (
+      v_new_journal_id, ELEMENT_LIABILITIES, v_loan.liability_account_id, PRINCIPAL_ITEM_NAME, principal,
+      create_loan_payment_journal.user_id
+    );
+  END IF;
+
+  IF interest > 0 THEN
+    INSERT INTO debits (journal_id, element_type, account_id, item_name, amount, user_id)
+    VALUES (
+      v_new_journal_id, ELEMENT_EXPENSES, v_loan.interest_expense_account_id, INTEREST_ITEM_NAME, interest,
+      create_loan_payment_journal.user_id
+    );
+  END IF;
+
+  INSERT INTO credits (journal_id, element_type, payment_method_type, account_id, amount, user_id)
+  VALUES (
+    v_new_journal_id, ELEMENT_ASSETS, v_bank_asset_type, v_loan.bank_account_id, principal + interest,
+    create_loan_payment_journal.user_id
+  );
+
+  INSERT INTO loan_payments (user_id, loan_id, journal_id, payment_month)
+  VALUES (create_loan_payment_journal.user_id, v_loan.id, v_new_journal_id, create_loan_payment_journal.payment_month);
+
+  RETURN v_new_journal_id;
+END;
+$$;
+
+
+--
 -- Name: create_opening_asset_balance_journal(date, integer, integer, integer, integer); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1585,6 +1748,15 @@ BEGIN
     RAISE EXCEPTION 'pay later already paid: %', journal_id;
   END IF;
 
+  -- ローン（M54）の開始残高は、消すと残りの元金が分からなくなる。額はローンの設定で直し、やめるならローンごと消す
+  IF EXISTS (
+    SELECT 1
+      FROM loans l
+     WHERE l.opening_journal_id = delete_journal.journal_id
+  ) THEN
+    RAISE EXCEPTION 'loan opening journal cannot be deleted: %', journal_id;
+  END IF;
+
   -- 元の仕訳と、そのカード払いで自動で作られた引き落とし仕訳をまとめて消す。
   -- 引き落とし先がカードのカード（M53）では、引き落とし仕訳（払うカードへの請求）から、さらに口座の引き落とし仕訳ができている
   WITH RECURSIVE chain(id) AS (
@@ -2208,6 +2380,43 @@ BEGIN
   ;
 
   RETURN v_last_date;
+END;
+$$;
+
+
+--
+-- Name: get_loan_balance(bigint); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.get_loan_balance(loan_id bigint) RETURNS bigint
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+  v_balance BIGINT;
+  ELEMENT_LIABILITIES CONSTANT INT := 2;
+BEGIN
+  -- ローン（M54）の残りの元金 = 開始残高 − 登録した返済（loan_payments）の元金（ローンの借方）
+  SELECT COALESCE((
+           SELECT SUM(c.amount)
+             FROM credits c
+            WHERE c.journal_id = l.opening_journal_id
+              AND c.element_type = ELEMENT_LIABILITIES
+              AND c.account_id = l.liability_account_id
+         ), 0)
+       - COALESCE((
+           SELECT SUM(d.amount)
+             FROM loan_payments lp
+             JOIN debits d ON d.journal_id = lp.journal_id
+            WHERE lp.loan_id = l.id
+              AND d.element_type = ELEMENT_LIABILITIES
+              AND d.account_id = l.liability_account_id
+         ), 0)
+    INTO v_balance
+    FROM loans l
+   WHERE l.id = get_loan_balance.loan_id
+  ;
+
+  RETURN v_balance;
 END;
 $$;
 
@@ -3142,6 +3351,12 @@ BEGIN
         WHERE c.journal_id = replace_journal_entry.journal_id
           AND c.element_type = ELEMENT_ASSETS
           AND c.payment_method_type = ASSET_TYPE_RECEIVABLE
+     )
+     -- ローンの返済（M54）は、利息だけの回だと借方が費用だけになる。直すとどの回の返済か分からなくなるので、消して登録し直す
+     OR EXISTS (
+       SELECT 1
+         FROM loan_payments lp
+        WHERE lp.journal_id = replace_journal_entry.journal_id
      ) THEN
     RAISE EXCEPTION 'journal is not a shopping journal: %', journal_id;
   END IF;
@@ -4265,6 +4480,122 @@ ALTER SEQUENCE public.liability_accounts_id_seq OWNED BY public.liability_accoun
 
 
 --
+-- Name: loan_payments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.loan_payments (
+    id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    loan_id bigint NOT NULL,
+    journal_id bigint NOT NULL,
+    payment_month date NOT NULL,
+    created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT loan_payment_month CHECK ((EXTRACT(day FROM payment_month) = (1)::numeric))
+);
+
+
+--
+-- Name: loan_payments_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.loan_payments_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: loan_payments_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.loan_payments_id_seq OWNED BY public.loan_payments.id;
+
+
+--
+-- Name: loan_terms; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.loan_terms (
+    id bigint NOT NULL,
+    loan_id bigint NOT NULL,
+    start_month date NOT NULL,
+    annual_rate numeric(6,3) NOT NULL,
+    repayment_type integer NOT NULL,
+    monthly_amount integer,
+    bonus_months integer[] DEFAULT '{}'::integer[] NOT NULL,
+    bonus_amount integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT loan_term_annual_rate CHECK (((annual_rate >= (0)::numeric) AND (annual_rate <= (100)::numeric))),
+    CONSTRAINT loan_term_bonus_months CHECK ((bonus_months <@ ARRAY[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])),
+    CONSTRAINT loan_term_repayment CHECK ((((repayment_type = 1) AND ((monthly_amount IS NULL) OR (monthly_amount > 0)) AND (bonus_amount >= 0) AND ((bonus_amount > 0) = (cardinality(bonus_months) > 0))) OR ((repayment_type = 2) AND (monthly_amount IS NULL) AND (bonus_amount = 0) AND (cardinality(bonus_months) = 0)))),
+    CONSTRAINT loan_term_start_month CHECK ((EXTRACT(day FROM start_month) = (1)::numeric))
+);
+
+
+--
+-- Name: loan_terms_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.loan_terms_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: loan_terms_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.loan_terms_id_seq OWNED BY public.loan_terms.id;
+
+
+--
+-- Name: loans; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.loans (
+    id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    liability_account_id bigint NOT NULL,
+    bank_account_id bigint NOT NULL,
+    interest_expense_account_id bigint NOT NULL,
+    opening_journal_id bigint NOT NULL,
+    payment_day integer NOT NULL,
+    first_payment_month date NOT NULL,
+    payment_count integer NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT loan_first_payment_month CHECK ((EXTRACT(day FROM first_payment_month) = (1)::numeric)),
+    CONSTRAINT loan_payment_count CHECK (((payment_count >= 1) AND (payment_count <= 600))),
+    CONSTRAINT loan_payment_day CHECK (((payment_day >= 1) AND (payment_day <= 31)))
+);
+
+
+--
+-- Name: loans_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.loans_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: loans_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.loans_id_seq OWNED BY public.loans.id;
+
+
+--
 -- Name: pay_later_settings; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4676,6 +5007,27 @@ ALTER TABLE ONLY public.liability_accounts ALTER COLUMN id SET DEFAULT nextval('
 
 
 --
+-- Name: loan_payments id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loan_payments ALTER COLUMN id SET DEFAULT nextval('public.loan_payments_id_seq'::regclass);
+
+
+--
+-- Name: loan_terms id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loan_terms ALTER COLUMN id SET DEFAULT nextval('public.loan_terms_id_seq'::regclass);
+
+
+--
+-- Name: loans id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loans ALTER COLUMN id SET DEFAULT nextval('public.loans_id_seq'::regclass);
+
+
+--
 -- Name: pay_later_settings id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -4873,6 +5225,30 @@ ALTER TABLE ONLY public.journals
 
 ALTER TABLE ONLY public.liability_accounts
     ADD CONSTRAINT liability_accounts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: loan_payments loan_payments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loan_payments
+    ADD CONSTRAINT loan_payments_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: loan_terms loan_terms_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loan_terms
+    ADD CONSTRAINT loan_terms_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: loans loans_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loans
+    ADD CONSTRAINT loans_pkey PRIMARY KEY (id);
 
 
 --
@@ -5179,6 +5555,69 @@ CREATE INDEX index_liability_accounts_on_user_id ON public.liability_accounts US
 
 
 --
+-- Name: index_loan_payments_on_journal_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_loan_payments_on_journal_id ON public.loan_payments USING btree (journal_id);
+
+
+--
+-- Name: index_loan_payments_on_loan_id_and_payment_month; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_loan_payments_on_loan_id_and_payment_month ON public.loan_payments USING btree (loan_id, payment_month);
+
+
+--
+-- Name: index_loan_payments_on_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_loan_payments_on_user_id ON public.loan_payments USING btree (user_id);
+
+
+--
+-- Name: index_loan_terms_on_loan_id_and_start_month; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_loan_terms_on_loan_id_and_start_month ON public.loan_terms USING btree (loan_id, start_month);
+
+
+--
+-- Name: index_loans_on_bank_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_loans_on_bank_account_id ON public.loans USING btree (bank_account_id);
+
+
+--
+-- Name: index_loans_on_interest_expense_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_loans_on_interest_expense_account_id ON public.loans USING btree (interest_expense_account_id);
+
+
+--
+-- Name: index_loans_on_liability_account_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_loans_on_liability_account_id ON public.loans USING btree (liability_account_id);
+
+
+--
+-- Name: index_loans_on_opening_journal_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_loans_on_opening_journal_id ON public.loans USING btree (opening_journal_id);
+
+
+--
+-- Name: index_loans_on_user_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_loans_on_user_id ON public.loans USING btree (user_id);
+
+
+--
 -- Name: index_pay_later_settings_on_liability_account_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5404,6 +5843,14 @@ ALTER TABLE ONLY public.revolving_payments
 
 
 --
+-- Name: loan_payments fk_rails_06689dcbdd; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loan_payments
+    ADD CONSTRAINT fk_rails_06689dcbdd FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
 -- Name: credit_cards fk_rails_069bf994f3; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5417,6 +5864,14 @@ ALTER TABLE ONLY public.credit_cards
 
 ALTER TABLE ONLY public.liability_accounts
     ADD CONSTRAINT fk_rails_0999c965ca FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
+-- Name: loan_payments fk_rails_0c8b12ed98; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loan_payments
+    ADD CONSTRAINT fk_rails_0c8b12ed98 FOREIGN KEY (journal_id) REFERENCES public.journals(id) ON DELETE CASCADE;
 
 
 --
@@ -5449,6 +5904,14 @@ ALTER TABLE ONLY public.debit_tags
 
 ALTER TABLE ONLY public.journals
     ADD CONSTRAINT fk_rails_1f2015adde FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
+-- Name: loans fk_rails_20dac8cb36; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loans
+    ADD CONSTRAINT fk_rails_20dac8cb36 FOREIGN KEY (opening_journal_id) REFERENCES public.journals(id);
 
 
 --
@@ -5492,6 +5955,14 @@ ALTER TABLE ONLY public.debits
 
 
 --
+-- Name: loans fk_rails_41e0f34fa2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loans
+    ADD CONSTRAINT fk_rails_41e0f34fa2 FOREIGN KEY (interest_expense_account_id) REFERENCES public.expense_accounts(id);
+
+
+--
 -- Name: revenue_accounts fk_rails_42c8d73a52; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5513,6 +5984,22 @@ ALTER TABLE ONLY public.budget_excluded_tags
 
 ALTER TABLE ONLY public.journals
     ADD CONSTRAINT fk_rails_4cdc69e25e FOREIGN KEY (store_id) REFERENCES public.stores(id);
+
+
+--
+-- Name: loans fk_rails_55edb84327; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loans
+    ADD CONSTRAINT fk_rails_55edb84327 FOREIGN KEY (liability_account_id) REFERENCES public.liability_accounts(id);
+
+
+--
+-- Name: loans fk_rails_602ce30ead; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loans
+    ADD CONSTRAINT fk_rails_602ce30ead FOREIGN KEY (bank_account_id) REFERENCES public.asset_accounts(id);
 
 
 --
@@ -5572,11 +6059,27 @@ ALTER TABLE ONLY public.budget_excluded_tags
 
 
 --
+-- Name: loan_payments fk_rails_8fdc6506ce; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loan_payments
+    ADD CONSTRAINT fk_rails_8fdc6506ce FOREIGN KEY (loan_id) REFERENCES public.loans(id);
+
+
+--
 -- Name: credits fk_rails_9001739776; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.credits
     ADD CONSTRAINT fk_rails_9001739776 FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
+-- Name: loan_terms fk_rails_a9929d3195; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loan_terms
+    ADD CONSTRAINT fk_rails_a9929d3195 FOREIGN KEY (loan_id) REFERENCES public.loans(id) ON DELETE CASCADE;
 
 
 --
@@ -5601,6 +6104,14 @@ ALTER TABLE ONLY public.credits
 
 ALTER TABLE ONLY public.expense_accounts
     ADD CONSTRAINT fk_rails_b22d405b10 FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
+-- Name: loans fk_rails_c15c911198; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.loans
+    ADD CONSTRAINT fk_rails_c15c911198 FOREIGN KEY (user_id) REFERENCES public.users(id);
 
 
 --
@@ -5714,6 +6225,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261226120000'),
 ('20261223120000'),
 ('20261222130000'),
 ('20261222120000'),
