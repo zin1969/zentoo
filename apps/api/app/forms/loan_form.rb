@@ -19,7 +19,8 @@ class LoanForm
   attribute :interest_expense_account_id
   # 返済日（1〜31。月に無い日は月末、休日は翌営業日）
   attribute :payment_day
-  # 次の返済の月（YYYY-MM）と、そこから完済までの残りの回数（固定金利の期間の回数ではない）
+  # 次の返済の月（YYYY-MM）と、そこから完済までの残りの回数（固定金利の期間の回数ではない）。
+  # 空なら、毎月の額で払い終わるまでの回数を計算して入れる
   attribute :first_payment_month
   attribute :payment_count
   # 今の残りの元金と、その日付（YYYY-MM-DD）
@@ -32,6 +33,7 @@ class LoanForm
   validates :name, presence: true, length: { maximum: MAX_NAME_LENGTH }
   validate :validate_settings
   validate :validate_terms
+  validate :fill_payment_count, if: -> { payment_count.nil? }
 
   def name=(value)
     super(value.is_a?(String) ? value.strip : value)
@@ -82,6 +84,7 @@ class LoanForm
       bank_account_id: 1..MAX_AMOUNT, interest_expense_account_id: 1..MAX_AMOUNT, payment_day: 1..31,
       payment_count: 1..MAX_PAYMENT_COUNT, principal: 1..MAX_AMOUNT
     }.each do |attribute, range|
+      next if attribute == :payment_count && payment_count.nil?
       next if integer_in?(public_send(attribute), range)
 
       errors.add(attribute, "must be an integer between #{range.begin} and #{range.end}")
@@ -89,6 +92,29 @@ class LoanForm
 
     errors.add(:first_payment_month, "must be a month (YYYY-MM)") unless first_month
     errors.add(:opening_date, "must be a date (YYYY-MM-DD)") unless opening_on
+  end
+
+  # 毎月の額が空の条件は、回数が無いと額を計算できない。払い終わらない条件（利息だけ・額が足りない）でも回数は決まらない
+  def fill_payment_count
+    return if errors.any?
+
+    count = payoff_count
+    return self.payment_count = count if count
+
+    errors.add(:payment_count, "is required because it cannot be calculated from the terms")
+  end
+
+  def payoff_count
+    schedule_terms = term_attributes.map do |term|
+      Loans::Schedule::Term.new(**term.except(:repayment_type), interest_only: term[:repayment_type] == "interest_only")
+    end
+    return nil if schedule_terms.any? { |term| !term.interest_only && term.monthly_amount.nil? }
+
+    months = (0...MAX_PAYMENT_COUNT).map { |i| first_month >> i }
+    result = Loans::Schedule.new(balance: principal, months: months, terms: schedule_terms).call
+    return nil if result.large_final_payment
+
+    months.index(result.rows.last.payment_month) + 1
   end
 
   def validate_terms

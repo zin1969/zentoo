@@ -104,7 +104,8 @@ POST   /loan-payments
 
 - `name`: 50 文字まで。本人の負債科目の中で重ならない（`duplicate_account_name`）
 - `bank_account_id`: 本人の預金口座（`bank_account_not_found`）。`interest_expense_account_id`: 本人が使える費用科目（`expense_account_not_found`）
-- `payment_day`: 1〜31、`payment_count`: 1〜600、`principal`: 1 以上
+- `payment_day`: 1〜31、`payment_count`: 1〜600 か `null`、`principal`: 1 以上
+- `payment_count` が `null`（か省略）なら、毎月の額で払い終わるまでの回数を計算して保存する。毎月の額が空の条件があるとき、払い終わらないとき（利息だけ、額が足りない）は `errors`（422）
 - `terms`: 1〜100 行。`start_month` は重ならず、いちばん早いものは `first_payment_month` 以前。`annual_rate` は 0〜100（%。小数 3 桁まで）
 - `rate_fixed_until` は `start_month` 以降の月か `null`（変動金利・全期間固定）
 - `bonus_amount` が 0 より大きければ、`bonus_months`（1〜12）が要る。`interest_only` では `monthly_amount` とボーナスを使わない

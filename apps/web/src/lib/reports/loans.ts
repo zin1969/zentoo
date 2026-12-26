@@ -84,7 +84,8 @@ export type LoanInput = {
   interest_expense_account_id: number;
   payment_day: number;
   first_payment_month: string;
-  payment_count: number;
+  // 完済までの回数。null は、毎月の額で払い終わるまでの回数を計算する
+  payment_count: number | null;
   principal: number;
   opening_date: string;
   terms: LoanTermInput[];

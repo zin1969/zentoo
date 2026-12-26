@@ -35,6 +35,15 @@ type TermDraft = {
 const digits = (value: string) => value.replaceAll(",", "").trim();
 const isPositive = (value: string) => /^\d+$/.test(digits(value)) && Number(digits(value)) > 0;
 const isMonth = (value: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+// 月（YYYY-MM）を通し番号にする（引き算で回数を出す）
+const monthIndex = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
+
+function addMonths(month: string, count: number) {
+  const index = monthIndex(month) + count;
+
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
 const isRate = (value: string) => /^\d+(\.\d{1,3})?$/.test(value.trim()) && Number(value) <= 100;
 
 function hasBonus(term: TermDraft) {
@@ -227,7 +236,9 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
   const [expenseAccountId, setExpenseAccountId] = useState(String(initial?.interest_expense_account.id ?? ""));
   const [paymentDay, setPaymentDay] = useState(String(initial?.payment_day ?? ""));
   const [firstMonth, setFirstMonth] = useState(initial?.first_payment_month ?? "");
-  const [paymentCount, setPaymentCount] = useState(String(initial?.payment_count ?? ""));
+  const [lastMonth, setLastMonth] = useState(
+    initial ? addMonths(initial.first_payment_month, initial.payment_count - 1) : ""
+  );
   const [principal, setPrincipal] = useState(String(initial?.principal ?? ""));
   const [openingDate, setOpeningDate] = useState(initial?.opening_date ?? localToday());
   const [terms, setTerms] = useState<TermDraft[]>(() => initialTerms(initial));
@@ -237,7 +248,14 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
   const starts = actualTerms.map((term) => term.startMonth);
   const startsUnique = new Set(starts).size === starts.length;
   const coversFirst = starts.some((start) => start !== "" && start <= firstMonth);
-  const countValid = isPositive(paymentCount) && Number(digits(paymentCount)) <= MAX_PAYMENT_COUNT;
+  // 支払終了の月が空なら、毎月の額から完済の月を計算する。毎月の額が空の条件があると計算できない
+  const paymentCount =
+    isMonth(firstMonth) && isMonth(lastMonth) ? monthIndex(lastMonth) - monthIndex(firstMonth) + 1 : null;
+  const needsLastMonth =
+    lastMonth === "" &&
+    actualTerms.some((term) => term.repaymentType === "level_payment" && digits(term.monthlyAmount) === "");
+  const countValid =
+    lastMonth === "" ? !needsLastMonth : paymentCount !== null && paymentCount >= 1 && paymentCount <= MAX_PAYMENT_COUNT;
   const isComplete =
     name.trim() &&
     bankAccountId &&
@@ -269,7 +287,7 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
           interest_expense_account_id: Number(expenseAccountId),
           payment_day: Number(paymentDay),
           first_payment_month: firstMonth,
-          payment_count: Number(digits(paymentCount)),
+          payment_count: paymentCount,
           principal: Number(digits(principal)),
           opening_date: openingDate,
           terms: actualTerms.map(toTermInput)
@@ -323,7 +341,7 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
           />
         </label>
         <label className={labelClass}>
-          <span className={labelTextClass}>{initial ? "最初の返済の月" : "次の返済の月"}</span>
+          <span className={labelTextClass}>{initial ? "支払開始の月（登録したとき）" : "支払開始の月（次の返済）"}</span>
           <input
             type="month"
             placeholder="2027-01"
@@ -334,14 +352,16 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
           />
         </label>
         <label className={labelClass}>
-          <span className={labelTextClass}>{initial ? "その月から完済までの回数" : "完済までの残りの回数"}</span>
+          <span className={labelTextClass}>
+            支払終了の月（完済。空なら計算します）
+            {paymentCount !== null && countValid && `・${paymentCount} 回`}
+          </span>
           <input
-            type="text"
-            inputMode="numeric"
-            placeholder="300"
-            value={paymentCount}
-            onChange={(e) => setPaymentCount(e.target.value)}
-            required
+            type="month"
+            placeholder="2037-12"
+            value={lastMonth}
+            min={firstMonth || undefined}
+            onChange={(e) => setLastMonth(e.target.value)}
             className={inputClass}
           />
         </label>
@@ -382,11 +402,11 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
       </div>
 
       {initial && (
-        <p className={noteClass}>残りの元金・返済の月・回数は、このローンを zentoo に登録した時点のものです。返済が進んでも直しません。</p>
+        <p className={noteClass}>残りの元金と支払開始の月は、このローンを zentoo に登録した時点のものです。返済が進んでも直しません。</p>
       )}
 
       <p className={noteClass}>
-        回数は、固定金利の期間ではなく、全部返し終わるまでの回数です。固定金利の期間があるときは、返済条件の「この金利で払う最後の月」に入れます。
+        支払終了の月は、全部返し終わる月です。空にすると、毎月の額で払い続けたときの完済の月を計算します。固定金利の期間があるときは、その終わりの月を、返済条件の「この金利で払う最後の月」に入れます。
       </p>
 
       {actualTerms.map((term, i) => (
@@ -417,9 +437,17 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
         金利が変わるとき・利息だけの期間が終わるときは、「返済条件を足す」で、変わる月からの条件を入れます。前の条件は残しておいてください。
       </p>
 
+      {needsLastMonth && (
+        <p className="text-sm text-amber-700 dark:text-amber-300">支払終了の月か、すべての返済条件の毎月の額を入れてください。</p>
+      )}
+      {lastMonth !== "" && !countValid && isMonth(firstMonth) && (
+        <p className="text-sm text-red-600 dark:text-red-400">
+          支払終了の月は、支払開始の月から {MAX_PAYMENT_COUNT} 回（50 年）以内にしてください。
+        </p>
+      )}
       {!startsUnique && <p className="text-sm text-red-600 dark:text-red-400">返済条件の開始の月が重なっています。</p>}
       {initial && isMonth(firstMonth) && starts.every(isMonth) && !coversFirst && (
-        <p className="text-sm text-red-600 dark:text-red-400">最初の返済の月から使う返済条件がありません。</p>
+        <p className="text-sm text-red-600 dark:text-red-400">支払開始の月から使う返済条件がありません。</p>
       )}
 
       <div className="flex justify-end gap-2">

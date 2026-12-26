@@ -83,6 +83,29 @@ RSpec.describe 'Loans', type: :request do
       expect(loan_json['terms'].sole).to include('monthly_amount' => nil, 'used_monthly_amount' => 94_218)
     end
 
+    it 'calculates the payment count from the monthly amount when it is empty' do
+      create_loan(principal: 20_909_918, payment_count: nil, terms: [
+        { start_month: '2027-01', annual_rate: 2.05, rate_fixed_until: '2028-01', repayment_type: 'level_payment', monthly_amount: 177_074 }
+      ])
+
+      loan = loan_json
+      expect(loan['payment_count']).to eq(132)
+      expect(loan['schedule'].last).to include('payment_month' => '2037-12', 'balance_after' => 0)
+      expect(loan['fixed_rate_end']).to include('month' => '2028-01', 'balance' => 19_053_370)
+    end
+
+    it 'requires the payment count when it cannot be calculated' do
+      [
+        { start_month: '2027-01', annual_rate: 1, repayment_type: 'level_payment', monthly_amount: nil },
+        { start_month: '2027-01', annual_rate: 1, repayment_type: 'interest_only' },
+        { start_month: '2027-01', annual_rate: 12, repayment_type: 'level_payment', monthly_amount: 1_000 }
+      ].each do |term|
+        post '/loans', params: params_of(payment_count: nil, terms: [ term ]).to_json, headers: headers_for
+        expect(response).to have_http_status(:unprocessable_content), "#{term}: #{response.body}"
+        expect(body['errors'].join).to include('Payment count is required')
+      end
+    end
+
     it 'keeps an interest only period and a later term' do
       create_loan(terms: [
         { start_month: '2027-04', annual_rate: 2.475, repayment_type: 'level_payment', monthly_amount: nil,

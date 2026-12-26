@@ -212,7 +212,7 @@ LoanTermRequest:
 
 LoanRequest:
   type: object
-  required: [name, bank_account_id, interest_expense_account_id, payment_day, first_payment_month, payment_count, principal,
+  required: [name, bank_account_id, interest_expense_account_id, payment_day, first_payment_month, principal,
              opening_date, terms]
   properties:
     name:
@@ -232,9 +232,10 @@ LoanRequest:
       type: string
       description: 次の返済の月（YYYY-MM）
     payment_count:
-      type: integer
+      type: [integer, 'null']
       minimum: 1
       maximum: 600
+      description: 完済までの回数。null なら、毎月の額で払い終わるまでの回数を計算する
     principal:
       type: integer
       minimum: 1

@@ -96,7 +96,7 @@ export default function LoansView() {
 
       {data && data.loans.length === 0 && editing !== "new" && (
         <p className="rounded-xl border border-dashed border-black/15 px-4 py-6 text-center text-sm text-black/50 dark:border-white/15 dark:text-white/50">
-          ローンはまだありません。返済中のローンは、銀行の返済予定表を見ながら、今の残りの元金と残りの回数から始めます。
+          ローンはまだありません。返済中のローンは、銀行の返済予定表を見ながら、今の残りの元金と、次の返済の月から始めます。
         </p>
       )}
 

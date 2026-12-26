@@ -103,12 +103,12 @@ export default function LoanPanel({ loan, busy, onPay, onEdit, onDelete }: LoanP
       {loan.large_final_payment && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
           最後の回の額が、ふだんより大きくなります（{formatYen(loan.schedule[loan.schedule.length - 1]?.payment ?? 0)}
-          ）。回数には、固定金利の期間ではなく完済までの回数を入れます。毎月の額・返済条件も確かめてください。
+          ）。支払終了の月には、固定金利の期間の終わりではなく完済の月を入れます。毎月の額・返済条件も確かめてください。
         </p>
       )}
       {loan.balance > 0 && loan.schedule.length === 0 && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
-          元金が残っていますが、返済の回が残っていません。「変更」で返済の回数を増やしてください。
+          元金が残っていますが、返済の回が残っていません。「変更」で支払終了の月を後ろにしてください。
         </p>
       )}
       {loan.balance === 0 && <p className="text-sm text-green-700 dark:text-green-300">返し終わりました。</p>}
