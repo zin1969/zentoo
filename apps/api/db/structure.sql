@@ -4100,7 +4100,7 @@ CREATE TABLE public.credits (
     due_date date,
     pay_later_paid_journal_id bigint,
     CONSTRAINT credit_element_type CHECK ((element_type = ANY (ARRAY[1, 2, 3, 4, 5]))),
-    CONSTRAINT credit_installment CHECK ((((installment_count >= 1) AND (installment_count <= 60)) AND ((installment_count = 1) OR ((element_type = 2) AND (payment_method_type = 3))) AND (installment_fee >= 0) AND ((installment_count > 1) OR (installment_fee = 0)))),
+    CONSTRAINT credit_installment CHECK (((installment_count >= 1) AND (installment_count <= 60) AND ((installment_count = 1) OR ((element_type = 2) AND (payment_method_type = 3))) AND (installment_fee >= 0) AND ((installment_count > 1) OR (installment_fee = 0)))),
     CONSTRAINT credit_pay_later CHECK ((((due_date IS NULL) AND (pay_later_paid_journal_id IS NULL)) OR ((element_type = 2) AND (payment_method_type = 4) AND (due_date IS NOT NULL)))),
     CONSTRAINT credit_payment_method_type CHECK ((((element_type = 1) AND (payment_method_type = ANY (ARRAY[1, 2, 3, 4, 5, 6, 7]))) OR ((element_type = 2) AND (payment_method_type = ANY (ARRAY[1, 2, 3, 4]))) OR ((element_type = ANY (ARRAY[3, 4, 5])) AND (payment_method_type = 0)))),
     CONSTRAINT credit_revolving CHECK (((NOT revolving) OR ((element_type = 2) AND (payment_method_type = 3) AND (installment_count = 1)))),
@@ -4223,7 +4223,7 @@ CREATE TABLE public.direct_debit_journals (
     payment_date_overridden boolean DEFAULT false NOT NULL,
     installment_number integer,
     installment_count integer,
-    CONSTRAINT direct_debit_journal_installment CHECK ((((installment_number IS NULL) AND (installment_count IS NULL)) OR (((installment_count >= 2) AND (installment_count <= 60)) AND ((installment_number >= 1) AND (installment_number <= installment_count)))))
+    CONSTRAINT direct_debit_journal_installment CHECK ((((installment_number IS NULL) AND (installment_count IS NULL)) OR ((installment_count >= 2) AND (installment_count <= 60) AND ((installment_number >= 1) AND (installment_number <= installment_count)))))
 );
 
 
@@ -4528,8 +4528,10 @@ CREATE TABLE public.loan_terms (
     bonus_amount integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    rate_fixed_until date,
     CONSTRAINT loan_term_annual_rate CHECK (((annual_rate >= (0)::numeric) AND (annual_rate <= (100)::numeric))),
     CONSTRAINT loan_term_bonus_months CHECK ((bonus_months <@ ARRAY[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])),
+    CONSTRAINT loan_term_rate_fixed_until CHECK (((rate_fixed_until IS NULL) OR ((EXTRACT(day FROM rate_fixed_until) = (1)::numeric) AND (rate_fixed_until >= start_month)))),
     CONSTRAINT loan_term_repayment CHECK ((((repayment_type = 1) AND ((monthly_amount IS NULL) OR (monthly_amount > 0)) AND (bonus_amount >= 0) AND ((bonus_amount > 0) = (cardinality(bonus_months) > 0))) OR ((repayment_type = 2) AND (monthly_amount IS NULL) AND (bonus_amount = 0) AND (cardinality(bonus_months) = 0)))),
     CONSTRAINT loan_term_start_month CHECK ((EXTRACT(day FROM start_month) = (1)::numeric))
 );
@@ -6225,6 +6227,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261226130000'),
 ('20261226120000'),
 ('20261223120000'),
 ('20261222130000'),
