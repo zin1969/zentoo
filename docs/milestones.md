@@ -1369,7 +1369,7 @@
 - [x] API: `GET /journals` の `q`（複数の言葉）と `kind`、スペック（`journal_kinds_spec.rb`）、仕様書
 - [x] Web: 仕訳一覧の種類の選択欄、URL
 - [x] 使い方（`apps/web/content/help.md`）
-- [ ] RSpec・rubocop・brakeman・tsc・lint を通す
+- [x] RSpec・rubocop・brakeman・tsc・lint を通す（2026-12-26）
 - [ ] 開発環境の画面で確かめる
 - [ ] 本番にデプロイし、確かめる（Rails → Next.js。DB は変えていない）
 
