@@ -1346,7 +1346,7 @@
 - [x] API: 「未分類」の科目、`GET /uncategorized-expenses`、スペック、仕様書（OpenAPI / `apps/api/docs/interfaces/rest`）
 - [x] Web: かんたん入力（`/quick-entry`）、ホームのボタン、未分類の案内（ホーム・予算）、修正画面と仕訳一覧の空の店名
 - [x] 使い方（`apps/web/content/help.md`）
-- [ ] RSpec・rubocop・brakeman・tsc・lint を通す
+- [x] RSpec・rubocop・brakeman・tsc・lint を通す（2026-12-26）
 - [ ] 開発環境の画面で確かめる
 - [ ] 本番にデプロイし、確かめる（マイグレーションがあるので、先に手動のバックアップを取る）
 
