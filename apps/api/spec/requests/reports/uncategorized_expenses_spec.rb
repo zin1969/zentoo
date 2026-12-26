@@ -39,7 +39,7 @@ RSpec.describe 'GET /uncategorized-expenses', type: :request do
     it 'returns zero when nothing is uncategorized' do
       quick_entry(account: food, amount: 500)
 
-      expect(summary).to eq('account_id' => uncategorized.id, 'count' => 0, 'total' => 0)
+      expect(summary).to eq('account_id' => uncategorized.id, 'count' => 0, 'total' => 0, 'reminder_hidden' => false)
       expect(response.headers['X-Next-Token']).to be_present
     end
 
@@ -50,7 +50,8 @@ RSpec.describe 'GET /uncategorized-expenses', type: :request do
 
       expect(Journal.find(journal_id).store_name).to be_nil
       expect(Debit.find_by!(journal_id: journal_id).item_name).to be_nil
-      expect(summary).to eq('account_id' => uncategorized.id, 'count' => 2, 'total' => 1_980)
+      expect(summary).to eq('account_id' => uncategorized.id, 'count' => 2, 'total' => 1_980,
+                            'reminder_hidden' => false)
     end
 
     it 'counts a card payment once, and still creates its direct debit journal' do
@@ -89,7 +90,7 @@ RSpec.describe 'GET /uncategorized-expenses', type: :request do
   it 'returns no account id when the common account does not exist, even if the user has one with the same name' do
     create(:expense_account, :uncategorized, user: user)
 
-    expect(summary).to eq('account_id' => nil, 'count' => 0, 'total' => 0)
+    expect(summary).to eq('account_id' => nil, 'count' => 0, 'total' => 0, 'reminder_hidden' => false)
   end
 
   it 'returns 401 without a token' do

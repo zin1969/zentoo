@@ -22,8 +22,8 @@ export default function Home() {
       >
         かんたん入力（金額と払い方だけ）
       </Link>
-      {/* 科目を選ばずに登録した支出があるときだけ出る（M56） */}
-      <UncategorizedReminder />
+      {/* 科目を選ばずに登録した支出があるときだけ出る（M56）。人ごとに消せる */}
+      <UncategorizedReminder place="home" />
       <nav className="flex flex-col gap-6">
         {MENU_SECTIONS.map((section) => (
           <section key={section.title} className="flex flex-col gap-3">

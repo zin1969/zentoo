@@ -307,6 +307,43 @@ uncategorized-expenses:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
 
+uncategorized-reminder:
+  put:
+    tags: [reports]
+    summary: ホームの「未分類の支出」の案内を消す・戻す
+    description: |
+      認証済みユーザー本人の、ホームの「未分類の支出」の案内を出すかどうかを変える。ほかの人の画面と、支出の記録は変わらない。
+      今の設定は `GET /uncategorized-expenses` の `reminder_hidden` で返す。
+      エラーも本文に新しい `next_token` を返す（401 を除く）。
+    operationId: updateUncategorizedReminder
+    security:
+      - bearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/reports.yaml#/UncategorizedReminderRequest'
+    responses:
+      '200':
+        description: 変更した
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/reports.yaml#/UncategorizedReminderResponse'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+      '422':
+        description: バリデーションエラー（`hidden` が true / false でない）
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
 card-installments:
   get:
     tags: [reports]

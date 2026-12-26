@@ -13,7 +13,7 @@ export default function Page() {
         </Link>
       </div>
       {/* かんたん入力（M56）の未分類の支出は、科目を直すまでほかの科目の予算に入らない */}
-      <UncategorizedReminder note="科目を選ぶまで、ほかの科目の予算には入りません。" />
+      <UncategorizedReminder place="budgets" />
       <BudgetReportView />
     </AppShell>
   );

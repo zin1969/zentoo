@@ -643,7 +643,7 @@ DailyExpenses:
 
 UncategorizedExpenses:
   type: object
-  required: [account_id, count, total]
+  required: [account_id, count, total, reminder_hidden]
   description: 共通の費用科目「未分類」に入っている支出（M56）
   properties:
     account_id:
@@ -655,6 +655,26 @@ UncategorizedExpenses:
     total:
       type: integer
       description: 「未分類」の明細の合計（円）
+    reminder_hidden:
+      type: boolean
+      description: 本人が、ホームの案内を出さないようにしていれば true
+
+UncategorizedReminderRequest:
+  type: object
+  required: [hidden]
+  properties:
+    hidden:
+      type: boolean
+      description: true ならホームの案内を出さない、false なら出す
+
+UncategorizedReminderResponse:
+  type: object
+  required: [reminder_hidden, next_token]
+  properties:
+    reminder_hidden:
+      type: boolean
+    next_token:
+      type: string
 
 CardInstallments:
   type: object

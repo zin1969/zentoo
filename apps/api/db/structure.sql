@@ -4866,7 +4866,8 @@ CREATE TABLE public.users (
     created_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     password_digest text,
-    admin boolean DEFAULT false NOT NULL
+    admin boolean DEFAULT false NOT NULL,
+    uncategorized_reminder_hidden boolean DEFAULT false NOT NULL
 );
 
 
@@ -6227,6 +6228,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261226150000'),
 ('20261226140000'),
 ('20261226130000'),
 ('20261226120000'),

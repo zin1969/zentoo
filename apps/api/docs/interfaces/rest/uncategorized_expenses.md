@@ -32,7 +32,7 @@ GET /uncategorized-expenses
 ### Success (200 OK)
 
 ```json
-{ "account_id": 41, "count": 3, "total": 4200 }
+{ "account_id": 41, "count": 3, "total": 4200, "reminder_hidden": false }
 ```
 
 | Name | Description |
@@ -40,6 +40,7 @@ GET /uncategorized-expenses
 | `account_id` | 「未分類」の科目の ID。科目が無ければ `null`（`count`・`total` は 0） |
 | `count` | 「未分類」の明細がある仕訳の数 |
 | `total` | 「未分類」の明細の合計（円） |
+| `reminder_hidden` | 本人が、ホームの案内を出さないようにしていれば `true`。件数・合計は、消していても数える |
 
 ### Authorization Error (401 Unauthorized)
 
@@ -48,3 +49,36 @@ GET /uncategorized-expenses
   "error": "unauthorized"
 }
 ```
+
+---
+
+# ホームの案内を消す・戻す API
+
+```text
+PUT /uncategorized-reminder
+```
+
+- 認証済みユーザー本人の設定（`users.uncategorized_reminder_hidden`）だけを変える。支出の記録は変わらない
+- ホームの画面だけに効く。予算の画面の案内はいつも出し、そこからホームの案内を戻せる
+
+### Body
+
+```json
+{ "hidden": true }
+```
+
+| Name | Required | Description |
+| ---- | -------- | ----------- |
+| `hidden` | Yes | `true` なら出さない、`false` なら出す（真偽値だけ） |
+
+### Success (200 OK)
+
+```json
+{ "reminder_hidden": true, "next_token": "eyJhbGciOiJIUzI1NiJ9..." }
+```
+
+### Errors
+| Status | error / errors | 内容 |
+| ------ | -------------- | ---- |
+| 401 | `unauthorized` | 未認証 |
+| 422 | `errors` | `hidden` が真偽値でない（本文に `next_token` も返す） |
