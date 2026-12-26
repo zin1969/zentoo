@@ -31,7 +31,7 @@ RSpec.describe TokenAuthenticator do
     end
 
     it 'raises UnauthorizedError when the token is signed with a different secret' do
-      token = JWT.encode({ sub: user.id, exp: 1.minute.from_now.to_i }, 'wrong-secret', JwtSettings::ALGORITHM)
+      token = JWT.encode({ sub: user.id, exp: 1.minute.from_now.to_i }, 'wrong-secret' * 3, JwtSettings::ALGORITHM)
 
       expect { described_class.new.authenticate!(token) }.to raise_error(UnauthorizedError)
     end
