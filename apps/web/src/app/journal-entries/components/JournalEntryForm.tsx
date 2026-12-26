@@ -28,6 +28,7 @@ import { computeReceipt, type DiscountUnit } from "@/lib/journals/receiptDiscoun
 import { localToday } from "@/lib/dates/localToday";
 import { addDays } from "@/lib/dates/addDays";
 import { journalSubmitButton } from "@/app/components/JournalFormMode";
+import ClearTextButton from "@/app/components/ClearTextButton";
 import DateInput from "@/app/components/DateInput";
 
 type Status = "idle" | "submitting" | "success" | "error";
@@ -566,6 +567,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // 明細ごとの品目名の欄（明細を足したときに、その欄へ移るため）
   const itemNameInputs = useRef(new Map<string, HTMLInputElement>());
+  const storeNameInput = useRef<HTMLInputElement>(null);
   // 登録の結果（成功・エラー）はフォームの上に出るので、明細が多いときは上まで戻して見せる
   const formRef = useRef<HTMLFormElement>(null);
   const showResult = () => formRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -718,6 +720,31 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
   const updateDebitLine = (key: string, patch: Partial<DebitLine>) => {
     setDebitLines((lines) => lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  };
+
+  // 値引きを外す。税込で値引きが全部無くなると、支払いの金額の自動の計算（autoCreditAmount）が止まり、
+  // 値引き後の古い金額に戻ってしまうので、外した後の合計を入れておく
+  const removeDiscounts = (lines: DebitLine[], receipt: Parameters<typeof receiptOf>[2]) => {
+    setDebitLines(lines);
+    setSubtotalDiscount(receipt.subtotalDiscount);
+    setTotalDiscount(receipt.totalDiscount);
+
+    if (autoCreditAmount) {
+      const amounts = receiptOf(lines, isExcluded, receipt, taxOverrides).finalAmounts;
+      const total = [...amounts.values()].reduce((sum, amount) => sum + amount, 0) + advanceTotal;
+      setCreditLines((credits) => credits.map((l) => ({ ...l, amount: String(total) })));
+    }
+  };
+
+  const removeLineDiscount = (key: string) =>
+    removeDiscounts(
+      debitLines.map((l) => (l.key === key ? { ...l, discount: "", discountOpen: false } : l)),
+      { subtotalDiscount, subtotalDiscountUnit, totalDiscount }
+    );
+
+  const removeReceiptDiscount = () => {
+    removeDiscounts(debitLines, { subtotalDiscount: "", subtotalDiscountUnit, totalDiscount: "" });
+    setReceiptDiscountOpen(false);
   };
 
   // 明細を足したら、その品目名の欄に移って画面に見えるようにする（明細の多いレシートで、毎回スクロールしなくて済む）。
@@ -965,14 +992,26 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
           <label htmlFor="store-name" className="text-sm font-medium text-foreground">
             店舗名
           </label>
-          <input
-            id="store-name"
-            type="text"
-            value={storeName}
-            onChange={(e) => setStoreName(e.target.value)}
-            required={storeNameRequired}
-            className={inputClass}
-          />
+          <div className="relative">
+            <input
+              id="store-name"
+              type="text"
+              ref={storeNameInput}
+              value={storeName}
+              onChange={(e) => setStoreName(e.target.value)}
+              required={storeNameRequired}
+              className={`${inputClass} w-full pr-9`}
+            />
+            {storeName !== "" && (
+              <ClearTextButton
+                label="店舗名"
+                onClear={() => {
+                  setStoreName("");
+                  storeNameInput.current?.focus();
+                }}
+              />
+            )}
+          </div>
         </div>
       </div>
 
@@ -1026,20 +1065,31 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
               key={line.key}
               className={`grid grid-cols-[minmax(0,1fr)_7rem_1.75rem] items-center gap-2 rounded-lg border border-black/10 p-3 lg:py-2 dark:border-white/10 ${LINE_GRID}`}
             >
-              <input
-                type="text"
-                placeholder="品目名"
-                aria-label="品目名"
-                ref={(el) => {
-                  if (el) itemNameInputs.current.set(line.key, el);
-                  else itemNameInputs.current.delete(line.key);
-                }}
-                value={line.itemName}
-                onChange={(e) => updateDebitLine(line.key, { itemName: e.target.value })}
-                onKeyDown={moveToNextLine(line)}
-                required={itemNameRequired}
-                className={`${lineInputClass} col-span-2 col-start-1 row-start-1 min-w-0 lg:col-span-1`}
-              />
+              <div className="relative col-span-2 col-start-1 row-start-1 min-w-0 lg:col-span-1">
+                <input
+                  type="text"
+                  placeholder="品目名"
+                  aria-label="品目名"
+                  ref={(el) => {
+                    if (el) itemNameInputs.current.set(line.key, el);
+                    else itemNameInputs.current.delete(line.key);
+                  }}
+                  value={line.itemName}
+                  onChange={(e) => updateDebitLine(line.key, { itemName: e.target.value })}
+                  onKeyDown={moveToNextLine(line)}
+                  required={itemNameRequired}
+                  className={`${lineInputClass} w-full pr-9`}
+                />
+                {line.itemName !== "" && (
+                  <ClearTextButton
+                    label="品目名"
+                    onClear={() => {
+                      updateDebitLine(line.key, { itemName: "" });
+                      itemNameInputs.current.get(line.key)?.focus();
+                    }}
+                  />
+                )}
+              </div>
               <select
                 aria-label="勘定科目"
                 value={parentIdOf(line)}
@@ -1149,6 +1199,14 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                       <option value="yen">円</option>
                       <option value="percent">%</option>
                     </select>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => removeLineDiscount(line.key)}
+                      className="px-1 py-1.5 text-xs font-medium text-blue-600 hover:text-blue-700"
+                    >
+                      値引きを外す
+                    </button>
                   </div>
                 ) : (
                   // 値引きの欄は押したときだけ開く（Tab では止まらない）
@@ -1222,7 +1280,16 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
         <div className="flex flex-col gap-2 lg:max-w-2xl">
           {receiptDiscountOpen || subtotalDiscount.trim() !== "" || totalDiscount.trim() !== "" ? (
             <div className="flex flex-col gap-2 rounded-lg border border-dashed border-black/15 p-3 dark:border-white/15">
-              <span className="text-sm font-medium text-foreground">レシート全体の値引き・クーポン</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-foreground">レシート全体の値引き・クーポン</span>
+                <button
+                  type="button"
+                  onClick={removeReceiptDiscount}
+                  className="shrink-0 px-1 py-1 text-xs font-medium text-blue-600 hover:text-blue-700"
+                >
+                  値引きを外す
+                </button>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <label htmlFor="subtotal-discount" className="w-44 shrink-0 text-xs text-black/55 dark:text-white/55">
                   {isExcluded ? "小計からの値引き（税の前）" : "全体の値引き"}
