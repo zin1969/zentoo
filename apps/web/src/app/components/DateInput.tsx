@@ -1,44 +1,46 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { localToday } from "@/lib/dates/localToday";
+import { parseDateText } from "@/lib/dates/parseDateText";
+import DateCalendar from "./DateCalendar";
 
-const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
-const YEAR = /^[1-9]\d{3}$/;
-const pad = (n: number) => String(n).padStart(2, "0");
+const CALENDAR_WIDTH = 272;
+const CALENDAR_HEIGHT = 330;
+const MARGIN = 8;
 
-const controlClass =
-  "w-14 rounded-md border border-black/15 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-white/15 dark:bg-black/20";
+const toText = (value: string) => value.replaceAll("-", "/");
 
-type Parts = { year: string; month: string; day: string };
+// カレンダーを出す位置。欄の下（入らなければ上）で、画面からはみ出さないところ
+function calendarPosition(root: HTMLElement) {
+  const rect = root.getBoundingClientRect();
+  const fitsBelow = rect.bottom + CALENDAR_HEIGHT + MARGIN <= window.innerHeight;
+  const top = fitsBelow || rect.top < CALENDAR_HEIGHT + MARGIN ? rect.bottom + 4 : rect.top - CALENDAR_HEIGHT - 4;
 
-function split(value: string): Parts {
-  const [year = "", month = "", day = ""] = value.split("-");
-
-  return { year, month, day };
-}
-
-// その月の日数。年か月が決まっていなければ 31
-function daysIn(year: string, month: string) {
-  return YEAR.test(year) && month !== "" ? new Date(Number(year), Number(month), 0).getDate() : 31;
+  return {
+    left: Math.max(MARGIN, Math.min(rect.left, window.innerWidth - CALENDAR_WIDTH - MARGIN)),
+    top: Math.max(MARGIN, Math.min(top, window.innerHeight - CALENDAR_HEIGHT - MARGIN))
+  };
 }
 
 type DateInputProps = {
-  // 読み上げ用の名前（「日付」など）。「日付の年」「日付の月」「日付の日」になる
+  // 読み上げ用の名前（「日付」など）
   label: string;
   // YYYY-MM-DD か ""
   value: string;
-  // そろった日付（YYYY-MM-DD）か、欠けているときは ""
+  // 日付（YYYY-MM-DD）か、空・日付でないときは ""
   onChange: (value: string) => void;
-  // 年の欄の id（<label htmlFor> とつなぐ）
+  // 入力の欄の id（<label htmlFor> とつなぐ）
   id?: string;
   min?: string;
   required?: boolean;
   disabled?: boolean;
-  // 空に戻すボタンを出す（任意の日付の欄）
+  // カレンダーに「空にする」を出す（任意の日付の欄）
   clearable?: boolean;
 };
 
-// 年は入力、月と日は選ぶ日付の欄（type="date" の表示はブラウザの言語で変わるので使わない）
+// 日付の欄。yyyy/mm/dd で入力するか、カレンダーから選ぶ
+// （type="date" の表示とカレンダーは、ブラウザの言語で変わるので使わない）
 export default function DateInput({
   label,
   value,
@@ -49,118 +51,151 @@ export default function DateInput({
   disabled = false,
   clearable = false
 }: DateInputProps) {
-  // 年・月・日の一部だけが入っている間の値（親には "" を渡している）
-  const [parts, setParts] = useState<Parts | null>(null);
-  // 入力中の年。4 桁になるまで親に渡さない
-  const [yearDraft, setYearDraft] = useState<string | null>(null);
+  // 入力中の文。null なら value を見せる
+  const [draft, setDraft] = useState<string | null>(null);
+  // 日付でない文のまま欄を離れた
+  const [invalid, setInvalid] = useState(false);
   const [previousValue, setPreviousValue] = useState(value);
-  const yearRef = useRef<HTMLInputElement>(null);
+  // 開いているカレンダーの位置（画面が基準。表の枠で切れないようにする）
+  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const open = position !== null;
 
-  // 親が日付を入れ直したら、途中の値は捨てる
+  // 親が別の日付を入れたら、入力中の文は捨てる
   if (value !== previousValue) {
     setPreviousValue(value);
-    if (value !== "") setParts(null);
+    if (value !== "" && draft !== null && parseDateText(draft) !== value) {
+      setDraft(null);
+      setInvalid(false);
+    }
   }
 
-  const tooEarly = Boolean(min && value && value < min);
+  const minText = toText(min ?? "");
+  const badDraft = draft !== null && draft.trim() !== "" && parseDateText(draft) === null;
+  const problem = badDraft
+    ? "日付は 2026/12/26 の形で入力してください。"
+    : min && value && value < min
+      ? `${minText} 以降の日付にしてください。`
+      : "";
+
   useEffect(() => {
-    const { year, month, day } = split(min ?? "");
-    yearRef.current?.setCustomValidity(
-      tooEarly ? `${Number(year)} 年 ${Number(month)} 月 ${Number(day)} 日以降の日付にしてください。` : ""
-    );
-  }, [tooEarly, min]);
+    inputRef.current?.setCustomValidity(problem);
+  }, [problem]);
 
-  const shown = parts ?? split(value);
-  const partRequired = required || shown.year !== "" || shown.month !== "" || shown.day !== "";
+  useEffect(() => {
+    if (!open) return;
 
-  const commit = (next: Parts) => {
-    // 31 日のまま 30 日までの月に変えたら、月末にする
-    const day = next.day === "" ? "" : pad(Math.min(Number(next.day), daysIn(next.year, next.month)));
+    const place = () => {
+      if (rootRef.current) setPosition(calendarPosition(rootRef.current));
+    };
+    const closeOutside = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setPosition(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setPosition(null);
+      buttonRef.current?.focus();
+    };
 
-    if (next.year && next.month && day) {
-      setParts(null);
-      onChange(`${next.year}-${next.month}-${day}`);
-      return;
-    }
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
 
-    setParts(next.year || next.month || day ? { ...next, day } : null);
-    if (value !== "") onChange("");
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open]);
+
+  const emit = (next: string) => {
+    if (next !== value) onChange(next);
   };
 
-  const normalizeYear = (text: string) => text.normalize("NFKC").replace(/\D/g, "");
+  // 入力を終えたとき（欄を離れる・Enter）。日付でない文は残して、直してもらう
+  const finish = () => {
+    if (draft === null) return;
+
+    const parsed = parseDateText(draft);
+    emit(parsed ?? "");
+    setInvalid(badDraft);
+    if (!badDraft) setDraft(null);
+  };
+
+  const select = (next: string) => {
+    setDraft(null);
+    setInvalid(false);
+    setPosition(null);
+    emit(next);
+    buttonRef.current?.focus();
+  };
 
   return (
-    <div role="group" aria-label={label} className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
-      <input
-        ref={yearRef}
-        id={id}
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
-        placeholder="2027"
-        aria-label={`${label}の年`}
-        value={yearDraft ?? shown.year}
-        maxLength={4}
-        pattern="[1-9１-９][0-9０-９]{3}"
-        disabled={disabled}
-        required={partRequired}
-        onChange={(e) => {
-          setYearDraft(e.target.value);
-          const year = normalizeYear(e.target.value);
-          if (YEAR.test(year) && year !== shown.year) commit({ ...shown, year });
-        }}
-        // 途中までの年は元に戻し、消したときだけ空にする
-        onBlur={() => {
-          if (yearDraft !== null && normalizeYear(yearDraft) === "" && shown.year !== "") commit({ ...shown, year: "" });
-          setYearDraft(null);
-        }}
-        className={`${controlClass} disabled:opacity-40`}
-      />
-      年
-      <select
-        aria-label={`${label}の月`}
-        value={shown.month}
-        disabled={disabled}
-        required={partRequired}
-        onChange={(e) => commit({ ...shown, month: e.target.value })}
-        className={`${controlClass} disabled:opacity-40`}
-      >
-        <option value="">--</option>
-        {MONTHS.map((month) => (
-          <option key={month} value={pad(month)}>
-            {month}
-          </option>
-        ))}
-      </select>
-      月
-      <select
-        aria-label={`${label}の日`}
-        value={shown.day}
-        disabled={disabled}
-        required={partRequired}
-        onChange={(e) => commit({ ...shown, day: e.target.value })}
-        className={`${controlClass} disabled:opacity-40`}
-      >
-        <option value="">--</option>
-        {Array.from({ length: daysIn(shown.year, shown.month) }, (_, i) => i + 1).map((day) => (
-          <option key={day} value={pad(day)}>
-            {day}
-          </option>
-        ))}
-      </select>
-      日
-      {clearable && partRequired && !disabled && (
-        <button
-          type="button"
-          aria-label={`${label}を空にする`}
-          onClick={() => {
-            setYearDraft(null);
-            commit({ year: "", month: "", day: "" });
+    <div ref={rootRef} className="flex min-w-0 flex-col gap-1 text-sm">
+      <div className="flex items-center gap-1">
+        <input
+          ref={inputRef}
+          id={id}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="yyyy/mm/dd"
+          aria-label={label}
+          aria-invalid={invalid || undefined}
+          value={draft ?? toText(value)}
+          maxLength={10}
+          disabled={disabled}
+          required={required}
+          onChange={(e) => {
+            const text = e.target.value;
+            setDraft(text);
+            setInvalid(false);
+            // 月日の桁がそろったら、すぐ渡す（2026/1/1 は 2026/1/15 の途中かもしれないので、欄を離れたときに渡す）
+            const parsed = parseDateText(text);
+            if (parsed && text.replace(/\D/g, "").length === 8) emit(parsed);
           }}
-          className="px-1 text-xs underline"
+          onBlur={finish}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) finish();
+          }}
+          className="w-28 min-w-0 rounded-md border border-black/15 px-2.5 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-40 dark:border-white/15 dark:bg-black/20"
+        />
+        <button
+          ref={buttonRef}
+          type="button"
+          aria-label={`${label}をカレンダーから選ぶ`}
+          aria-expanded={open}
+          disabled={disabled}
+          onClick={() => setPosition(open || !rootRef.current ? null : calendarPosition(rootRef.current))}
+          className="shrink-0 rounded-md border border-black/15 p-2 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15"
         >
-          消す
+          <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" className="h-4 w-4">
+            <rect x="2" y="3" width="12" height="11" rx="1.5" />
+            <path d="M2 6.5h12M5 1.5v3M11 1.5v3" />
+          </svg>
         </button>
+      </div>
+      {invalid && <span className="text-xs text-red-600 dark:text-red-400">{problem}</span>}
+      {position && (
+        <div
+          role="dialog"
+          aria-label={`${label}のカレンダー`}
+          style={{ left: position.left, top: position.top, width: CALENDAR_WIDTH }}
+          className="fixed z-50 rounded-xl border border-black/15 bg-background p-3 shadow-lg dark:border-white/15"
+        >
+          <DateCalendar
+            value={value}
+            today={localToday()}
+            min={min}
+            onSelect={select}
+            onClear={clearable ? () => select("") : undefined}
+            onClose={() => setPosition(null)}
+          />
+        </div>
       )}
     </div>
   );

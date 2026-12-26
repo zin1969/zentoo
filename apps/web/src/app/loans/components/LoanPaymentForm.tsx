@@ -43,7 +43,7 @@ export default function LoanPaymentForm({ loanId, balance, row, busy, onSubmit, 
     >
       <span className="text-sm font-medium text-foreground">{formatMonth(row.payment_month)}の返済</span>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <div className="flex flex-col gap-1 text-xs sm:col-span-3">
+        <div className="flex flex-col gap-1 text-xs">
           返済日
           <DateInput
             label="返済日"
