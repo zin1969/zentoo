@@ -2,7 +2,7 @@
 
 LoanTerm:
   type: object
-  required: [start_month, annual_rate, repayment_type, monthly_amount, used_monthly_amount, bonus_months, bonus_amount]
+  required: [start_month, annual_rate, rate_fixed_until, repayment_type, monthly_amount, used_monthly_amount, bonus_months, bonus_amount]
   properties:
     start_month:
       type: string
@@ -10,6 +10,9 @@ LoanTerm:
     annual_rate:
       type: number
       description: 年率（%）
+    rate_fixed_until:
+      type: [string, 'null']
+      description: この金利で払う最後の月（YYYY-MM。固定金利の期間の終わり）。null は決まっていない
     repayment_type:
       type: string
       enum: [level_payment, interest_only]
@@ -30,7 +33,7 @@ LoanTerm:
 
 LoanScheduleRow:
   type: object
-  required: [payment_month, payment_date, principal, interest, payment, balance_after, bonus, overdue]
+  required: [payment_month, payment_date, principal, interest, payment, balance_after, bonus, estimated, overdue]
   properties:
     payment_month:
       type: string
@@ -49,6 +52,9 @@ LoanScheduleRow:
       type: integer
     bonus:
       type: boolean
+    estimated:
+      type: boolean
+      description: 固定金利の期間の後で、金利が未定の見込み
     overdue:
       type: boolean
       description: 返済日が今日までで、まだ登録していない
@@ -82,7 +88,7 @@ Loan:
   type: object
   required: [id, account_id, name, bank_account, interest_expense_account, payment_day, first_payment_month, payment_count,
              principal, opening_date, terms, balance, paid_principal_total, paid_interest_total, payments, next, overdue_count,
-             remaining_count, remaining_interest_total, remaining_payment_total, payoff_date, interest_exceeds_payment,
+             remaining_count, remaining_interest_total, remaining_payment_total, payoff_date, fixed_rate_end, interest_exceeds_payment,
              large_final_payment, schedule]
   properties:
     id:
@@ -138,6 +144,20 @@ Loan:
     payoff_date:
       type: [string, 'null']
       format: date
+    fixed_rate_end:
+      type: [object, 'null']
+      description: 固定金利の期間の終わり。その後に見込みの回が無ければ null
+      required: [month, balance, remaining_count]
+      properties:
+        month:
+          type: string
+          description: 最後の月（YYYY-MM）
+        balance:
+          type: integer
+          description: 期間が終わったときの残りの元金
+        remaining_count:
+          type: integer
+          description: 期間の終わりまでの、まだ登録していない回の数
     interest_exceeds_payment:
       type: boolean
       description: 払う額が利息以下で、元金が減らない回がある
@@ -171,6 +191,9 @@ LoanTermRequest:
       type: number
       minimum: 0
       maximum: 100
+    rate_fixed_until:
+      type: [string, 'null']
+      description: この金利で払う最後の月（YYYY-MM。固定金利の期間の終わり）。null は決まっていない
     repayment_type:
       type: string
       enum: [level_payment, interest_only]

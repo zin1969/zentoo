@@ -7,6 +7,8 @@ export type LoanTermInput = {
   // 適用開始の月（YYYY-MM）
   start_month: string;
   annual_rate: number;
+  // この金利で払う最後の月（YYYY-MM。固定金利の期間の終わり）。null は決まっていない
+  rate_fixed_until: string | null;
   repayment_type: LoanRepaymentType;
   // null は計算する
   monthly_amount: number | null;
@@ -28,6 +30,8 @@ export type LoanScheduleRow = {
   payment: number;
   balance_after: number;
   bonus: boolean;
+  // 固定金利の期間の後で、金利が未定の見込み
+  estimated: boolean;
   overdue: boolean;
 };
 
@@ -63,6 +67,8 @@ export type Loan = {
   remaining_interest_total: number;
   remaining_payment_total: number;
   payoff_date: string | null;
+  // 固定金利の期間の終わり: 最後の月、そのあとの残りの元金、それまでのまだ登録していない回の数。後に見込みの回が無ければ null
+  fixed_rate_end: { month: string; balance: number; remaining_count: number } | null;
   // 払う額が利息以下で、元金が減らない回がある
   interest_exceeds_payment: boolean;
   // 最後の回の額が、ふだんより大きい

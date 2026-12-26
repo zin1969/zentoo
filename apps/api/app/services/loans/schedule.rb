@@ -8,6 +8,7 @@ module Loans
   #   毎月の額が空なら、その条件を使い始めるときの残りの元金・残りの回数・ボーナスの加算から計算する（円未満は切り捨て）
   # - 利息だけ: 払う額 = 利息
   # - 最後の回は、残りの元金を全部払う
+  # - 固定金利の期間（rate_fixed_until まで）の後は、新しい条件が無ければ、同じ条件のままの見込み（estimated）にする
   # - ボーナス分の残高は分けない（2026-12-26、ユーザーの判断）。銀行の計算と少しずれるので、毎月の登録で明細の通りに直す
   class Schedule
     MONTHS_IN_YEAR = 12
@@ -18,10 +19,15 @@ module Loans
 
     # @!attribute start_month [Date] 適用開始の月（1 日）
     # @!attribute monthly_amount [Integer, nil] nil は計算する
-    Term = Struct.new(:start_month, :annual_rate, :interest_only, :monthly_amount, :bonus_months, :bonus_amount, keyword_init: true)
-    Row = Struct.new(:payment_month, :principal, :interest, :payment, :balance_after, :bonus, keyword_init: true)
+    # @!attribute rate_fixed_until [Date, nil] この金利で払う最後の月（1 日）。nil は決まっていない
+    Term = Struct.new(:start_month, :annual_rate, :interest_only, :monthly_amount, :bonus_months, :bonus_amount,
+                      :rate_fixed_until, keyword_init: true)
+    Row = Struct.new(:payment_month, :principal, :interest, :payment, :balance_after, :bonus, :estimated, keyword_init: true)
+    # 固定金利の期間の終わり。month: 最後の月、balance: そのあとの残りの元金、remaining_count: それまでの、まだ登録していない回の数
+    FixedRateEnd = Struct.new(:month, :balance, :remaining_count, keyword_init: true)
     # monthly_amounts: 計算した（か、入れてある）毎月の額。{ 条件の start_month => 額 }
-    Result = Struct.new(:rows, :interest_exceeds_payment, :large_final_payment, :monthly_amounts, keyword_init: true)
+    # fixed_rate_end: 期間の後に見込みの回があるときだけ。無ければ nil
+    Result = Struct.new(:rows, :interest_exceeds_payment, :large_final_payment, :monthly_amounts, :fixed_rate_end, keyword_init: true)
 
     # @param balance [Integer] 今の残りの元金
     # @param months [Array<Date>] まだ登録していない回の月（1 日）。早い順
@@ -39,11 +45,14 @@ module Loans
       monthly_amounts = {}
       exceeds = false
       large_final = false
+      fixed_rate_end = nil
 
       @months.each_with_index do |month, index|
         break if balance.zero?
 
         term = term_for(month)
+        estimated = !term.rate_fixed_until.nil? && month > term.rate_fixed_until
+        fixed_rate_end ||= FixedRateEnd.new(month: term.rate_fixed_until, balance: balance, remaining_count: index) if estimated
         interest = (balance * monthly_rate(term)).floor
         bonus = term.bonus_months.include?(month.month)
         regular = regular_payment(term, balance, interest, index, bonus, monthly_amounts)
@@ -65,10 +74,11 @@ module Loans
         next if principal.zero? && interest.zero?
 
         rows << Row.new(payment_month: month, principal: principal, interest: interest, payment: principal + interest,
-                        balance_after: balance, bonus: bonus)
+                        balance_after: balance, bonus: bonus, estimated: estimated)
       end
 
-      Result.new(rows: rows, interest_exceeds_payment: exceeds, large_final_payment: large_final, monthly_amounts: monthly_amounts)
+      Result.new(rows: rows, interest_exceeds_payment: exceeds, large_final_payment: large_final, monthly_amounts: monthly_amounts,
+                 fixed_rate_end: fixed_rate_end)
     end
 
     private

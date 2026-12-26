@@ -25,6 +25,7 @@ type TermDraft = {
   key: number;
   startMonth: string;
   annualRate: string;
+  rateFixedUntil: string;
   repaymentType: LoanRepaymentType;
   monthlyAmount: string;
   bonusMonths: number[];
@@ -42,6 +43,7 @@ function hasBonus(term: TermDraft) {
 
 function isTermComplete(term: TermDraft) {
   if (!isMonth(term.startMonth) || !isRate(term.annualRate)) return false;
+  if (term.rateFixedUntil !== "" && (!isMonth(term.rateFixedUntil) || term.rateFixedUntil < term.startMonth)) return false;
   if (term.repaymentType === "interest_only") return true;
   if (digits(term.monthlyAmount) !== "" && !isPositive(term.monthlyAmount)) return false;
   if (!/^\d*$/.test(digits(term.bonusAmount))) return false;
@@ -56,6 +58,7 @@ function toTermInput(term: TermDraft): LoanTermInput {
   return {
     start_month: term.startMonth,
     annual_rate: Number(term.annualRate),
+    rate_fixed_until: term.rateFixedUntil || null,
     repayment_type: term.repaymentType,
     monthly_amount: level && isPositive(term.monthlyAmount) ? Number(digits(term.monthlyAmount)) : null,
     bonus_months: hasBonus(term) ? term.bonusMonths : [],
@@ -68,6 +71,7 @@ function emptyTerm(key: number): TermDraft {
     key,
     startMonth: "",
     annualRate: "",
+    rateFixedUntil: "",
     repaymentType: "level_payment",
     monthlyAmount: "",
     bonusMonths: [],
@@ -82,6 +86,7 @@ function initialTerms(loan: Loan | undefined): TermDraft[] {
     key: i,
     startMonth: term.start_month,
     annualRate: String(term.annual_rate),
+    rateFixedUntil: term.rate_fixed_until ?? "",
     repaymentType: term.repayment_type,
     monthlyAmount: String(term.monthly_amount ?? ""),
     bonusMonths: term.bonus_months,
@@ -132,6 +137,17 @@ function TermFields({ term, number, showStart, onChange, onRemove }: TermFieldsP
             value={term.annualRate}
             onChange={(e) => onChange({ annualRate: e.target.value })}
             required
+            className={inputClass}
+          />
+        </label>
+        <label className={labelClass}>
+          <span className={labelTextClass}>この金利で払う最後の月（固定期間があるとき。無ければ空）</span>
+          <input
+            type="month"
+            placeholder="2028-01"
+            value={term.rateFixedUntil}
+            min={term.startMonth || undefined}
+            onChange={(e) => onChange({ rateFixedUntil: e.target.value })}
             className={inputClass}
           />
         </label>
@@ -318,7 +334,7 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
           />
         </label>
         <label className={labelClass}>
-          <span className={labelTextClass}>{initial ? "その月からの返済の回数" : "残りの回数"}</span>
+          <span className={labelTextClass}>{initial ? "その月から完済までの回数" : "完済までの残りの回数"}</span>
           <input
             type="text"
             inputMode="numeric"
@@ -368,6 +384,10 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
       {initial && (
         <p className={noteClass}>残りの元金・返済の月・回数は、このローンを zentoo に登録した時点のものです。返済が進んでも直しません。</p>
       )}
+
+      <p className={noteClass}>
+        回数は、固定金利の期間ではなく、全部返し終わるまでの回数です。固定金利の期間があるときは、返済条件の「この金利で払う最後の月」に入れます。
+      </p>
 
       {actualTerms.map((term, i) => (
         <TermFields

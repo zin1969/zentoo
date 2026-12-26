@@ -69,6 +69,28 @@ RSpec.describe Loans::Schedule do
     expect(result.large_final_payment).to be(true)
   end
 
+  it 'keeps the monthly amount at the end of the fixed rate period and marks the rest as estimated' do
+    fixed = term(annual_rate: BigDecimal('2.05'), monthly_amount: 177_074, rate_fixed_until: Date.new(2028, 1, 1))
+    result = schedule(balance: 20_909_918, count: 132, terms: [ fixed ])
+
+    expect(result.rows[12]).to have_attributes(
+      payment_month: Date.new(2028, 1, 1), principal: 144_279, interest: 32_795, payment: 177_074, balance_after: 19_053_370, estimated: false
+    )
+    expect(result.rows[13..]).to all(have_attributes(estimated: true))
+    expect(result.rows.last).to have_attributes(payment_month: Date.new(2037, 12, 1), payment: 177_063, balance_after: 0)
+    expect(result.large_final_payment).to be(false)
+    expect(result.fixed_rate_end).to have_attributes(month: Date.new(2028, 1, 1), balance: 19_053_370, remaining_count: 13)
+  end
+
+  it 'does not estimate after a term for the next period is added' do
+    result = schedule(balance: 1_200_000, count: 24, terms: [
+      term(rate_fixed_until: Date.new(2027, 3, 1)), term(start_month: Date.new(2027, 4, 1), annual_rate: BigDecimal('2'))
+    ])
+
+    expect(result.rows).to all(have_attributes(estimated: false))
+    expect(result.fixed_rate_end).to be_nil
+  end
+
   it 'finishes early when the amount is large' do
     result = schedule(balance: 100_000, count: 12, terms: [ term(monthly_amount: 50_000) ])
 

@@ -6,7 +6,9 @@ module Loans
     include Authenticatable
     include LoanErrors
 
-    TERM_PARAMS = [ :start_month, :annual_rate, :repayment_type, :monthly_amount, :bonus_amount, { bonus_months: [] } ].freeze
+    TERM_PARAMS = [
+      :start_month, :annual_rate, :rate_fixed_until, :repayment_type, :monthly_amount, :bonus_amount, { bonus_months: [] }
+    ].freeze
 
     # 参照 API なので本文に next_token は載せない（新しいトークンは X-Next-Token ヘッダで返る）
     def index

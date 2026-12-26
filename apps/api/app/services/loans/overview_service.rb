@@ -49,6 +49,8 @@ module Loans
         remaining_interest_total: rows.sum { |row| row[:interest] },
         remaining_payment_total: rows.sum { |row| row[:payment] },
         payoff_date: balance.zero? || rows.empty? ? nil : rows.last[:payment_date],
+        # 固定金利の期間の終わりと、その時点の残り。その後の回は、今の条件のままの見込み（schedule の estimated）
+        fixed_rate_end: fixed_rate_end_json(result.fixed_rate_end),
         # 払う額が利息以下で、元金が減らない回がある
         interest_exceeds_payment: result.interest_exceeds_payment,
         # 最後の回の額が、ふだんより大きい
@@ -65,7 +67,8 @@ module Loans
     def terms(loan)
       loan.loan_terms.map do |term|
         Schedule::Term.new(start_month: term.start_month, annual_rate: term.annual_rate, interest_only: term.interest_only?,
-                           monthly_amount: term.monthly_amount, bonus_months: term.bonus_months, bonus_amount: term.bonus_amount)
+                           monthly_amount: term.monthly_amount, bonus_months: term.bonus_months, bonus_amount: term.bonus_amount,
+                           rate_fixed_until: term.rate_fixed_until)
       end
     end
 
@@ -86,6 +89,8 @@ module Loans
       {
         start_month: month_text(term.start_month),
         annual_rate: term.annual_rate.to_f,
+        # この金利で払う最後の月。null は決まっていない
+        rate_fixed_until: term.rate_fixed_until && month_text(term.rate_fixed_until),
         repayment_type: term.repayment_type,
         # 入れた毎月の額。null は計算する
         monthly_amount: term.monthly_amount,
@@ -94,6 +99,10 @@ module Loans
         bonus_months: term.bonus_months.sort,
         bonus_amount: term.bonus_amount
       }
+    end
+
+    def fixed_rate_end_json(fixed_rate_end)
+      fixed_rate_end && fixed_rate_end.to_h.merge(month: month_text(fixed_rate_end.month))
     end
 
     def month_text(date)

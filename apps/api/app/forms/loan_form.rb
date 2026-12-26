@@ -19,13 +19,14 @@ class LoanForm
   attribute :interest_expense_account_id
   # 返済日（1〜31。月に無い日は月末、休日は翌営業日）
   attribute :payment_day
-  # 次の返済の月（YYYY-MM）と、そこからの残りの回数
+  # 次の返済の月（YYYY-MM）と、そこから完済までの残りの回数（固定金利の期間の回数ではない）
   attribute :first_payment_month
   attribute :payment_count
   # 今の残りの元金と、その日付（YYYY-MM-DD）
   attribute :principal
   attribute :opening_date
-  # 返済条件: [{ start_month, annual_rate, repayment_type, monthly_amount, bonus_months, bonus_amount }]
+  # 返済条件: [{ start_month, annual_rate, repayment_type, monthly_amount, bonus_months, bonus_amount,
+  #             rate_fixed_until }]
   attribute :terms
 
   validates :name, presence: true, length: { maximum: MAX_NAME_LENGTH }
@@ -55,6 +56,7 @@ class LoanForm
       {
         start_month: parse_month(term["start_month"]),
         annual_rate: BigDecimal(term["annual_rate"].to_s),
+        rate_fixed_until: parse_month(term["rate_fixed_until"]),
         repayment_type: term["repayment_type"],
         monthly_amount: level ? term["monthly_amount"] : nil,
         bonus_months: bonus_amount.positive? ? term["bonus_months"].sort : [],
@@ -107,6 +109,7 @@ class LoanForm
     errors.add(:terms, "start month must be a month (YYYY-MM)") unless parse_month(term["start_month"])
     rate = term["annual_rate"]
     errors.add(:terms, "annual rate must be a number between 0 and 100") unless rate.is_a?(Numeric) && rate.between?(0, 100)
+    validate_rate_fixed_until(term)
     unless REPAYMENT_TYPES.include?(term["repayment_type"])
       return errors.add(:terms, "repayment type must be one of #{REPAYMENT_TYPES.join(', ')}")
     end
@@ -115,6 +118,18 @@ class LoanForm
     amount = term["monthly_amount"]
     errors.add(:terms, "monthly amount must be null or a positive integer") unless amount.nil? || integer_in?(amount, 1..MAX_AMOUNT)
     validate_bonus(term)
+  end
+
+  # 固定金利の期間の終わり。空なら決まっていない
+  def validate_rate_fixed_until(term)
+    value = term["rate_fixed_until"]
+    return if value.nil?
+
+    until_month = parse_month(value)
+    return errors.add(:terms, "rate fixed until must be null or a month (YYYY-MM)") unless until_month
+
+    start_month = parse_month(term["start_month"])
+    errors.add(:terms, "rate fixed until must be on or after the start month") if start_month && until_month < start_month
   end
 
   # 加算額が 0（か省略）ならボーナス払いなし

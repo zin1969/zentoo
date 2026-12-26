@@ -61,7 +61,8 @@ RSpec.describe 'Loans', type: :request do
       )
       expect(loan['next']).to eq(
         'payment_month' => '2027-01', 'principal' => 100_000, 'interest' => 1_200, 'payment' => 101_200,
-        'balance_after' => 1_100_000, 'bonus' => false, 'payment_date' => '2027-01-27', 'overdue' => false
+        'balance_after' => 1_100_000, 'bonus' => false, 'estimated' => false,
+        'payment_date' => '2027-01-27', 'overdue' => false
       )
       # 2027/2/27 は土曜なので翌営業日
       expect(loan['schedule'][1]).to include('payment_month' => '2027-02', 'payment_date' => '2027-03-01', 'interest' => 1_100)
@@ -99,6 +100,17 @@ RSpec.describe 'Loans', type: :request do
       expect(loan['schedule'].last['balance_after']).to eq(0)
     end
 
+    it 'shows the end of the fixed rate period and marks the later months as estimated' do
+      create_loan(terms: [ params_of[:terms].first.merge(rate_fixed_until: '2027-02') ])
+
+      loan = loan_json
+      expect(loan['terms'].sole['rate_fixed_until']).to eq('2027-02')
+      expect(loan['schedule'].first(3).map { |row| row['estimated'] }).to eq([ false, false, true ])
+      expect(loan['fixed_rate_end']).to eq(
+        'month' => '2027-02', 'balance' => loan['schedule'][1]['balance_after'], 'remaining_count' => 2
+      )
+    end
+
     it 'rejects wrong values' do
       {
         { name: '' } => 'Name',
@@ -110,6 +122,8 @@ RSpec.describe 'Loans', type: :request do
         { terms: [] } => 'Terms',
         { terms: [ { start_month: '2027-02', annual_rate: 1, repayment_type: 'interest_only' } ] } => 'cover the first payment month',
         { terms: [ { start_month: '2027-01', annual_rate: 101, repayment_type: 'interest_only' } ] } => 'annual rate',
+        { terms: [ { start_month: '2027-01', annual_rate: 1, repayment_type: 'interest_only', rate_fixed_until: '2026-12' } ] } =>
+          'rate fixed until',
         { terms: [ { start_month: '2027-01', annual_rate: 1, repayment_type: 'x' } ] } => 'repayment type',
         { terms: [ { start_month: '2027-01', annual_rate: 1, repayment_type: 'level_payment', bonus_amount: 1_000 } ] } => 'bonus months'
       }.each do |changes, message|

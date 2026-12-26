@@ -1,16 +1,18 @@
 "use client";
 
-import { useState } from "react";
-import type { Loan, LoanPaymentInput, LoanTerm } from "@/lib/reports/loans";
+import { Fragment, useState } from "react";
+import type { Loan, LoanPaymentInput, LoanScheduleRow, LoanTerm } from "@/lib/reports/loans";
 import { buttonClass, dangerButtonClass, noteClass, primaryButtonClass, sectionClass } from "../../accounts/components/styles";
 import LoanPaymentForm from "./LoanPaymentForm";
 import { formatDate, formatMonth, formatYen } from "./format";
 
 // 予定の表と登録した返済は、はじめはこの回数だけ出す
 const PREVIEW = 6;
+// 固定金利の期間の残りがこの回数以下になったら、新しい条件を入れるように知らせる
+const FIXED_RATE_NOTICE_COUNT = 3;
 
 function termText(term: LoanTerm) {
-  const start = `${formatMonth(term.start_month)}から 年 ${term.annual_rate}%`;
+  const start = `${formatMonth(term.start_month)}から 年 ${term.annual_rate}%${term.rate_fixed_until ? `（${formatMonth(term.rate_fixed_until)}まで固定）` : ""}`;
   if (term.repayment_type === "interest_only") return `${start}・利息だけ`;
 
   const amount = term.monthly_amount ?? term.used_monthly_amount;
@@ -18,6 +20,12 @@ function termText(term: LoanTerm) {
   const bonus = term.bonus_amount > 0 ? `・${term.bonus_months.join("・")} 月は +${formatYen(term.bonus_amount)}` : "";
 
   return `${start}・元利均等${monthly}${bonus}`;
+}
+
+function rowClass(row: LoanScheduleRow) {
+  if (row.overdue) return "text-amber-700 dark:text-amber-300";
+
+  return row.estimated ? "text-black/50 dark:text-white/50" : undefined;
 }
 
 function Figure({ label, value }: { label: string; value: string }) {
@@ -44,6 +52,8 @@ export default function LoanPanel({ loan, busy, onPay, onEdit, onDelete }: LoanP
   const [showAllPayments, setShowAllPayments] = useState(false);
 
   const rows = showAll ? loan.schedule : loan.schedule.slice(0, PREVIEW);
+  const fixedEnd = loan.fixed_rate_end;
+  const estimate = fixedEnd ? "（見込み）" : "";
   const payments = showAllPayments ? loan.payments : loan.payments.slice(0, PREVIEW);
 
   return (
@@ -70,6 +80,21 @@ export default function LoanPanel({ loan, busy, onPay, onEdit, onDelete }: LoanP
           返済日を過ぎて、まだ登録していない回が {loan.overdue_count} 回あります。明細を見て登録してください。
         </p>
       )}
+      {fixedEnd && (
+        <p
+          className={
+            fixedEnd.remaining_count <= FIXED_RATE_NOTICE_COUNT
+              ? "rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+              : "rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800 dark:bg-blue-900/30 dark:text-blue-300"
+          }
+        >
+          今の金利は {formatMonth(fixedEnd.month)}の返済まで
+          {fixedEnd.remaining_count > 0 ? `（あと ${fixedEnd.remaining_count} 回）` : "で終わりました"}
+          。そのときの残りは {formatYen(fixedEnd.balance)} です。その後は、今の条件のままの見込みです。
+          {fixedEnd.remaining_count <= FIXED_RATE_NOTICE_COUNT &&
+            "新しい金利が決まったら、「変更」の「返済条件を足す」で入れてください。"}
+        </p>
+      )}
       {loan.interest_exceeds_payment && (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">
           払う額が利息以下で、元金が減らない回があります。毎月の額と年率を確かめてください。
@@ -78,7 +103,7 @@ export default function LoanPanel({ loan, busy, onPay, onEdit, onDelete }: LoanP
       {loan.large_final_payment && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
           最後の回の額が、ふだんより大きくなります（{formatYen(loan.schedule[loan.schedule.length - 1]?.payment ?? 0)}
-          ）。毎月の額・残りの回数・返済条件を確かめてください。
+          ）。回数には、固定金利の期間ではなく完済までの回数を入れます。毎月の額・返済条件も確かめてください。
         </p>
       )}
       {loan.balance > 0 && loan.schedule.length === 0 && (
@@ -93,10 +118,10 @@ export default function LoanPanel({ loan, busy, onPay, onEdit, onDelete }: LoanP
           <>
             <Figure label="次の返済" value={`${formatDate(loan.next.payment_date)} ${formatYen(loan.next.payment)}`} />
             <Figure
-              label="返し終わる月"
+              label={`返し終わる月${estimate}`}
               value={loan.payoff_date ? `${formatMonth(loan.payoff_date)}（あと ${loan.remaining_count} 回）` : "-"}
             />
-            <Figure label="これから払う利息" value={formatYen(loan.remaining_interest_total)} />
+            <Figure label={`これから払う利息${estimate}`} value={formatYen(loan.remaining_interest_total)} />
           </>
         )}
         <Figure label="これまでの利息（登録した分）" value={formatYen(loan.paid_interest_total)} />
@@ -115,18 +140,27 @@ export default function LoanPanel({ loan, busy, onPay, onEdit, onDelete }: LoanP
               </tr>
             </thead>
             <tbody className="divide-y divide-black/5 dark:divide-white/5">
-              {rows.map((row) => (
-                <tr key={row.payment_month} className={row.overdue ? "text-amber-700 dark:text-amber-300" : undefined}>
-                  <td className="py-1">
-                    {formatDate(row.payment_date)}
-                    {row.bonus && "（ボーナス）"}
-                    {row.overdue && "（未登録）"}
-                  </td>
-                  <td className="py-1 text-right">{formatYen(row.principal)}</td>
-                  <td className="py-1 text-right">{formatYen(row.interest)}</td>
-                  <td className="py-1 text-right">{formatYen(row.payment)}</td>
-                  <td className="py-1 text-right">{formatYen(row.balance_after)}</td>
-                </tr>
+              {rows.map((row, i) => (
+                <Fragment key={row.payment_month}>
+                  {row.estimated && !rows[i - 1]?.estimated && (
+                    <tr>
+                      <td colSpan={5} className="py-1.5 text-xs text-blue-800 dark:text-blue-300">
+                        ここから見込み（金利は未定。今の条件のまま計算）
+                      </td>
+                    </tr>
+                  )}
+                  <tr className={rowClass(row)}>
+                    <td className="py-1">
+                      {formatDate(row.payment_date)}
+                      {row.bonus && "（ボーナス）"}
+                      {row.overdue && "（未登録）"}
+                    </td>
+                    <td className="py-1 text-right">{formatYen(row.principal)}</td>
+                    <td className="py-1 text-right">{formatYen(row.interest)}</td>
+                    <td className="py-1 text-right">{formatYen(row.payment)}</td>
+                    <td className="py-1 text-right">{formatYen(row.balance_after)}</td>
+                  </tr>
+                </Fragment>
               ))}
             </tbody>
           </table>
