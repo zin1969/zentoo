@@ -8,10 +8,10 @@ module Journals
       @repository = repository
     end
 
-    def call(user_id:, from:, to:, page:, keyword: nil, account: nil, tag_id: nil)
+    def call(user_id:, from:, to:, page:, keywords: [], account: nil, tag_id: nil, kind: nil)
       result = @repository.list(
         user_id: user_id, from: from, to: to, page: page, per_page: PER_PAGE,
-        keyword: keyword, account: account, tag_id: tag_id
+        keywords: keywords, account: account, tag_id: tag_id, kind: kind
       )
 
       {

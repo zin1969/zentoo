@@ -80,20 +80,36 @@ export type JournalPage = {
   account_totals: { debit_total: number; credit_total: number } | null;
 };
 
+// 仕訳の種類（M57）。見分けるのは API（Journals::JournalKind）
+export const JOURNAL_KINDS = [
+  { value: "shopping", label: "お買い物" },
+  { value: "income", label: "収入" },
+  { value: "transfer", label: "振替" },
+  { value: "payment", label: "引き落とし・返済" },
+  { value: "other", label: "その他（開始残高・株・精算）" }
+] as const;
+
+export type JournalKind = (typeof JOURNAL_KINDS)[number]["value"];
+
+export function isJournalKind(value: string): value is JournalKind {
+  return JOURNAL_KINDS.some((kind) => kind.value === value);
+}
+
 // 条件はすべて AND。期間を省略すると全期間から探す
 export type JournalQuery = {
   from?: string;
   to?: string;
   page?: number;
-  // 店舗名（摘要）か明細の品目に含まれる文字列
+  // 空白で区切った言葉のすべてが、店舗名（摘要）か明細の品目に含まれる仕訳
   q?: string;
   // 借方・貸方のどちらかでこの科目を使っている仕訳（費用・収益科目は子科目も含む）
   account?: { element_type: number; account_id: number };
   // このタグが付いた明細のある仕訳
   tagId?: number;
+  kind?: JournalKind;
 };
 
-export async function getJournals({ from, to, page, q, account, tagId }: JournalQuery = {}) {
+export async function getJournals({ from, to, page, q, account, tagId, kind }: JournalQuery = {}) {
   const params = new URLSearchParams();
 
   if (from) params.set("from", from);
@@ -105,6 +121,7 @@ export async function getJournals({ from, to, page, q, account, tagId }: Journal
     params.set("account_id", String(account.account_id));
   }
   if (tagId) params.set("tag_id", String(tagId));
+  if (kind) params.set("kind", kind);
 
   const query = params.toString();
 

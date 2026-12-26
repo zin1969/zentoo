@@ -9,6 +9,7 @@ import {
   getJournals,
   isEditableJournal,
   isIncomeJournal,
+  isJournalKind,
   isSettlementJournal,
   isTransferJournal,
   type Journal,
@@ -399,6 +400,7 @@ type InitialConditions = {
   q?: string;
   accountKey: string;
   tagId: string;
+  kind?: string;
   page?: string;
 };
 
@@ -415,7 +417,8 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
     ...EMPTY_CONDITIONS,
     q: initial?.q ?? "",
     accountKey: initial && parseAccountKey(initial.accountKey) ? initial.accountKey : "",
-    tagId: initial && /^\d+$/.test(initial.tagId) ? initial.tagId : ""
+    tagId: initial && /^\d+$/.test(initial.tagId) ? initial.tagId : "",
+    kind: initial?.kind && isJournalKind(initial.kind) ? initial.kind : ""
   }));
   const [page, setPage] = useState(() => (initial?.page && /^[1-9]\d*$/.test(initial.page) ? Number(initial.page) : 1));
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -427,8 +430,8 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
   const from = allPeriods ? undefined : range.from;
   const to = allPeriods ? undefined : range.to;
   const q = conditions.q.trim();
-  const { accountKey, tagId } = conditions;
-  const key = JSON.stringify([from, to, q, accountKey, tagId, page, reloadCount]);
+  const { accountKey, tagId, kind } = conditions;
+  const key = JSON.stringify([from, to, q, accountKey, tagId, kind, page, reloadCount]);
   const loading = loaded?.key !== key;
 
   useEffect(() => {
@@ -440,7 +443,8 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
       page,
       q,
       account: parseAccountKey(accountKey),
-      tagId: tagId ? Number(tagId) : undefined
+      tagId: tagId ? Number(tagId) : undefined,
+      kind: kind || undefined
     })
       .then((data) => {
         if (!cancelled) setLoaded({ key, data });
@@ -460,7 +464,7 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
     return () => {
       cancelled = true;
     };
-  }, [key, from, to, q, accountKey, tagId, page, router]);
+  }, [key, from, to, q, accountKey, tagId, kind, page, router]);
 
   // 検索の条件を URL に書き戻す（M36）。再読み込み・修正の画面から戻ったときに同じ条件で開くため。
   // Next.js のナビゲーションにすると画面を読み直すので、履歴を差し替えるだけにする。最後の URL はタブごとに覚えておく
@@ -472,11 +476,12 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
       q,
       account: accountKey,
       tag: tagId,
+      kind,
       page
     });
     window.history.replaceState(null, "", url);
     rememberJournalListUrl(url);
-  }, [range.from, range.to, allPeriods, q, accountKey, tagId, page]);
+  }, [range.from, range.to, allPeriods, q, accountKey, tagId, kind, page]);
 
   const data = loaded?.key === key ? loaded.data : undefined;
   const totalPages = data ? Math.max(1, Math.ceil(data.total_count / data.per_page)) : 1;

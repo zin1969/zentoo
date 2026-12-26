@@ -15,6 +15,7 @@ class ListJournalsForm
   attribute :element_type, :string
   attribute :account_id, :string
   attribute :tag_id, :string
+  attribute :kind, :string
 
   validate :validate_from
   validate :validate_to
@@ -22,6 +23,7 @@ class ListJournalsForm
   validate :validate_page
   validate :validate_account
   validate :validate_tag_id
+  validate :validate_kind
 
   def from_date
     parse_date(from)
@@ -35,9 +37,9 @@ class ListJournalsForm
     page.presence ? page.to_i : 1
   end
 
-  # 前後の空白を除いたキーワード。空なら nil（キーワードで絞らない）
-  def keyword
-    q&.strip.presence
+  # 空白（全角も）で区切ったキーワード。空なら空の配列（キーワードで絞らない）
+  def keywords
+    q.to_s.split(/[[:space:]]+/).reject(&:empty?).uniq
   end
 
   # 科目の指定 { element_type:, account_id: }。指定が無ければ nil
@@ -90,6 +92,12 @@ class ListJournalsForm
     return if tag_id.blank? || tag_id.match?(POSITIVE_INTEGER)
 
     errors.add(:tag_id, "must be an integer of 1 or greater")
+  end
+
+  def validate_kind
+    return if kind.blank? || Journals::JournalKind::ALL.include?(kind)
+
+    errors.add(:kind, "must be one of #{Journals::JournalKind::ALL.join(', ')}")
   end
 
   def parse_date(value)

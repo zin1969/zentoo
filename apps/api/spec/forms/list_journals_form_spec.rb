@@ -45,12 +45,19 @@ RSpec.describe ListJournalsForm do
   it "has no search condition by default" do
     f = form
 
-    expect([ f.keyword, f.account, f.tag ]).to eq([ nil, nil, nil ])
+    expect([ f.keywords, f.account, f.tag, f.kind ]).to eq([ [], nil, nil, nil ])
   end
 
-  it "strips the keyword and ignores a blank one" do
-    expect(form(q: "  本屋 ").keyword).to eq("本屋")
-    expect(form(q: "   ").keyword).to be_nil
+  it "splits the keywords by half-width and full-width spaces and ignores blank ones" do
+    expect(form(q: "  本屋 ").keywords).to eq([ "本屋" ])
+    expect(form(q: "ライフ　牛乳  パン ライフ").keywords).to eq([ "ライフ", "牛乳", "パン" ])
+    expect(form(q: " 　 ").keywords).to eq([])
+  end
+
+  it "accepts only the known kinds" do
+    expect(form(kind: "shopping")).to be_valid
+    expect(form(kind: "")).to be_valid
+    expect(form(kind: "unknown")).not_to be_valid
   end
 
   it "parses the account and the tag" do

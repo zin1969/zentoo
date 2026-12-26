@@ -8,6 +8,7 @@ import { getExpenseAccounts } from "@/lib/masters/expenseAccounts";
 import { getLiabilityAccounts } from "@/lib/masters/liabilityAccounts";
 import { getRevenueAccounts } from "@/lib/masters/revenueAccounts";
 import { getTags, type Tag } from "@/lib/masters/tags";
+import { JOURNAL_KINDS, isJournalKind, type JournalKind } from "@/lib/journals/journals";
 import type { TwoLevelAccount } from "@/lib/masters/twoLevelAccounts";
 
 // 仕訳一覧の検索の条件。科目は "element_type:account_id"、タグは ID の文字列（未指定は ""）
@@ -15,12 +16,13 @@ export type JournalSearchConditions = {
   q: string;
   accountKey: string;
   tagId: string;
+  kind: JournalKind | "";
 };
 
-export const EMPTY_CONDITIONS: JournalSearchConditions = { q: "", accountKey: "", tagId: "" };
+export const EMPTY_CONDITIONS: JournalSearchConditions = { q: "", accountKey: "", tagId: "", kind: "" };
 
 export function hasConditions(conditions: JournalSearchConditions) {
-  return conditions.q.trim() !== "" || conditions.accountKey !== "" || conditions.tagId !== "";
+  return conditions.q.trim() !== "" || conditions.accountKey !== "" || conditions.tagId !== "" || conditions.kind !== "";
 }
 
 export function parseAccountKey(key: string) {
@@ -120,7 +122,7 @@ export default function JournalSearch({ conditions, onChange }: Props) {
         <input
           type="search"
           aria-label="キーワード"
-          placeholder="店舗名・品目・摘要"
+          placeholder="店舗名・品目・摘要（例: ライフ 牛乳）"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
           className={fieldClass}
@@ -130,12 +132,13 @@ export default function JournalSearch({ conditions, onChange }: Props) {
         </button>
       </div>
 
-      <div className="flex items-center gap-2">
+      {/* スマホは 1 行目に科目・口座、2 行目に種類とタグ。PC は 1 行に並べる */}
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
         <select
           aria-label="科目・口座"
           value={conditions.accountKey}
           onChange={(e) => onChange({ ...conditions, q: keyword, accountKey: e.target.value })}
-          className={fieldClass}
+          className={`${fieldClass} col-span-2 w-full lg:col-span-1`}
         >
           <option value="">すべての科目・口座</option>
           {accountGroups
@@ -151,10 +154,25 @@ export default function JournalSearch({ conditions, onChange }: Props) {
             ))}
         </select>
         <select
+          aria-label="種類"
+          value={conditions.kind}
+          onChange={(e) =>
+            onChange({ ...conditions, q: keyword, kind: isJournalKind(e.target.value) ? e.target.value : "" })
+          }
+          className={`${fieldClass} w-full`}
+        >
+          <option value="">すべての種類</option>
+          {JOURNAL_KINDS.map((kind) => (
+            <option key={kind.value} value={kind.value}>
+              {kind.label}
+            </option>
+          ))}
+        </select>
+        <select
           aria-label="タグ"
           value={conditions.tagId}
           onChange={(e) => onChange({ ...conditions, q: keyword, tagId: e.target.value })}
-          className={fieldClass}
+          className={`${fieldClass} w-full`}
         >
           <option value="">すべてのタグ</option>
           {tags.map((tag) => (

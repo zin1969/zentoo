@@ -16,16 +16,18 @@ module Journals
     #
     # @param from [Date, nil] 期間の開始日（含む）
     # @param to [Date, nil] 期間の終了日（含む）
-    # @param keyword [String, nil] 店舗名（摘要）か明細の品目に含まれる文字列（大文字小文字を区別しない）
+    # @param keywords [Array<String>] すべての言葉が、店舗名（摘要）か明細の品目のどれかに含まれる仕訳（大文字小文字を区別しない）
     # @param account [Hash, nil] { element_type:, account_id: } 借方・貸方のどちらかでこの科目を使っている仕訳
     # @param tag_id [Integer, nil] このタグが付いた明細のある仕訳
-    def list(user_id:, from:, to:, page:, per_page:, keyword: nil, account: nil, tag_id: nil)
+    # @param kind [String, nil] 仕訳の種類（JournalKind::ALL）
+    def list(user_id:, from:, to:, page:, per_page:, keywords: [], account: nil, tag_id: nil, kind: nil)
       scope = Journal.where(user_id: user_id)
       scope = scope.where(journal_dt: from..) if from
       scope = scope.where(journal_dt: ..to) if to
-      scope = filter_by_keyword(scope, keyword) if keyword
+      scope = keywords.reduce(scope) { |filtered, keyword| filter_by_keyword(filtered, keyword) }
       scope = filter_by_account(scope, user_id, account) if account
       scope = filter_by_tag(scope, user_id, tag_id) if tag_id
+      scope = scope.where(JournalKind::CONDITION, kind) if kind
 
       journals = scope
                  .includes(:credits, debits: :tags)

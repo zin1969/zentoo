@@ -3,7 +3,7 @@ import JournalList from "./components/JournalList";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-// 予算の画面などから、期間・科目（"element_type:account_id"）・タグを指定して開ける（初期の条件として使う）。
+// 予算の画面などから、期間・科目（"element_type:account_id"）・タグ・種類を指定して開ける（初期の条件として使う）。
 // 一覧は検索の条件を URL に書き戻すので（M36）、修正の画面から戻ったときも、キーワード・すべての期間・ページを含めて同じ条件で開く
 export default async function Page({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
@@ -20,6 +20,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           q: text("q"),
           accountKey: text("account"),
           tagId: text("tag"),
+          kind: text("kind"),
           page: text("page")
         }}
       />

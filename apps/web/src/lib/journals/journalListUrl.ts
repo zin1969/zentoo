@@ -1,4 +1,4 @@
-// 仕訳一覧の URL（M36）。検索の条件（期間・すべての期間・キーワード・科目・タグ・ページ）を URL のクエリに残し、
+// 仕訳一覧の URL（M36）。検索の条件（期間・すべての期間・キーワード・科目・タグ・種類・ページ）を URL のクエリに残し、
 // 修正・コピーの画面から戻るときに同じ条件の一覧へ戻れるようにする。
 // 最後に開いていた一覧の URL は、タブごとに sessionStorage に覚えておく（メニューの「仕訳一覧」は条件なしで開く）。
 
@@ -11,6 +11,8 @@ export type JournalListQuery = {
   // 科目は "element_type:account_id"、タグは ID の文字列（未指定は ""）
   account: string;
   tag: string;
+  // 仕訳の種類（M57）。未指定は "" か省略
+  kind?: string;
   page: number;
 };
 
@@ -26,6 +28,7 @@ export function journalListUrl(query: JournalListQuery): string {
   if (query.q.trim()) params.set("q", query.q.trim());
   if (query.account) params.set("account", query.account);
   if (query.tag) params.set("tag", query.tag);
+  if (query.kind) params.set("kind", query.kind);
   if (query.page > 1) params.set("page", String(query.page));
 
   const search = params.toString();

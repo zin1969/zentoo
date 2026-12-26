@@ -32,8 +32,8 @@ journals:
       - name: q
         in: query
         description: |
-          キーワード。店舗名（収入・振替では摘要）か、明細の品目に含まれる仕訳を返す（部分一致、大文字小文字を区別しない）。
-          前後の空白は除く。`%` と `_` は文字として扱う。省略または空白だけなら絞らない。
+          キーワード。空白（全角も）で区切った言葉のすべてが、店舗名（収入・振替では摘要）か、明細の品目のどれかに含まれる仕訳を返す（部分一致、大文字小文字を区別しない）。
+          `%` と `_` は文字として扱う。省略または空白だけなら絞らない。
         schema:
           type: string
       - name: element_type
@@ -58,6 +58,15 @@ journals:
         schema:
           type: integer
           minimum: 1
+      - name: kind
+        in: query
+        description: |
+          仕訳の種類。1 つの仕訳は必ずどれか 1 つの種類になる。省略すると絞らない。
+          shopping: お買い物（立て替えも）、income: 収入、transfer: 振替（チャージ・投資信託の購入も）、
+          payment: カードの引き落とし・リボ・後払いの支払い・ローンの返済、other: 開始残高・株の売買・立て替えの精算。
+        schema:
+          type: string
+          enum: [shopping, income, transfer, payment, other]
     responses:
       '200':
         description: |

@@ -10,10 +10,10 @@ module Journals
       render json: { error: "journal_not_found" }, status: :not_found
     end
 
-    # 期間・キーワード・科目・タグで絞り込める（すべて AND）。
+    # 期間・キーワード・科目・タグ・種類で絞り込める（すべて AND）。
     # 参照 API なので本文に next_token は載せない（新しいトークンは X-Next-Token ヘッダで返る）
     def index
-      form = ListJournalsForm.new(params.permit(:from, :to, :page, :q, :element_type, :account_id, :tag_id).to_h)
+      form = ListJournalsForm.new(params.permit(:from, :to, :page, :q, :element_type, :account_id, :tag_id, :kind).to_h)
 
       unless form.valid?
         return render json: { errors: form.errors.full_messages }, status: :unprocessable_content
@@ -24,9 +24,10 @@ module Journals
         from: form.from_date,
         to: form.to_date,
         page: form.page_number,
-        keyword: form.keyword,
+        keywords: form.keywords,
         account: form.account,
-        tag_id: form.tag
+        tag_id: form.tag,
+        kind: form.kind.presence
       )
     end
 

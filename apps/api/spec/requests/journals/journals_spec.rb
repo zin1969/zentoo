@@ -177,6 +177,19 @@ RSpec.describe 'GET /journals', type: :request do
         expect(search_ids(q: '_')).to eq([ underscore ])
       end
 
+      it 'finds journals containing every word, in the store name or in any item name' do
+        both = register_lines(date: '2026-10-01', store_name: 'ライフ 用賀店',
+                              lines: [ { account_id: food.id, item_name: '牛乳' }, { account_id: food.id, item_name: '食パン' } ])
+        register(date: '2026-10-02', store_name: 'ライフ')
+        other_store = register_lines(date: '2026-10-03', store_name: 'まいばすけっと',
+                                     lines: [ { account_id: food.id, item_name: '牛乳' }, { account_id: food.id, item_name: '食パン' } ])
+
+        expect(search_ids(q: 'ライフ 牛乳')).to eq([ both ])
+        # 全角の空白でも区切る。順番と、品目が別の明細に分かれているかは問わない
+        expect(search_ids(q: 'パン　牛乳')).to eq([ other_store, both ])
+        expect(search_ids(q: 'ライフ 卵')).to eq([])
+      end
+
       it 'ignores a blank keyword' do
         id = register(date: '2026-10-01')
 
@@ -275,7 +288,7 @@ RSpec.describe 'GET /journals', type: :request do
     end
 
     it 'returns 422 for invalid search conditions' do
-      [ { account_id: 1 }, { element_type: 5 }, { element_type: 6, account_id: 1 }, { element_type: 5, account_id: 'x' }, { tag_id: 0 } ].each do |params|
+      [ { account_id: 1 }, { element_type: 5 }, { element_type: 6, account_id: 1 }, { element_type: 5, account_id: 'x' }, { tag_id: 0 }, { kind: 'x' } ].each do |params|
         get_journals(params)
 
         expect(response).to have_http_status(:unprocessable_content), params.inspect
