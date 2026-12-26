@@ -88,7 +88,7 @@ export default function AvailableMoneyCard() {
         </p>
       ))}
 
-      {/* 今日使った額と、今日あといくら使えるか（M46）。押すと日ごとの支出のカレンダーへ */}
+      {/* 今日使った額と、今日あといくら使えるか（M46）。押すと支出カレンダーへ */}
       <p className="text-sm">
         <Link href="/daily-expenses" className="underline decoration-dotted underline-offset-2">
           今日 <span className="tabular-nums">{formatYen(data.today_spent)}</span> 使いました

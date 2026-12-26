@@ -96,7 +96,7 @@ function DayCell({ day, today, max }: DayCellProps) {
   );
 }
 
-// 日ごとの支出のカレンダー（M46）。各日にふだんの支出（多い日ほど濃い）と、決まった支払い（紫で小さく）を出す
+// 支出カレンダー（M46）。各日にふだんの支出（多い日ほど濃い）と、決まった支払い（紫で小さく）を出す
 export default function DailyExpensesCalendar({ initialMonth }: { initialMonth: string | null }) {
   const router = useRouter();
   const [month, setMonth] = useState(() => initialMonth ?? currentMonth());
