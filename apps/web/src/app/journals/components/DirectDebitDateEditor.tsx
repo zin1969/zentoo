@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api/apiFetch";
 import { updateDirectDebitDate, type Journal } from "@/lib/journals/journals";
+import DateInput from "@/app/components/DateInput";
 
 function errorMessage(error: unknown) {
   if (error instanceof ApiError) {
@@ -96,12 +97,10 @@ export default function DirectDebitDateEditor({ journal, onChanged }: Props) {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="date"
-          aria-label="新しい引き落とし日"
+        <DateInput
+          label="新しい引き落とし日"
           value={paymentDate}
-          onChange={(e) => setPaymentDate(e.target.value)}
-          className="min-w-0 flex-1 rounded-md border border-black/15 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-white/15 dark:bg-black/20"
+          onChange={setPaymentDate}
         />
         <button type="button" onClick={cancel} disabled={saving} className={buttonClass}>
           やめる

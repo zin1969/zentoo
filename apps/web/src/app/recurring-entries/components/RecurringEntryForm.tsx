@@ -22,6 +22,7 @@ import {
   type RecurringEntryInput
 } from "@/lib/recurring/recurringEntries";
 import { buttonClass, inputClass, noteClass, primaryButtonClass } from "../../accounts/components/styles";
+import DateInput from "@/app/components/DateInput";
 
 const MAX_NAME_LENGTH = 30;
 const MAX_TEXT_LENGTH = 100;
@@ -482,26 +483,25 @@ export default function RecurringEntryForm({ entry, accounts, busy, onSubmit, on
           <label htmlFor="recurring-start" className={labelClass}>
             開始日
           </label>
-          <input
+          <DateInput
             id="recurring-start"
-            type="date"
+            label="開始日"
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onChange={setStartDate}
             required
-            className={inputClass}
           />
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="recurring-end" className={labelClass}>
             終了日（任意）
           </label>
-          <input
+          <DateInput
             id="recurring-end"
-            type="date"
+            label="終了日"
             value={endDate}
             min={startDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className={inputClass}
+            onChange={setEndDate}
+            clearable
           />
         </div>
       </div>

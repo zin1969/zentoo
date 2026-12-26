@@ -23,7 +23,7 @@ export function loanErrorMessage(error: unknown) {
         return "この回は返済の期間の外です。画面を再読み込みしてください。";
     }
 
-    if (error.data?.errors?.some((message) => message.startsWith("Payment count is required"))) {
+    if (error.rawErrors.some((message) => message.startsWith("Payment count is required"))) {
       return "毎月の額では払い終わらないため、完済の月を計算できません。支払終了の月を入れるか、毎月の額・返済条件を確かめてください。";
     }
 

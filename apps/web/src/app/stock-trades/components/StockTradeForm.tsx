@@ -14,6 +14,7 @@ import {
   type StockHolding
 } from "@/lib/reports/stockHoldings";
 import { localToday } from "@/lib/dates/localToday";
+import DateInput from "@/app/components/DateInput";
 
 type Status = "idle" | "submitting" | "success" | "error";
 type TradeType = "buy" | "sell";
@@ -187,13 +188,12 @@ export default function StockTradeForm() {
         <label htmlFor="stock-trade-date" className={labelClass}>
           約定日
         </label>
-        <input
+        <DateInput
           id="stock-trade-date"
-          type="date"
+          label="約定日"
           value={date}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={setDate}
           required
-          className={inputClass}
         />
       </div>
 

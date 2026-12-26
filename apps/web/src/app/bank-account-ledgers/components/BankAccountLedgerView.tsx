@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api/apiFetch";
 import { getAssetAccounts, type AssetAccount } from "@/lib/masters/assetAccounts";
 import { getBankAccountLedger, type BankAccountLedger, type LedgerEntry } from "@/lib/reports/bankAccountLedger";
 import LedgerEntryPanel, { type LedgerEntryMode } from "./LedgerEntryPanel";
+import DateInput from "@/app/components/DateInput";
 
 const DEPOSIT_ASSET_TYPE = 2;
 
@@ -346,21 +347,17 @@ export default function BankAccountLedgerView({ initialAccountId = null, initial
           ))}
         </select>
 
-        <div className="flex items-center gap-2">
-          <input
-            type="date"
-            aria-label="開始日"
+        <div className="flex flex-wrap items-center gap-2">
+          <DateInput
+            label="開始日"
             value={period.from ?? data?.from ?? ""}
-            onChange={(e) => setPeriod((p) => ({ ...p, from: e.target.value || undefined }))}
-            className={inputClass}
+            onChange={(value) => setPeriod((p) => ({ ...p, from: value || undefined }))}
           />
           <span className="text-sm text-black/50 dark:text-white/50">〜</span>
-          <input
-            type="date"
-            aria-label="終了日"
+          <DateInput
+            label="終了日"
             value={period.to ?? data?.to ?? ""}
-            onChange={(e) => setPeriod((p) => ({ ...p, to: e.target.value || undefined }))}
-            className={inputClass}
+            onChange={(value) => setPeriod((p) => ({ ...p, to: value || undefined }))}
           />
         </div>
       </div>

@@ -10,6 +10,7 @@ import {
   getStockHoldings,
   type StockHoldings as StockHoldingsData
 } from "@/lib/reports/stockHoldings";
+import DateInput from "@/app/components/DateInput";
 
 type Loaded = {
   date: string;
@@ -71,12 +72,10 @@ export default function StockHoldings() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2 lg:max-w-md">
-        <input
-          type="date"
-          aria-label="基準日"
+        <DateInput
+          label="基準日"
           value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className="min-w-0 flex-1 rounded-md border border-black/15 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-white/15 dark:bg-black/20"
+          onChange={setDate}
         />
         <span className="text-sm text-black/50 dark:text-white/50">時点</span>
       </div>

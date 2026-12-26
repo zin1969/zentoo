@@ -28,6 +28,7 @@ import { computeReceipt, type DiscountUnit } from "@/lib/journals/receiptDiscoun
 import { localToday } from "@/lib/dates/localToday";
 import { addDays } from "@/lib/dates/addDays";
 import { journalSubmitButton } from "@/app/components/JournalFormMode";
+import DateInput from "@/app/components/DateInput";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -408,18 +409,17 @@ function PayLaterDueDate({ account, journalDate, dueDate, inputClass, onChange }
   const defaultDueDate = addDays(journalDate, account?.pay_later?.due_days ?? 0);
 
   return (
-    <label className="flex items-center gap-2 text-xs text-black/65 dark:text-white/65">
+    <div className="flex flex-wrap items-center gap-2 text-xs text-black/65 dark:text-white/65">
       <span className="shrink-0">払う期日</span>
-      <input
-        type="date"
-        aria-label="後払いの払う期日"
+      <DateInput
+        label="後払いの払う期日"
         value={dueDate}
         min={journalDate || undefined}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${inputClass} w-40`}
+        onChange={onChange}
+        clearable
       />
       <span className="min-w-0">{dueDate ? "" : defaultDueDate ? `空なら ${defaultDueDate}（目安）` : "空なら目安の日数"}</span>
-    </label>
+    </div>
   );
 }
 
@@ -950,13 +950,12 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
           <label htmlFor="journal-date" className="text-sm font-medium text-foreground">
             日付
           </label>
-          <input
+          <DateInput
             id="journal-date"
-            type="date"
+            label="日付"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={setDate}
             required
-            className={inputClass}
           />
         </div>
 

@@ -1,4 +1,5 @@
 // src/lib/api/apiFetch.ts
+import { translateApiErrors } from "./translateApiErrors";
 
 export type ApiErrorBody = {
   errors?: string[];
@@ -9,12 +10,17 @@ export type ApiErrorBody = {
 
 export class ApiError extends Error {
   status: number;
+  // errors は画面に出す日本語にしてある
   data: ApiErrorBody | null;
+  // API から届いたままの errors（英語。文で見分けるとき用）
+  rawErrors: string[];
 
   constructor(status: number, data: ApiErrorBody | null) {
     super(`API Error: ${status}`);
     this.status = status;
-    this.data = data;
+    const errors = data?.errors;
+    this.rawErrors = Array.isArray(errors) ? errors : [];
+    this.data = data && this.rawErrors.length > 0 ? { ...data, errors: translateApiErrors(this.rawErrors) } : data;
   }
 }
 

@@ -14,6 +14,7 @@ import {
   type PayLaterBillStatus,
   type PayLaterItem
 } from "@/lib/reports/payLaterBills";
+import DateInput from "@/app/components/DateInput";
 
 // 払うのに使える口座: 現金・預金・電子マネー
 const SPENDABLE_ASSET_TYPES = [1, 2, 3];
@@ -145,13 +146,11 @@ function PaymentForm({ bill, accounts, onSaved, onCancel }: PaymentFormProps) {
     <form onSubmit={submit} className="flex flex-col gap-2 border-t border-black/10 pt-2 dark:border-white/10">
       {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="date"
-          aria-label="払った日"
+        <DateInput
+          label="払った日"
           value={paymentDate}
-          onChange={(e) => setPaymentDate(e.target.value)}
+          onChange={setPaymentDate}
           required
-          className={inputClass}
         />
         <select
           aria-label="払った口座"

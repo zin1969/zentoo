@@ -13,6 +13,7 @@ import {
   type CardRevolving,
   type CardRevolvings
 } from "@/lib/reports/cardRevolvings";
+import DateInput from "@/app/components/DateInput";
 
 const LIABILITY_ELEMENT_TYPE = 2;
 // 予定の表は、はじめはこの回数だけ出す
@@ -118,12 +119,10 @@ function PaymentForm({ card, onSaved, onCancel }: FormProps) {
     >
       <span className="text-sm font-medium">引き落としを登録</span>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <input
-          type="date"
-          aria-label="引き落とし日"
+        <DateInput
+          label="引き落とし日"
           value={paymentDate}
-          onChange={(e) => setPaymentDate(e.target.value)}
-          className={inputClass}
+          onChange={setPaymentDate}
         />
         <label className="flex items-center gap-1">
           元金
@@ -210,12 +209,10 @@ function OpeningForm({ card, onSaved, onCancel }: FormProps) {
     >
       <span className="text-sm font-medium">今のリボの残高を登録</span>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <input
-          type="date"
-          aria-label="残高の日付"
+        <DateInput
+          label="残高の日付"
           value={journalDate}
-          onChange={(e) => setJournalDate(e.target.value)}
-          className={inputClass}
+          onChange={setJournalDate}
         />
         <label className="flex items-center gap-1">
           残高

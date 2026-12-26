@@ -13,6 +13,7 @@ import {
   primaryButtonClass
 } from "../../accounts/components/styles";
 import MonthInput from "./MonthInput";
+import DateInput from "@/app/components/DateInput";
 
 const MAX_NAME_LENGTH = 50;
 const MAX_PAYMENT_COUNT = 600;
@@ -325,16 +326,15 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
             className={inputClass}
           />
         </label>
-        <label className={labelClass}>
+        <div className={labelClass}>
           <span className={labelTextClass}>いつの時点の残りか</span>
-          <input
-            type="date"
+          <DateInput
+            label="いつの時点の残りか"
             value={openingDate}
-            onChange={(e) => setOpeningDate(e.target.value)}
+            onChange={setOpeningDate}
             required
-            className={inputClass}
           />
-        </label>
+        </div>
         <MonthInput
           label={initial ? "支払開始の月（登録したとき）" : "支払開始の月（次の返済）"}
           value={firstMonth}

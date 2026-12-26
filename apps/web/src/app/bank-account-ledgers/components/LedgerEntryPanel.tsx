@@ -9,6 +9,7 @@ import { getExpenseAccounts, type ExpenseAccount } from "@/lib/masters/expenseAc
 import { createTransferJournal } from "@/lib/journals/transferJournals";
 import { createJournalEntry } from "@/app/journal-entries/actions/createJournalEntry";
 import { localToday } from "@/lib/dates/localToday";
+import DateInput from "@/app/components/DateInput";
 
 // 入れる: ほかの口座（初期値は現金）→ この口座。出す: この口座 → ほかの口座。払う: この口座から費用を払う（口座振替）
 export type LedgerEntryMode = "in" | "out" | "pay";
@@ -176,10 +177,15 @@ export default function LedgerEntryPanel({ account, assetAccounts, mode, initial
         )}
       </div>
 
-      <label className="flex items-center gap-2">
+      <div className="flex items-center gap-2">
         <span className={labelClass}>日付</span>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} required />
-      </label>
+        <DateInput
+          label="日付"
+          value={date}
+          onChange={setDate}
+          required
+        />
+      </div>
 
       <label className="flex items-center gap-2">
         <span className={labelClass}>金額</span>

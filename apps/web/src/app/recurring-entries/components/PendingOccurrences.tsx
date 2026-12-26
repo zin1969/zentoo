@@ -15,6 +15,7 @@ import {
   type PendingOccurrence
 } from "@/lib/recurring/recurringEntries";
 import { buttonClass, errorClass, inputClass, noteClass, primaryButtonClass, sectionClass } from "../../accounts/components/styles";
+import DateInput from "@/app/components/DateInput";
 
 function errorMessage(error: unknown) {
   if (error instanceof ApiError) {
@@ -103,12 +104,10 @@ function OccurrenceRow({ occurrence, overdue, busy, onRegister, onSkip }: RowPro
             className={`${inputClass} w-full pl-6 text-right`}
           />
         </div>
-        <input
-          type="date"
-          aria-label={`${occurrence.name}の${dateLabel}`}
+        <DateInput
+          label={`${occurrence.name}の${dateLabel}`}
           value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className={`${inputClass} w-36`}
+          onChange={setDate}
         />
         <div className="ml-auto flex gap-2">
           <button type="button" onClick={onSkip} disabled={busy} className={buttonClass}>

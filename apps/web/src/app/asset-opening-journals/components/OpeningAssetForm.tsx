@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createOpeningAsset } from "../actions/createOpeningAsset";
 import { AssetAccount, getAssetAccounts, isStockAccount } from "@/lib/masters/assetAccounts";
 import { ApiError, type ApiErrorBody } from "@/lib/api/apiFetch";
+import DateInput from "@/app/components/DateInput";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -143,13 +144,12 @@ export default function OpeningAssetForm() {
         <label htmlFor="journal-date" className="text-sm font-medium text-foreground">
           日付
         </label>
-        <input
+        <DateInput
           id="journal-date"
-          type="date"
+          label="日付"
           value={journalDate}
-          onChange={(e) => setJournalDate(e.target.value)}
+          onChange={setJournalDate}
           required
-          className={inputClass}
         />
       </div>
 

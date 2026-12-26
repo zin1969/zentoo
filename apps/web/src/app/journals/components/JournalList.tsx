@@ -23,6 +23,7 @@ import JournalSearch, {
   parseAccountKey,
   type JournalSearchConditions
 } from "./JournalSearch";
+import DateInput from "@/app/components/DateInput";
 
 type Loaded = {
   key: string;
@@ -523,30 +524,24 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
     setDeleteError(null);
   };
 
-  const inputClass =
-    "min-w-0 flex-1 rounded-md border border-black/15 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-white/15 dark:bg-black/20";
   const pagerClass =
     "rounded-md border border-black/15 px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15";
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2 lg:max-w-md">
-        <input
-          type="date"
-          aria-label="開始日"
+      <div className="flex flex-wrap items-center gap-2">
+        <DateInput
+          label="開始日"
           value={range.from}
           disabled={allPeriods}
-          onChange={(e) => changeRange({ from: e.target.value })}
-          className={`${inputClass} disabled:opacity-40`}
+          onChange={(value) => changeRange({ from: value })}
         />
         <span className="text-sm text-black/50 dark:text-white/50">〜</span>
-        <input
-          type="date"
-          aria-label="終了日"
+        <DateInput
+          label="終了日"
           value={range.to}
           disabled={allPeriods}
-          onChange={(e) => changeRange({ to: e.target.value })}
-          className={`${inputClass} disabled:opacity-40`}
+          onChange={(value) => changeRange({ to: value })}
         />
       </div>
       <label className="flex items-center gap-2 text-sm text-foreground">

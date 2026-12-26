@@ -18,6 +18,7 @@ import { createSettlementJournal, updateSettlementJournal } from "@/lib/journals
 import type { Journal } from "@/lib/journals/journals";
 import { localToday } from "@/lib/dates/localToday";
 import { journalSubmitButton } from "@/app/components/JournalFormMode";
+import DateInput from "@/app/components/DateInput";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -265,13 +266,12 @@ export default function SettlementJournalForm({ journal }: Props = {}) {
         <label htmlFor="settlement-date" className={labelClass}>
           日付
         </label>
-        <input
+        <DateInput
           id="settlement-date"
-          type="date"
+          label="日付"
           value={date}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={setDate}
           required
-          className={inputClass}
         />
       </div>
 

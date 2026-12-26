@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { LoanPaymentInput, LoanScheduleRow } from "@/lib/reports/loans";
 import { buttonClass, inputClass, noteClass, primaryButtonClass } from "../../accounts/components/styles";
 import { formatMonth, formatYen } from "./format";
+import DateInput from "@/app/components/DateInput";
 
 const isAmount = (value: string) => /^\d+$/.test(value.trim());
 
@@ -42,16 +43,15 @@ export default function LoanPaymentForm({ loanId, balance, row, busy, onSubmit, 
     >
       <span className="text-sm font-medium text-foreground">{formatMonth(row.payment_month)}の返済</span>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <label className="flex flex-col gap-1 text-xs">
+        <div className="flex flex-col gap-1 text-xs sm:col-span-3">
           返済日
-          <input
-            type="date"
+          <DateInput
+            label="返済日"
             value={paymentDate}
-            onChange={(e) => setPaymentDate(e.target.value)}
+            onChange={setPaymentDate}
             required
-            className={inputClass}
           />
-        </label>
+        </div>
         <label className="flex flex-col gap-1 text-xs">
           元金（円）
           <input

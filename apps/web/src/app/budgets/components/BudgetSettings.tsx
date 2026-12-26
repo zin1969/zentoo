@@ -20,6 +20,7 @@ import {
   type AmountApplyFrom,
   type Budget
 } from "@/lib/budgets/budgets";
+import DateInput from "@/app/components/DateInput";
 
 const MAX_NAME_LENGTH = 30;
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
@@ -533,13 +534,12 @@ export default function BudgetSettings() {
           <label htmlFor="budget-start-date" className={labelClass}>
             開始日
           </label>
-          <input
+          <DateInput
             id="budget-start-date"
-            type="date"
+            label="開始日"
             value={form.startDate}
-            onChange={(e) => update({ startDate: e.target.value })}
+            onChange={(value) => update({ startDate: value })}
             required
-            className={inputClass}
           />
           <span className={hintClass}>
             保存すると、その日を含む期間の初日（週は月曜、月は 1 日、年は 1 月 1 日）になります。これより前の期間は、累計と推移に数えません。

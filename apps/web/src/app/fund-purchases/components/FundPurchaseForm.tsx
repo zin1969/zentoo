@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api/apiFetch";
 import { getAssetAccounts, type AssetAccount } from "@/lib/masters/assetAccounts";
 import { createFundPurchases, getFundPurchaseDefaults, type FundPurchaseDefaults } from "@/lib/journals/fundPurchases";
 import { localToday } from "@/lib/dates/localToday";
+import DateInput from "@/app/components/DateInput";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -151,13 +152,12 @@ export default function FundPurchaseForm() {
         <label htmlFor="fund-date" className={labelClass}>
           日付（買付日）
         </label>
-        <input
+        <DateInput
           id="fund-date"
-          type="date"
+          label="買付日"
           value={date}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={setDate}
           required
-          className={inputClass}
         />
       </div>
 

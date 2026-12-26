@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createOpeningLiability } from "../actions/createOpeningLiability";
 import { LiabilityAccount, getLiabilityAccounts } from "@/lib/masters/liabilityAccounts";
 import { ApiError, type ApiErrorBody } from "@/lib/api/apiFetch";
+import DateInput from "@/app/components/DateInput";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -124,13 +125,12 @@ export default function OpeningLiabilityForm() {
         <label htmlFor="journal-date" className="text-sm font-medium text-foreground">
           開始日
         </label>
-        <input
+        <DateInput
           id="journal-date"
-          type="date"
+          label="開始日"
           value={journalDate}
-          onChange={(e) => setJournalDate(e.target.value)}
+          onChange={setJournalDate}
           required
-          className={inputClass}
         />
       </div>
 
@@ -179,14 +179,13 @@ export default function OpeningLiabilityForm() {
         <label htmlFor="payment-date" className="text-sm font-medium text-foreground">
           引き落とし日
         </label>
-        <input
+        <DateInput
           id="payment-date"
-          type="date"
+          label="引き落とし日"
           value={paymentDate}
           min={journalDate || undefined}
-          onChange={(e) => setPaymentDate(e.target.value)}
+          onChange={setPaymentDate}
           required
-          className={inputClass}
         />
         <p className="text-xs text-black/50 dark:text-white/50">カードの明細にある支払日を、そのまま入力してください。リボ払いの残高は、ここではなく「カードの使いみち」の「リボの残り」で登録します。</p>
       </div>

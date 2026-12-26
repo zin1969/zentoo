@@ -10,6 +10,7 @@ import { createTransferJournal, updateTransferJournal } from "@/lib/journals/tra
 import type { Journal } from "@/lib/journals/journals";
 import { localToday } from "@/lib/dates/localToday";
 import { journalSubmitButton } from "@/app/components/JournalFormMode";
+import DateInput from "@/app/components/DateInput";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -211,13 +212,12 @@ export default function TransferJournalForm({ journal, copy = false }: Props = {
         <label htmlFor="transfer-date" className={labelClass}>
           日付
         </label>
-        <input
+        <DateInput
           id="transfer-date"
-          type="date"
+          label="日付"
           value={date}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={setDate}
           required
-          className={inputClass}
         />
       </div>
 

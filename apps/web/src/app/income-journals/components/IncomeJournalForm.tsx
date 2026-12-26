@@ -10,6 +10,7 @@ import { createIncomeJournal, updateIncomeJournal } from "@/lib/journals/incomeJ
 import type { Journal } from "@/lib/journals/journals";
 import { localToday } from "@/lib/dates/localToday";
 import { journalSubmitButton } from "@/app/components/JournalFormMode";
+import DateInput from "@/app/components/DateInput";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -178,13 +179,12 @@ export default function IncomeJournalForm({ journal, copy = false }: Props = {})
         <label htmlFor="income-date" className={labelClass}>
           日付
         </label>
-        <input
+        <DateInput
           id="income-date"
-          type="date"
+          label="日付"
           value={date}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={setDate}
           required
-          className={inputClass}
         />
       </div>
 
