@@ -349,7 +349,7 @@ kamal() {
     -v "$HOME/.ssh/known_hosts:/root/.ssh/known_hosts:ro" \
     -v "$HOME/.zentoo-kamal-docker:/root/.docker" \
     -v /var/run/docker.sock:/var/run/docker.sock \
-    ghcr.io/basecamp/kamal:v2.12.0 "$@"
+    ghcr.io/basecamp/kamal:v2.13.0 "$@"
 }
 ```
 
@@ -363,7 +363,7 @@ kamal config -c config/deploy_web.yml
 
 イメージは VPS（amd64）の上でビルドする（`builder.remote`）。Vagrant は arm64 で、エミュレーション（QEMU）では Next.js のビルドが `Segmentation fault` で落ちるため。ビルドの接続には Vagrant の `~/.ssh/known_hosts` を使うので、先に Vagrant から一度 `ssh deploy@<IP>` しておく。
 
-VPS でビルドするとき、Kamal は ghcr.io にログインしない（2.12.0）。ログイン情報は kamal のコンテナが消えると失われるので、`~/.zentoo-kamal-docker` に残す。トークンがそのまま保存されるので、ほかの人と共有しない。
+VPS でビルドするとき、Kamal は ghcr.io にログインしない（2.12.0 で確かめた）。ログイン情報は kamal のコンテナが消えると失われるので、`~/.zentoo-kamal-docker` に残す。トークンがそのまま保存されるので、ほかの人と共有しない。
 
 ```
 mkdir -m 700 ~/.zentoo-kamal-docker
@@ -409,6 +409,12 @@ kamal deploy -c config/deploy_web.yml
 ビルドの最後に ghcr.io への登録が `failed to fetch oauth token: denied: denied` で止まり、`kamal registry login` も `denied` になるときは、個人アクセストークン（`KAMAL_REGISTRY_PASSWORD`）の期限切れか取り消し。GitHub で `write:packages`・`read:packages` のトークン（classic）を作り直し、`~/.zentoo-kamal.env` とパスワード管理ツールの値を書き換えて、`kamal registry login` してからデプロイし直す。止まるのはイメージの登録の前なので、本番には何も起きていない（2026-12-16 に起きた）。トークンの期限の日はメモしておく。
 
 Rails の切り替えの間は、新旧のコンテナが短い時間だけ並んで動く。マイグレーションは新しいコンテナの起動時に走るので、古いコードが動かなくなるマイグレーションを入れるときは注意する。
+
+kamal の版を上げるときは、Vagrant の `kamal` の関数のイメージのタグを書き換えて、ターミナルを開き直す。2.13.0 からは kamal-proxy v0.10.5 以上が必要で、古いままだと `kamal deploy` が「kamal-proxy version ... is too old」で止まる。次を 1 回実行して、kamal-proxy を入れ替える（その間、サイトが少し止まる）。
+
+```
+kamal proxy reboot -c config/deploy_web.yml
+```
 
 ログと、ひと通りの確認:
 
