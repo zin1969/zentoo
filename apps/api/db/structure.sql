@@ -6227,6 +6227,7 @@ ALTER TABLE ONLY public.direct_debit_journals
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261226140000'),
 ('20261226130000'),
 ('20261226120000'),
 ('20261223120000'),

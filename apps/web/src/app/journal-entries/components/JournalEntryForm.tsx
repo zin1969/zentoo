@@ -523,6 +523,9 @@ type JournalEntryFormProps = {
 export default function JournalEntryForm({ journal, copy = false }: JournalEntryFormProps = {}) {
   const isEdit = journal !== undefined && !copy;
   const router = useRouter();
+  // お店・品目名が空の仕訳（かんたん入力。M56）を開いたときは、空のまま科目だけ直せるよう、必須にしない
+  const storeNameRequired = !journal || Boolean(journal.store_name);
+  const itemNameRequired = !journal || journal.debits.every((debit) => debit.item_name);
   const [date, setDate] = useState(copy ? localToday() : (journal?.journal_date ?? ""));
   const [storeName, setStoreName] = useState(journal?.store_name ?? "");
   const [taxMode, setTaxMode] = useState<TaxMode>(isExcludedJournal(journal) ? "excluded" : "included");
@@ -967,7 +970,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
             type="text"
             value={storeName}
             onChange={(e) => setStoreName(e.target.value)}
-            required
+            required={storeNameRequired}
             className={inputClass}
           />
         </div>
@@ -1034,7 +1037,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                 value={line.itemName}
                 onChange={(e) => updateDebitLine(line.key, { itemName: e.target.value })}
                 onKeyDown={moveToNextLine(line)}
-                required
+                required={itemNameRequired}
                 className={`${lineInputClass} col-span-2 col-start-1 row-start-1 min-w-0 lg:col-span-1`}
               />
               <select

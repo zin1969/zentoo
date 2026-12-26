@@ -124,6 +124,8 @@ paths:
     $ref: './paths/reports.yaml#/monthly-expenses'
   /daily-expenses:
     $ref: './paths/reports.yaml#/daily-expenses'
+  /uncategorized-expenses:
+    $ref: './paths/reports.yaml#/uncategorized-expenses'
   /bank-account-ledgers/{id}:
     $ref: './paths/reports.yaml#/bank-account-ledger'
   /balance-shortfalls:

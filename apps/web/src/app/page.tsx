@@ -3,6 +3,7 @@ import AppShell from "./components/AppShell";
 import AvailableMoneyCard from "./components/AvailableMoneyCard";
 import BalanceShortfallWarning from "./components/BalanceShortfallWarning";
 import PayLaterReminder from "./components/PayLaterReminder";
+import UncategorizedReminder from "./components/UncategorizedReminder";
 import { MENU_SECTIONS } from "./components/menu";
 
 export default function Home() {
@@ -14,6 +15,15 @@ export default function Home() {
       <PayLaterReminder />
       {/* 次の給料日まで、本当に使えるお金（M41） */}
       <AvailableMoneyCard />
+      {/* 金額と払い方だけの登録（M56） */}
+      <Link
+        href="/quick-entry"
+        className="rounded-xl bg-blue-600 px-4 py-3 text-center text-base font-medium text-white shadow-sm transition-colors hover:bg-blue-700"
+      >
+        かんたん入力（金額と払い方だけ）
+      </Link>
+      {/* 科目を選ばずに登録した支出があるときだけ出る（M56） */}
+      <UncategorizedReminder />
       <nav className="flex flex-col gap-6">
         {MENU_SECTIONS.map((section) => (
           <section key={section.title} className="flex flex-col gap-3">

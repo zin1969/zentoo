@@ -104,6 +104,7 @@ RSpec.describe 'User isolation', type: :request do
         [ '/account-balances', { date: '2026-12-31' } ],
         [ '/monthly-expenses', { month: '2026-11' } ],
         [ '/monthly-expenses', { month: '2026-12' } ],
+        [ '/uncategorized-expenses', {} ],
         [ '/stock-holdings', { date: '2026-12-31' } ],
         [ '/budget-reports', { date: '2026-11-25' } ],
         [ '/card-usages', { date: '2026-11-25' } ],

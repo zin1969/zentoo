@@ -45,6 +45,11 @@ FactoryBot.define do
       name { "株式売却損" }
     end
 
+    # かんたん入力（M56）で科目を選ばなかった支出
+    trait :uncategorized do
+      name { "未分類" }
+    end
+
     # 分割払いの手数料（M49）。credits_after_insert トリガーが名前で探す
     trait :fee do
       name { "手数料" }

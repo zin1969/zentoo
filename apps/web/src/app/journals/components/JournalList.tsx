@@ -86,7 +86,7 @@ function deleteConfirmMessage(journal: Journal) {
   const lines = [
     "この仕訳を削除しますか？削除すると元に戻せません。",
     "",
-    `${journal.journal_date} ${journal.store_name ?? ""} ${formatYen(total)}`
+    `${journal.journal_date} ${storeLabel(journal)} ${formatYen(total)}`
   ];
 
   if (journal.direct_debit_journal_ids.length > 1) {
@@ -202,6 +202,11 @@ function journalPath(journal: Journal) {
   if (isTransferJournal(journal)) return `/transfer-journals/${journal.id}`;
 
   return null;
+}
+
+// お店を入れずに登録したお買い物（かんたん入力。M56）は「（店名なし）」と出す
+function storeLabel(journal: Journal) {
+  return journal.store_name || (isEditableJournal(journal) ? "（店名なし）" : "");
 }
 
 type JournalRowProps = {
@@ -333,7 +338,7 @@ function JournalCard(props: JournalRowProps) {
     <li className="flex flex-col gap-2 rounded-xl border border-black/10 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-black/20">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-sm font-medium text-foreground">{journal.journal_date}</span>
-        <span className="min-w-0 truncate text-sm text-black/60 dark:text-white/60">{journal.store_name}</span>
+        <span className="min-w-0 truncate text-sm text-black/60 dark:text-white/60">{storeLabel(journal)}</span>
       </div>
 
       <DirectDebitBadge journal={journal} />
@@ -363,7 +368,7 @@ function JournalTableRow(props: JournalRowProps) {
       <td className="px-3 py-3 whitespace-nowrap tabular-nums">{journal.journal_date}</td>
       <td className="px-3 py-3">
         <div className="flex flex-col items-start gap-1">
-          <span>{journal.store_name}</span>
+          <span>{storeLabel(journal)}</span>
           <DirectDebitBadge journal={journal} />
         </div>
       </td>

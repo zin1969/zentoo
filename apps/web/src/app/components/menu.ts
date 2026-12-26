@@ -7,6 +7,7 @@ export const MENU_SECTIONS: MenuSection[] = [
   {
     title: "登録する",
     items: [
+      { href: "/quick-entry", title: "かんたん入力", description: "金額と払い方だけで、支出をすぐ登録する。科目はあとで直せる" },
       { href: "/journal-entries", title: "お買い物登録", description: "日々の支出を登録する。ほかの人・会社の分を立て替えたときも、ここで立替金に分ける" },
       { href: "/income-journals", title: "収入登録", description: "給料などの収入を、入金先の口座に登録する" },
       { href: "/recurring-entries", title: "決まった収支", description: "家賃・サブスク・給料・積立など、決まった支払い・収入・振替の今月の分を確かめて登録する" },

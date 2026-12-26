@@ -641,6 +641,21 @@ DailyExpenses:
             type: integer
             description: 決まった支払い
 
+UncategorizedExpenses:
+  type: object
+  required: [account_id, count, total]
+  description: 共通の費用科目「未分類」に入っている支出（M56）
+  properties:
+    account_id:
+      type: [integer, 'null']
+      description: 「未分類」の科目の ID。科目が無ければ null
+    count:
+      type: integer
+      description: 「未分類」の明細がある仕訳の数
+    total:
+      type: integer
+      description: 「未分類」の明細の合計（円）
+
 CardInstallments:
   type: object
   required: [today, remaining_principal_total, remaining_fee_total, items]

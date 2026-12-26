@@ -282,6 +282,31 @@ balance-shortfalls:
             schema:
               $ref: '../schemas/error.yaml#/ErrorResponse'
 
+uncategorized-expenses:
+  get:
+    tags: [reports]
+    summary: 未分類の支出の件数と合計
+    description: |
+      認証済みユーザーの、共通の費用科目「未分類」に入っている支出（かんたん入力（M56）で科目を選ばなかったもの）の件数と合計を返す。
+      期間は区切らない。「未分類」の科目は名前で探し、無ければ `account_id` は null。
+      参照のみの API なので本文に `next_token` は含めず、新しいトークンはレスポンスヘッダ `X-Next-Token` で返す。
+    operationId: getUncategorizedExpenses
+    security:
+      - bearerAuth: []
+    responses:
+      '200':
+        description: 未分類の支出の件数と合計
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/reports.yaml#/UncategorizedExpenses'
+      '401':
+        description: 未認証
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/error.yaml#/ErrorResponse'
+
 card-installments:
   get:
     tags: [reports]

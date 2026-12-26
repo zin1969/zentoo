@@ -15,6 +15,7 @@ Rails.application.routes.draw do
   get "/account-balances", to: "reports/account_balances#index"
   get "/monthly-expenses", to: "reports/monthly_expenses#index"
   get "/daily-expenses", to: "reports/daily_expenses#index"
+  get "/uncategorized-expenses", to: "reports/uncategorized_expenses#show"
   get "/bank-account-ledgers/:id", to: "reports/bank_account_ledgers#show", constraints: { id: /\d+/ }
   get "/balance-shortfalls", to: "reports/balance_shortfalls#index"
   get "/available-money", to: "reports/available_money#show"
