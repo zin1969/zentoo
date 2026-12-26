@@ -23,6 +23,7 @@ import {
 import { ApiError, type ApiErrorBody } from "@/lib/api/apiFetch";
 import type { Journal } from "@/lib/journals/journals";
 import { createTag, getTags, type Tag } from "@/lib/masters/tags";
+import { getUncategorizedExpenses } from "@/lib/reports/uncategorizedExpenses";
 import { defaultTax } from "@/lib/journals/consumptionTax";
 import { computeReceipt, type DiscountUnit } from "@/lib/journals/receiptDiscounts";
 import { localToday } from "@/lib/dates/localToday";
@@ -524,10 +525,7 @@ type JournalEntryFormProps = {
 export default function JournalEntryForm({ journal, copy = false }: JournalEntryFormProps = {}) {
   const isEdit = journal !== undefined && !copy;
   const router = useRouter();
-  // お店・品目名が空の仕訳（かんたん入力。M56）を開いたときは、空のまま科目だけ直せるよう、必須にしない
-  const storeNameRequired = !journal || Boolean(journal.store_name);
-  const itemNameRequired = !journal || journal.debits.every((debit) => debit.item_name);
-  const [date, setDate] = useState(copy ? localToday() : (journal?.journal_date ?? ""));
+  const [date, setDate] = useState(() => (journal && !copy ? journal.journal_date : localToday()));
   const [storeName, setStoreName] = useState(journal?.store_name ?? "");
   const [taxMode, setTaxMode] = useState<TaxMode>(isExcludedJournal(journal) ? "excluded" : "included");
   // 値引きを保存した仕訳（M37）は、入れたときの金額・値引きで開く。そうでなければ null
@@ -560,6 +558,8 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
   const [revenueAccounts, setRevenueAccounts] = useState<RevenueAccount[]>([]);
 
   const [expenseAccounts, setExpenseAccounts] = useState<ExpenseAccount[]>([]);
+  // 「未分類」の科目。まだ取れていないか、見つからなければ null（科目を選んでもらう）
+  const [uncategorizedId, setUncategorizedId] = useState<number | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
   const [paymentAccounts, setPaymentAccounts] = useState<PaymentAccount[]>([]);
 
@@ -589,6 +589,13 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
     getExpenseAccounts()
       .then(setExpenseAccounts)
       .catch(handleMasterError("勘定科目の取得に失敗しました。時間をおいて再度お試しください。"));
+
+    getUncategorizedExpenses()
+      .then((result) => setUncategorizedId(result.account_id))
+      .catch((error) => {
+        // 取れなくても、科目を選べば登録できるので、認証切れのほかは画面に出さない
+        if (isUnauthorized(error)) router.replace("/login");
+      });
 
     getRevenueAccounts()
       .then((accounts) => {
@@ -670,8 +677,8 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
   const earnedPointTotal = sumAmounts(earnedPointLines.map((l) => l.amount));
   // 自分の分（費用）と立て替えた分の合計。支払い方法の合計と一致させる
   const debitTotal = expenseTotal + advanceTotal;
-  // 外税か値引きがあって、支払い方法が 1 つなら、その金額は合計で埋める（自分で計算しなくて済むように）
-  const autoCreditAmount = (isExcluded || hasDiscount) && creditLines.length === 1;
+  // 支払い方法が 1 つなら、その金額は合計で埋める（同じ金額を 2 回入れなくて済むように）
+  const autoCreditAmount = creditLines.length === 1;
   const creditAmountOf = (line: CreditLine) => (autoCreditAmount ? debitTotal : Number(line.amount) || 0);
   const creditTotal = creditLines.reduce((total, line) => total + creditAmountOf(line), 0);
   // 分割払い（M49）の回数。カード以外を選んだときは 1 回払い
@@ -680,6 +687,13 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
   const installmentsValid = creditLines.every((line) => installmentCountOf(line) === 1 || installmentFeeValid(line));
   const isBalanced =
     debitTotal > 0 && debitTotal === creditTotal && ratesValid && discountsValid && installmentsValid;
+
+  // 明細が 1 行だけなら、品目名と科目を省ける（M58）。科目を選ばなければ「未分類」に入る。
+  // 明細を分けるときは、選び忘れに気づけるよう、どちらも必須にする
+  const isSingleLine = debitLines.length === 1;
+  const canOmitAccount = isSingleLine && uncategorizedId !== null;
+  // 品目名が空の仕訳を開いたときは、明細が何行でも、空のまま直せるようにする
+  const itemNameRequired = !isSingleLine && (!journal || journal.debits.every((debit) => debit.item_name));
 
   // 親の科目を選んでから、その子科目を選ぶ。親に子科目が無ければ、親の科目で登録する
   const hasAccount = (id: number | null) => id !== null && expenseAccounts.some((a) => a.id === id);
@@ -722,18 +736,10 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
     setDebitLines((lines) => lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   };
 
-  // 値引きを外す。税込で値引きが全部無くなると、支払いの金額の自動の計算（autoCreditAmount）が止まり、
-  // 値引き後の古い金額に戻ってしまうので、外した後の合計を入れておく
   const removeDiscounts = (lines: DebitLine[], receipt: Parameters<typeof receiptOf>[2]) => {
     setDebitLines(lines);
     setSubtotalDiscount(receipt.subtotalDiscount);
     setTotalDiscount(receipt.totalDiscount);
-
-    if (autoCreditAmount) {
-      const amounts = receiptOf(lines, isExcluded, receipt, taxOverrides).finalAmounts;
-      const total = [...amounts.values()].reduce((sum, amount) => sum + amount, 0) + advanceTotal;
-      setCreditLines((credits) => credits.map((l) => ({ ...l, amount: String(total) })));
-    }
   };
 
   const removeLineDiscount = (key: string) =>
@@ -775,6 +781,14 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
   const updateCreditLine = (key: string, patch: Partial<CreditLine>) => {
     setCreditLines((lines) => lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  };
+
+  // 支払い方法を足す。1 つ目の金額は、自動で入っていた合計から始める（分けた分だけ直してもらう）
+  const addCreditLine = () => {
+    setCreditLines((lines) => [
+      ...(autoCreditAmount ? lines.map((l) => ({ ...l, amount: debitTotal > 0 ? String(debitTotal) : "" })) : lines),
+      emptyCreditLine()
+    ]);
   };
 
   // 立て替えがあれば、自分の分の明細を 0 件にできる（全額を立て替えたとき）
@@ -849,7 +863,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
       const saveDiscounts = hasDiscount && (!isExcluded || keepTax);
       const body = {
         date,
-        store_name: storeName,
+        store_name: storeName.trim() || null,
         ...(saveDiscounts && subtotalDiscount.trim() !== ""
           ? { subtotal_discount_value: Number(subtotalDiscount), subtotal_discount_unit: subtotalDiscountUnit }
           : {}),
@@ -857,10 +871,10 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
         debits: [
           ...debitLines.map((line) => ({
             element_type: EXPENSE_ELEMENT_TYPE,
-            account_id: Number(line.expenseAccountId),
+            account_id: line.expenseAccountId ? Number(line.expenseAccountId) : uncategorizedId,
             // 金額はいつも税込・値引きのあと。外税のときは、税率と税抜の金額（値引きのあと）も一緒に送る（修正のときの表示に使う）
             amount: finalAmounts.get(line.key),
-            item_name: line.itemName,
+            item_name: line.itemName.trim() || null,
             tag_ids: line.tagName.trim() ? [tagIds.get(line.tagName.trim())] : [],
             ...(keepTax ? { tax_rate: lineTaxRate(line), tax_excluded_amount: baseAmounts.get(line.key) } : {}),
             ...(saveDiscounts ? { entered_amount: Number(line.amount) || 0 } : {}),
@@ -925,7 +939,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
       await createJournalEntry(body);
 
       setStatus("success");
-      setDate("");
+      setDate(localToday());
       setStoreName("");
       setDebitLines([emptyDebitLine()]);
       setAdvanceLines([]);
@@ -990,7 +1004,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="store-name" className="text-sm font-medium text-foreground">
-            店舗名
+            店舗名（任意）
           </label>
           <div className="relative">
             <input
@@ -999,7 +1013,6 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
               ref={storeNameInput}
               value={storeName}
               onChange={(e) => setStoreName(e.target.value)}
-              required={storeNameRequired}
               className={`${inputClass} w-full pr-9`}
             />
             {storeName !== "" && (
@@ -1068,7 +1081,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
               <div className="relative col-span-2 col-start-1 row-start-1 min-w-0 lg:col-span-1">
                 <input
                   type="text"
-                  placeholder="品目名"
+                  placeholder={itemNameRequired ? "品目名" : "品目名（任意）"}
                   aria-label="品目名"
                   ref={(el) => {
                     if (el) itemNameInputs.current.set(line.key, el);
@@ -1094,15 +1107,18 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                 aria-label="勘定科目"
                 value={parentIdOf(line)}
                 onChange={(e) => selectParent(line.key, e.target.value)}
-                required
+                required={!canOmitAccount}
                 className={`${lineInputClass} col-start-1 row-start-2 min-w-0 lg:col-start-2 lg:row-start-1`}
               >
-                <option value="">勘定科目を選択</option>
-                {topLevelExpenseAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
+                <option value="">{canOmitAccount ? "選ばない（未分類）" : "勘定科目を選択"}</option>
+                {/* 空の選択肢が「未分類」になるときは、同じ科目を二重に出さない（もう選んでいれば出す） */}
+                {topLevelExpenseAccounts
+                  .filter((a) => !canOmitAccount || a.id !== uncategorizedId || parentIdOf(line) === String(a.id))
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
               </select>
               {childrenOf(parentIdOf(line)).length > 0 && (
                 <select
@@ -1265,6 +1281,11 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
           >
             + 明細を追加
           </button>
+          {canOmitAccount && (
+            <p className="text-xs text-black/50 dark:text-white/50">
+              合計の金額だけでも登録できます。明細を分けるときは、品目名と科目を入れてください。
+            </p>
+          )}
           <p className="hidden text-xs text-black/50 lg:block dark:text-white/50">
             明細の欄で Enter を押すと、次の明細の品目名へ進みます（最後の明細なら、明細を足します）。Tab で次の欄へ進みます。
           </p>
@@ -1575,7 +1596,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
           <span className="text-sm font-medium text-foreground">支払い方法</span>
           <button
             type="button"
-            onClick={() => setCreditLines((lines) => [...lines, emptyCreditLine()])}
+            onClick={addCreditLine}
             className="text-sm font-medium text-blue-600 hover:text-blue-700"
           >
             + 支払い方法を追加
@@ -1621,7 +1642,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                   <input
                     type="number"
                     min="1"
-                    value={autoCreditAmount ? String(debitTotal) : line.amount}
+                    value={autoCreditAmount ? (debitTotal > 0 ? String(debitTotal) : "") : line.amount}
                     onChange={(e) => updateCreditLine(line.key, { amount: e.target.value })}
                     readOnly={autoCreditAmount}
                     required
