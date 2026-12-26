@@ -135,7 +135,7 @@ zentoo の引き継ぎメモ。作成日: 2026-10-30、最終更新: 2026-12-26�
 
 - 祝日データは 2027 年分まで（`apps/api/db/seeds/020_holidays.rb`）。2028 年以降は追加する。
 - Rails のコンテナは 1 つだけ動かす（起動のたびにマイグレーションが走る）。
-- gem の脆弱性の対応（2026-12-26、api-ci の bundler-audit）: jwt を 2.10.3 → 3.5.0（Gemfile は `~> 3.5`。トークンの作り方・読み方は変えていない）、puma 8.1.5、bootsnap 1.27.1、crass 1.0.10、action_text-trix 2.1.21、rdoc 8.2.0、kamal 2.13.0。`Gemfile.lock` は Mac で手で直した。**残りは Vagrant でのチェック、push、Rails のデプロイ**。デプロイに使う kamal は gem ではなく Vagrant の関数の Docker イメージなので、**そちらも v2.13.0 に上げ、kamal-proxy を入れ替える**（`docs/deployment.md` の「2 回目以降のデプロイ」）。
+- gem の脆弱性の対応（2026-12-26、api-ci の bundler-audit）: jwt を 2.10.3 → 3.5.0（Gemfile は `~> 3.5`。トークンの作り方・読み方は変えていない）、puma 8.1.5、bootsnap 1.27.1、crass 1.0.10、action_text-trix 2.1.21、rdoc 8.2.0、kamal 2.13.0。`Gemfile.lock` は Mac で手で直した。RSpec・bundler-audit・rubocop・brakeman は通った（2026-12-26）。**残りは push と、Rails のデプロイ**。デプロイに使う kamal は gem ではなく Vagrant の関数の Docker イメージなので、**そちらも v2.13.0 に上げ、kamal-proxy を入れ替える**（`docs/deployment.md` の「2 回目以降のデプロイ」）。
 - 本番を起動する CI のチェック（`RAILS_ENV=production rails zeitwerk:check` など）、GitHub Actions の Node 20 の廃止対応は、必要になったら検討する。
 - Ruby のバージョンは 3 か所でそろえる: `apps/api/.ruby-version`（CI も読む）、`apps/api/Dockerfile`、`apps/api/Dockerfile.dev`。2026-11-21 に、Brakeman 8.1.1 が 3.4.7 の脆弱性（CVE-2026-132825）を検出したため 3.4.13 に上げた。
 - Node.js のバージョンは 3 か所でそろえる: `apps/web/Dockerfile`（`NODE_VERSION`）、`apps/web/Dockerfile.dev`、`.github/workflows/web-ci.yml`（`node-version`）。2026-11-28 に、開発用だけ 20 だったのを 22 にそろえた。
