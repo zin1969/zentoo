@@ -5,7 +5,7 @@
 export type JournalListQuery = {
   from: string;
   to: string;
-  // すべての期間（期間を外す）。期間の値は、チェックを外したときのために残す
+  // すべての期間（期間を外す）。期間の値は、画面に出しておくために残す
   all: boolean;
   q: string;
   // 科目は "element_type:account_id"、タグは ID の文字列（未指定は ""）

@@ -18,6 +18,7 @@ import {
 import DirectDebitDateEditor from "./DirectDebitDateEditor";
 import RevolvingToggle from "./RevolvingToggle";
 import { journalListUrl, rememberJournalListUrl } from "@/lib/journals/journalListUrl";
+import { currentMonth, periodPresets, type Period } from "@/lib/journals/periodPresets";
 import JournalSearch, {
   EMPTY_CONDITIONS,
   hasConditions,
@@ -31,23 +32,6 @@ type Loaded = {
   data?: JournalPage;
   error?: string;
 };
-
-function formatDate(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
-// 初期表示は当月（端末のローカル日付）
-function currentMonthRange() {
-  const now = new Date();
-
-  return {
-    from: formatDate(new Date(now.getFullYear(), now.getMonth(), 1)),
-    to: formatDate(new Date(now.getFullYear(), now.getMonth() + 1, 0))
-  };
-}
 
 function formatYen(amount: number) {
   return `¥${amount.toLocaleString("ja-JP")}`;
@@ -406,10 +390,11 @@ type InitialConditions = {
 
 export default function JournalList({ initial }: { initial?: InitialConditions } = {}) {
   const router = useRouter();
-  const [range, setRange] = useState(() =>
+  // 最初は今月
+  const [range, setRange] = useState<Period>(() =>
     initial && DATE_PATTERN.test(initial.from) && DATE_PATTERN.test(initial.to)
       ? { from: initial.from, to: initial.to }
-      : currentMonthRange()
+      : currentMonth()
   );
   // 期間を外して、全期間から探す
   const [allPeriods, setAllPeriods] = useState(initial?.all ?? false);
@@ -522,8 +507,10 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
     setDeleteError(null);
   };
 
-  const changeAllPeriods = (checked: boolean) => {
-    setAllPeriods(checked);
+  // 期間のボタン。null は「すべて」（期間の値は残しておく）
+  const selectPeriod = (period: Period | null) => {
+    if (period) setRange(period);
+    setAllPeriods(period === null);
     setPage(1);
     setDeleteError(null);
   };
@@ -534,11 +521,37 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
     setDeleteError(null);
   };
 
+  const periodButtons = [
+    ...periodPresets().map(({ label, period }) => ({
+      label,
+      period,
+      selected: !allPeriods && period.from === range.from && period.to === range.to
+    })),
+    { label: "すべて", period: null, selected: allPeriods }
+  ];
+
   const pagerClass =
     "rounded-md border border-black/15 px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15";
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="期間">
+        {periodButtons.map(({ label, period, selected }) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => selectPeriod(period)}
+            className={`rounded-full border px-3 py-1.5 text-sm ${
+              selected
+                ? "border-blue-600 bg-blue-600 text-white"
+                : "border-black/15 text-foreground hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <DateInput
           label="開始日"
@@ -554,10 +567,6 @@ export default function JournalList({ initial }: { initial?: InitialConditions }
           onChange={(value) => changeRange({ to: value })}
         />
       </div>
-      <label className="flex items-center gap-2 text-sm text-foreground">
-        <input type="checkbox" checked={allPeriods} onChange={(e) => changeAllPeriods(e.target.checked)} />
-        すべての期間
-      </label>
 
       <div className="lg:max-w-2xl">
         <JournalSearch conditions={conditions} onChange={changeConditions} />
