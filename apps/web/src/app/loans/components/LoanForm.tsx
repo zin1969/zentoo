@@ -12,6 +12,7 @@ import {
   noteClass,
   primaryButtonClass
 } from "../../accounts/components/styles";
+import MonthInput from "./MonthInput";
 
 const MAX_NAME_LENGTH = 50;
 const MAX_PAYMENT_COUNT = 600;
@@ -125,17 +126,12 @@ function TermFields({ term, number, showStart, onChange, onRemove }: TermFieldsP
       <legend className="px-1 text-xs text-black/60 dark:text-white/60">返済条件 {number}</legend>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {showStart && (
-          <label className={labelClass}>
-            <span className={labelTextClass}>この月の返済から</span>
-            <input
-              type="month"
-              placeholder="2027-04"
-              value={term.startMonth}
-              onChange={(e) => onChange({ startMonth: e.target.value })}
-              required
-              className={inputClass}
-            />
-          </label>
+          <MonthInput
+            label="この月の返済から"
+            value={term.startMonth}
+            onChange={(startMonth) => onChange({ startMonth })}
+            required
+          />
         )}
         <label className={labelClass}>
           <span className={labelTextClass}>年率（%）</span>
@@ -149,17 +145,11 @@ function TermFields({ term, number, showStart, onChange, onRemove }: TermFieldsP
             className={inputClass}
           />
         </label>
-        <label className={labelClass}>
-          <span className={labelTextClass}>この金利で払う最後の月（固定期間があるとき。無ければ空）</span>
-          <input
-            type="month"
-            placeholder="2028-01"
-            value={term.rateFixedUntil}
-            min={term.startMonth || undefined}
-            onChange={(e) => onChange({ rateFixedUntil: e.target.value })}
-            className={inputClass}
-          />
-        </label>
+        <MonthInput
+          label="この金利で払う最後の月（固定期間があるとき。無ければ空）"
+          value={term.rateFixedUntil}
+          onChange={(rateFixedUntil) => onChange({ rateFixedUntil })}
+        />
         <label className={labelClass}>
           <span className={labelTextClass}>返し方</span>
           <select
@@ -209,6 +199,11 @@ function TermFields({ term, number, showStart, onChange, onRemove }: TermFieldsP
           ))}
         </div>
       )}
+      {isMonth(term.startMonth) && isMonth(term.rateFixedUntil) && term.rateFixedUntil < term.startMonth && (
+        <p className="text-sm text-red-600 dark:text-red-400">
+          この金利で払う最後の月は、この条件を使い始める月以降にしてください。
+        </p>
+      )}
       {onRemove && (
         <div className="flex justify-end">
           <button type="button" onClick={onRemove} className={dangerButtonClass}>
@@ -245,9 +240,9 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
 
   // 追加のとき、1 つ目の条件は次の返済の月から使う
   const actualTerms = terms.map((term, i) => (i === 0 && !initial ? { ...term, startMonth: firstMonth } : term));
-  const starts = actualTerms.map((term) => term.startMonth);
+  const starts = actualTerms.map((term) => term.startMonth).filter(isMonth);
   const startsUnique = new Set(starts).size === starts.length;
-  const coversFirst = starts.some((start) => start !== "" && start <= firstMonth);
+  const coversFirst = starts.some((start) => start <= firstMonth);
   // 支払終了の月が空なら、毎月の額から完済の月を計算する。毎月の額が空の条件があると計算できない
   const paymentCount =
     isMonth(firstMonth) && isMonth(lastMonth) ? monthIndex(lastMonth) - monthIndex(firstMonth) + 1 : null;
@@ -340,31 +335,17 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
             className={inputClass}
           />
         </label>
-        <label className={labelClass}>
-          <span className={labelTextClass}>{initial ? "支払開始の月（登録したとき）" : "支払開始の月（次の返済）"}</span>
-          <input
-            type="month"
-            placeholder="2027-01"
-            value={firstMonth}
-            onChange={(e) => setFirstMonth(e.target.value)}
-            required
-            className={inputClass}
-          />
-        </label>
-        <label className={labelClass}>
-          <span className={labelTextClass}>
-            支払終了の月（完済。空なら計算します）
-            {paymentCount !== null && countValid && `・${paymentCount} 回`}
-          </span>
-          <input
-            type="month"
-            placeholder="2037-12"
-            value={lastMonth}
-            min={firstMonth || undefined}
-            onChange={(e) => setLastMonth(e.target.value)}
-            className={inputClass}
-          />
-        </label>
+        <MonthInput
+          label={initial ? "支払開始の月（登録したとき）" : "支払開始の月（次の返済）"}
+          value={firstMonth}
+          onChange={setFirstMonth}
+          required
+        />
+        <MonthInput
+          label={`支払終了の月（完済。空なら計算します）${paymentCount !== null && countValid ? `・${paymentCount} 回` : ""}`}
+          value={lastMonth}
+          onChange={setLastMonth}
+        />
         <label className={labelClass}>
           <span className={labelTextClass}>返済日（休日は翌営業日）</span>
           <select value={paymentDay} onChange={(e) => setPaymentDay(e.target.value)} required className={inputClass}>
@@ -440,13 +421,13 @@ export default function LoanForm({ initial, bankAccounts, expenseAccounts, busy,
       {needsLastMonth && (
         <p className="text-sm text-amber-700 dark:text-amber-300">支払終了の月か、すべての返済条件の毎月の額を入れてください。</p>
       )}
-      {lastMonth !== "" && !countValid && isMonth(firstMonth) && (
+      {paymentCount !== null && !countValid && (
         <p className="text-sm text-red-600 dark:text-red-400">
           支払終了の月は、支払開始の月から {MAX_PAYMENT_COUNT} 回（50 年）以内にしてください。
         </p>
       )}
       {!startsUnique && <p className="text-sm text-red-600 dark:text-red-400">返済条件の開始の月が重なっています。</p>}
-      {initial && isMonth(firstMonth) && starts.every(isMonth) && !coversFirst && (
+      {initial && isMonth(firstMonth) && starts.length === actualTerms.length && !coversFirst && (
         <p className="text-sm text-red-600 dark:text-red-400">支払開始の月から使う返済条件がありません。</p>
       )}
 
