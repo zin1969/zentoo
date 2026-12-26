@@ -696,8 +696,8 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
   };
 
   const selectParent = (key: string, parentId: string) => {
-    // 子科目があれば、子科目か「〇〇のまま」を選び直してもらう
-    updateDebitLine(key, { parentId, expenseAccountId: childrenOf(parentId).length > 0 ? "" : parentId });
+    // 子科目があっても、まずは「〇〇のまま」にする。細かく分けたいときだけ、子科目を選んでもらう
+    updateDebitLine(key, { parentId, expenseAccountId: parentId });
   };
 
   // 税率ごとの消費税を手で直す。自動の計算と同じ値なら、自動の計算に戻す
@@ -1112,8 +1112,7 @@ export default function JournalEntryForm({ journal, copy = false }: JournalEntry
                   required
                   className={`${lineInputClass} col-span-3 min-w-0 lg:col-span-1 lg:col-start-3 lg:row-start-1`}
                 >
-                  <option value="">子科目を選択</option>
-                  {/* 合う子科目が無いときに、登録を中断して科目を足さなくて済むよう、親のままでも登録できる */}
+                  {/* 親の科目を選んだときの初期値。子科目を選ばなくても登録できる */}
                   <option value={parentIdOf(line)}>
                     （{expenseAccounts.find((a) => String(a.id) === parentIdOf(line))?.name}のまま）
                   </option>

@@ -108,8 +108,8 @@ export default function IncomeJournalForm({ journal, copy = false }: Props = {})
 
   const selectParent = (id: string) => {
     setParentId(id);
-    // 子科目があれば、子科目か「〇〇のまま」を選び直してもらう
-    setRevenueAccountId(childrenOf(id).length > 0 ? "" : id);
+    // 子科目があっても、まずは「〇〇のまま」にする。細かく分けたいときだけ、子科目を選んでもらう
+    setRevenueAccountId(id);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -241,7 +241,6 @@ export default function IncomeJournalForm({ journal, copy = false }: Props = {})
             required
             className={inputClass}
           >
-            <option value="">子科目を選択</option>
             <option value={selectedParentId}>（{parentName}のまま）</option>
             {children.map((account) => (
               <option key={account.id} value={account.id}>
